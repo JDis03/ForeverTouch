@@ -97,59 +97,108 @@ local calls = { bindings = {}, drivers = {}, protectedInCombat = 0, chat = {} }
 local inCombat = false
 local frames = {}
 
-local VERBS = { "Set", "Get", "Enable", "Register", "Unregister", "Clear", "Add", "Remove",
-	"Start", "Stop", "Is", "Hook", "Raise", "Lower" }
+-- Strict mock: each widget type only has the methods the real WoW widget has (the subset this
+-- addon may use). A misspelled or missing method is nil, so calling it fails the test the way it
+-- would fail in game. Plain fields (button.IconMask, button.Border...) are nil unless set.
+local REGION = { "SetPoint", "ClearAllPoints", "SetAllPoints", "SetSize", "GetSize", "GetWidth", "GetHeight",
+	"Show", "Hide", "SetShown", "IsShown", "SetAlpha", "GetRect", "GetParent" }
+local KINDS = {
+	texture = { "SetTexture", "SetTexCoord", "SetVertexColor", "SetBlendMode", "SetColorTexture",
+		"AddMaskTexture", "RemoveMaskTexture" },
+	mask = { "SetTexture" },
+	font = { "SetText" },
+	cooldown = { "SetSwipeTexture", "SetUseCircularEdge", "SetSwipeColor" },
+	frame = { "SetScale", "GetScale", "GetEffectiveScale", "SetAttribute", "GetAttribute", "SetScript", "GetScript",
+		"RegisterEvent", "UnregisterEvent", "CreateTexture", "CreateMaskTexture", "CreateFontString", "SetMovable",
+		"SetClampedToScreen", "StartMoving", "StopMovingOrSizing", "EnableMouse", "RegisterForDrag",
+		"SetFrameStrata", "SetUserPlaced", "SetDontSavePosition", "Execute", "IsProtected" },
+}
+KINDS.button = { "RegisterForClicks", "SetHighlightTexture", "SetPushedTexture", "GetHighlightTexture",
+	"GetPushedTexture", "GetNormalTexture", "Click" }
+KINDS.checkbutton = { "GetCheckedTexture" }
+local INHERITS = { texture = { "region" }, mask = { "region" }, font = { "region" }, cooldown = { "region", "frame" },
+	frame = { "region" }, button = { "region", "frame" }, checkbutton = { "region", "frame", "button" } }
+KINDS.region = REGION
 
-local function newObject(kind, name, parent)
+local protectedCalls = { SetPoint = true, ClearAllPoints = true, SetAllPoints = true, SetSize = true,
+	SetScale = true, Show = true, Hide = true, SetShown = true, SetAttribute = true }
+
+-- Protected: created from a secure template, or the parent of a protected frame (moving or
+-- hiding the parent would move or hide the secure child).
+local function isProtected(o)
+	if o._protected then return true end
+	for _, c in ipairs(o._children) do if isProtected(c) then return true end end
+	return false
+end
+
+local newObject -- defined below; impl methods create child regions
+local impl = {}
+function impl:SetAttribute(k, v) self._attrs[k] = v end
+function impl:GetAttribute(k) return self._attrs[k] end
+function impl:SetScript(k, f) self._scripts[k] = f end
+function impl:GetScript(k) return self._scripts[k] end
+function impl:SetSize(w, h) self._w, self._h = w, h end
+function impl:GetWidth() return self._w end
+function impl:GetHeight() return self._h end
+function impl:GetSize() return self._w, self._h end
+function impl:SetScale(s) self._scale = s end
+function impl:GetScale() return self._scale end
+function impl:GetParent() return self._parent end
+function impl:GetEffectiveScale()
+	local s, p = self._scale, self._parent
+	while p do s = s * p._scale; p = p._parent end
+	return s
+end
+function impl:SetPoint(...) self._points[#self._points + 1] = { ... } end
+function impl:ClearAllPoints() self._points = {} end
+function impl:SetAllPoints(rel) self._allPoints = rel or self._parent end
+function impl:GetRect()
+	if self._rect then return unpack(self._rect) end
+	return 1400, 30, self._w, self._h
+end
+function impl:Show() self._shown = true end
+function impl:Hide() self._shown = false end
+function impl:SetShown(v) self._shown = v and true or false end
+function impl:IsShown() return self._shown end
+function impl:IsProtected() return isProtected(self) end
+function impl:StartMoving() self._moving = true end
+function impl:StopMovingOrSizing() self._moving = false end
+function impl:SetUserPlaced(v) self._userPlaced = v end
+function impl:SetText(t) self._text = t end
+function impl:RegisterEvent(e) self._ev = self._ev or {}; self._ev[e] = true end
+function impl:GetHighlightTexture() self._hl = self._hl or newObject("texture", nil, self); return self._hl end
+function impl:GetPushedTexture() self._pu = self._pu or newObject("texture", nil, self); return self._pu end
+function impl:GetCheckedTexture() self._ch = self._ch or newObject("texture", nil, self); return self._ch end
+function impl:GetNormalTexture() self._no = self._no or newObject("texture", nil, self); return self._no end
+function impl:CreateTexture() return newObject("texture", nil, self) end
+function impl:CreateMaskTexture() return newObject("mask", nil, self) end
+function impl:CreateFontString() return newObject("font", nil, self) end
+
+local function noop() end
+
+function newObject(kind, name, parent)
 	local o = { _kind = kind, _name = name, _parent = parent, _attrs = {}, _scripts = {}, _shown = true,
-		_w = (kind == "action") and 45 or 1, _h = (kind == "action") and 45 or 1, _scale = 1, _points = {} }
+		_w = (kind == "checkbutton") and 45 or 1, _h = (kind == "checkbutton") and 45 or 1, _scale = 1,
+		_points = {}, _children = {} }
+	if parent and parent._children then parent._children[#parent._children + 1] = o end
 	local methods = {}
-	function methods:SetAttribute(k, v)
-		if inCombat and self._protected then calls.protectedInCombat = calls.protectedInCombat + 1 end
-		self._attrs[k] = v
+	for _, group in ipairs(INHERITS[kind] or {}) do
+		for _, m in ipairs(KINDS[group]) do methods[m] = true end
 	end
-	function methods:GetAttribute(k) return self._attrs[k] end
-	function methods:SetScript(k, f) self._scripts[k] = f end
-	function methods:GetScript(k) return self._scripts[k] end
-	function methods:SetSize(w, h) self._w, self._h = w, h end
-	function methods:GetWidth() return self._w end
-	function methods:GetHeight() return self._h end
-	function methods:GetSize() return self._w, self._h end
-	function methods:SetScale(s)
-		if inCombat and self._protected then calls.protectedInCombat = calls.protectedInCombat + 1 end
-		self._scale = s
-	end
-	function methods:GetScale() return self._scale end
-	function methods:GetEffectiveScale()
-		local s, p = self._scale, self._parent
-		while p do s = s * p._scale; p = p._parent end
-		return s
-	end
-	function methods:SetPoint(...)
-		if inCombat and self._protected then calls.protectedInCombat = calls.protectedInCombat + 1 end
-		self._points[#self._points + 1] = { ... }
-	end
-	function methods:ClearAllPoints() self._points = {} end
-	function methods:GetRect() return 1400, 30, self._w * 1, self._h * 1 end
-	function methods:Show() self._shown = true end
-	function methods:Hide() self._shown = false end
-	function methods:SetShown(v) self._shown = v and true or false end
-	function methods:IsShown() return self._shown end
-	function methods:CreateTexture() return newObject("texture", nil, self) end
-	function methods:CreateMaskTexture() return newObject("mask", nil, self) end
-	function methods:CreateFontString() return newObject("font", nil, self) end
-	function methods:GetHighlightTexture() self._hl = self._hl or newObject("texture", nil, self); return self._hl end
-	function methods:GetPushedTexture() self._pu = self._pu or newObject("texture", nil, self); return self._pu end
-	function methods:GetCheckedTexture() return nil end
-	function methods:RegisterEvent(e) rawset(self, '_ev', rawget(self, '_ev') or {}); self._ev[e] = true end
-	function methods:Execute() end
+	for _, m in ipairs(KINDS[kind] or {}) do methods[m] = true end
 	return setmetatable(o, { __index = function(_, k)
-		if methods[k] then return methods[k] end
-		-- other widget methods are no-ops; plain fields stay nil
-		for _, verb in ipairs(VERBS) do
-			if type(k) == "string" and k:sub(1, #verb) == verb then return function() end end
+		if not methods[k] then return nil end
+		local f = impl[k] or noop
+		if protectedCalls[k] then
+			return function(self, ...)
+				if inCombat and isProtected(self) then
+					calls.protectedInCombat = calls.protectedInCombat + 1
+					calls.lastProtected = (self._name or self._kind) .. ":" .. k
+				end
+				return f(self, ...)
+			end
 		end
-		return nil
+		return f
 	end })
 end
 
@@ -174,7 +223,7 @@ for _, dir in ipairs({ "Up", "Down", "Left", "Right" }) do
 	env["MoveView" .. dir .. "Stop"] = function() moves[#moves + 1] = dir .. "Stop" end
 end
 env.CreateFrame = function(kind, name, parent, template)
-	local o = newObject("frame", name, parent)
+	local o = newObject(kind:lower(), name, parent)
 	o._protected = template and template:find("Secure") ~= nil
 	if name then env[name] = o end
 	frames[#frames + 1] = o
@@ -184,7 +233,7 @@ local labButtons = {}
 env.LibStub = function(lib)
 	assert(lib == "LibActionButton-1.0", "unexpected library " .. tostring(lib))
 	return { CreateButton = function(_, id, name, header)
-		local b = newObject("action", name, header)
+		local b = newObject("checkbutton", name, header)
 		b._protected = true
 		b._states = {}
 		function b:SetState(state, kind, action) self._states[tostring(state)] = { kind, action } end
@@ -196,7 +245,7 @@ env.LibStub = function(lib)
 		return b
 	end }
 end
-env.MainMenuMicroButton = newObject("frame", "MainMenuMicroButton")
+env.MainMenuMicroButton = newObject("button", "MainMenuMicroButton")
 
 local coreNs = { Layout = L }
 local chunk = assert(loadfile(ROOT .. "/Core.lua"))
@@ -228,6 +277,9 @@ local warned = false
 for _, m in ipairs(calls.chat) do warned = warned or m:find("WoW Imito", 1, true) ~= nil end
 check(warned, "warns when WoW Imito addons are loaded too")
 check(calls.protectedInCombat == 0, "no protected changes in combat during build")
+local skinErrors = 0
+for _, m in ipairs(calls.chat) do if m:find("no disponible", 1, true) then skinErrors = skinErrors + 1; print("  " .. m) end end
+check(skinErrors == 0, "round skin runs without errors (pcall hides them in game)")
 
 local states = labButtons[3]._states
 check(states["0"][1] == "action" and states["0"][2] == labButtons[3]._name:match("%d+") + 0, "state 0 is the slot")
@@ -271,6 +323,20 @@ slash("mover")
 local movers = 0
 for _, f in ipairs(frames) do if f._scripts.OnDragStart and f._shown then movers = movers + 1 end end
 check(movers == 2, "two movers shown")
+-- Drag the action ring: the new position is saved as a corner anchor in UIParent units.
+local actionMover
+for _, f in ipairs(frames) do if f._scripts.OnDragStart and f._allPoints == env.ForeverTouchActions then actionMover = f end end
+check(actionMover ~= nil, "mover covers the action ring")
+local A = env.ForeverTouchActions
+actionMover._scripts.OnDragStart(actionMover)
+check(A._moving == true, "drag starts moving the ring")
+A._rect = { 1100, 40, A._w, A._h }
+actionMover._scripts.OnDragStop(actionMover)
+local s = A._scale
+local want = L.AnchorFromRect(1100 * s, 40 * s, A._w * s, A._h * s, 1663, 768)
+check(A._moving == false and env.ForeverTouchDB.actions.point == want.point and near(env.ForeverTouchDB.actions.x, want.x)
+	and near(env.ForeverTouchDB.actions.y, want.y), "drag stop saves the anchor")
+A._rect = nil
 inCombat = true
 fire("PLAYER_REGEN_DISABLED")
 movers = 0
