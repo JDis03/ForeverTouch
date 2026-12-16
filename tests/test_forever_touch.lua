@@ -94,6 +94,7 @@ for i = 1, 12 do widths[i], heights[i] = 32, 40 end
 for i = 13, 18 do widths[i], heights[i] = L.TOOLBAR_BAG_SIZE, L.TOOLBAR_BAG_SIZE end
 local _, tw, th = L.Row(widths, heights)
 check(D.toolbar.y + th <= D.actions.y, "toolbar sits below the ring at any scale")
+check(L.TOOLBAR_HANDLE_H <= th, "the handle is not taller than the row that opens over it")
 check(1664 / 2 + D.toolbar.x + tw / 2 <= 1664 + D.actions.x - (r - l), "toolbar sits left of the ring at scale 1")
 
 local a = L.AnchorFromRect(1500, 20, 200, 300, 1663, 768)
@@ -328,6 +329,7 @@ blizz("Frame", "BagsBar", env.UIParent, 200, 40)
 rawset(env.BagsBar, "Layout", function() end)
 blizz("Button", "MainMenuBarBackpackButton", env.BagsBar, 40, 40)
 blizz("Button", "CharacterBag0Slot", env.BagsBar, 30, 30)
+env.UpdateMicroButtons = function() end -- Blizzard calls it on many events
 env.UpdateMicroButtonsParent = function(parent)
 	for _, name in ipairs(microOrder) do env[name]:SetParent(parent) end
 end
@@ -396,7 +398,10 @@ local bp = env.MainMenuBarBackpackButton._points[#env.MainMenuBarBackpackButton.
 check(cp[4] == L.TOOLBAR_PAD and tp[4] == L.TOOLBAR_PAD + 32 + L.TOOLBAR_GAP, "menu buttons in Blizzard's order")
 check(near(bp[4] * env.MainMenuBarBackpackButton._scale, L.TOOLBAR_PAD + 3 * (32 + L.TOOLBAR_GAP) + 36 + L.TOOLBAR_GAP), "backpack last, after the bag slot")
 local _, rowW, rowH = L.Row({ 32, 32, 32, 36, 36 }, { 40, 40, 40, 36, 36 })
-check(near(zone._w, rowW) and near(zone._h, rowH), "toolbar zone has the row's size")
+check(near(strip._w, rowW) and near(strip._h, rowH), "the row has its buttons' size")
+check(zone._w == L.TOOLBAR_HANDLE_W and zone._h == L.TOOLBAR_HANDLE_H and zone._w < rowW, "only a small handle takes taps")
+local sp = strip._points[#strip._points]
+check(sp[1] == "BOTTOM" and sp[2] == zone and sp[3] == "BOTTOM", "the row opens over the handle, from its bottom edge")
 local zp = zone._points[#zone._points]
 check(zp[1] == "BOTTOM" and zp[4] == L.DEFAULTS.toolbar.x and zp[5] == L.DEFAULTS.toolbar.y, "toolbar at its default place")
 check(strip._shown == false and zone._shown == true, "toolbar starts hidden, its touch zone is there")
@@ -430,9 +435,18 @@ zone._scripts.OnLeave(zone); zone._scripts.OnEnter(zone)
 check(strip._shown == true, "reopens after the cursor left and came back")
 zone._mouseOver = false; zone._scripts.OnUpdate(zone, 2)
 
+-- Blizzard's frequent UpdateMicroButtons must not redo the work.
+env.ActionButton1._ev = { MARK = true }
+env.CharacterMicroButton._points = { "MARK" }
+env.UpdateMicroButtons(); env.UpdateMicroButtons()
+check(env.ActionButton1._ev.MARK == true, "Blizzard action buttons are hidden only once")
+check(env.CharacterMicroButton._points[1] == "MARK", "the row is not laid out again when nothing changed")
+
 -- Blizzard moves the micro buttons back (vehicle, its own layout) or shows its bars again.
 env.UpdateMicroButtonsParent(env.MicroMenu)
 check(env.CharacterMicroButton._parent == strip and env.TalentMicroButton._parent == strip, "micro buttons taken back")
+local cp2 = env.CharacterMicroButton._points[#env.CharacterMicroButton._points]
+check(cp2 and cp2[1] == "BOTTOMLEFT" and cp2[4] == L.TOOLBAR_PAD, "buttons taken back are laid out again")
 env.MainActionBar:Show()
 check(env.MainActionBar._parent == hiddenP, "main bar shown by Blizzard stays inside the hidden frame")
 env.GamepadMainActionBarFrame._protected = true

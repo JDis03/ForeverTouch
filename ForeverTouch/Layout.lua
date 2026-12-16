@@ -16,7 +16,8 @@ Layout.CAMERA_KEYS = { UP = "UP", DOWN = "DOWN", LEFT = "LEFT", RIGHT = "RIGHT" 
 
 -- Default places (UIParent units). The ring sits 285 from the right edge, clear of the quest
 -- tracker and of the bag slots' old place; the utility row sits on top of the ring ("auto") so
--- it stays clear at any scale; the menu and bags toolbar sits at the bottom, left of the ring.
+-- it stays clear at any scale; the menu and bags toolbar (its handle; the row opens over it,
+-- growing up from the handle's bottom edge) sits at the bottom, left of the ring.
 Layout.DEFAULTS = {
 	version = 2,
 	enabled = true,
@@ -154,6 +155,9 @@ end
 -- heights (already scaled), with pad around the row and gap between buttons.
 Layout.TOOLBAR_PAD, Layout.TOOLBAR_GAP, Layout.TOOLBAR_BAG_SIZE = 4, 2, 36
 Layout.TOOLBAR_CLOSE_DELAY = 1.0 -- seconds the cursor (last touch) is away before it hides
+-- The only part that takes taps while the row is hidden: a small, faint handle at the bottom,
+-- so taps on the rest of the screen still reach the world (click-to-move, targeting, looting).
+Layout.TOOLBAR_HANDLE_W, Layout.TOOLBAR_HANDLE_H = 120, 24
 
 function Layout.Row(widths, heights)
 	local pad, gap = Layout.TOOLBAR_PAD, Layout.TOOLBAR_GAP

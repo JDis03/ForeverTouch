@@ -348,10 +348,15 @@ local function hideBlizzardBars()
 	local ok = hideFrame(_G.MainActionBar or _G.MainMenuBar, MAIN_BAR_EVENTS)
 	for i = 1, 12 do
 		local b = _G["ActionButton" .. i]
-		if b and b:GetParent() ~= hiddenParent and not blocked(b) then
-			b:Hide()
-			b:UnregisterAllEvents()
-			b:SetAttribute("statehidden", true)
+		if b and not b.ftHidden then
+			if blocked(b) then
+				ok = false
+			else
+				b:Hide()
+				b:UnregisterAllEvents()
+				b:SetAttribute("statehidden", true)
+				b.ftHidden = true
+			end
 		end
 	end
 	ok = hideFrame(_G.GamepadMainActionBarFrame) and ok
@@ -425,23 +430,29 @@ local function microButtons()
 	return list
 end
 
+-- Lays out the row only when its buttons changed (Blizzard calls UpdateMicroButtons often).
+local lastRow
 local function layoutStrip()
-	local shown, widths, heights = {}, {}, {}
+	local shown, widths, heights, key = {}, {}, {}, {}
 	for _, b in ipairs(taken) do
 		if b:IsShown() then
 			local s = b:GetScale()
 			shown[#shown + 1] = b
 			widths[#widths + 1] = b:GetWidth() * s
 			heights[#heights + 1] = b:GetHeight() * s
+			key[#key + 1] = tostring(b) .. ":" .. widths[#widths] .. "x" .. heights[#heights]
 		end
 	end
+	key = table.concat(key, ",")
+	if key == lastRow then return end
+	lastRow = key
 	local xs, w, h = Layout.Row(widths, heights)
 	for i, b in ipairs(shown) do
 		local s = b:GetScale()
 		b:ClearAllPoints()
 		b:SetPoint("BOTTOMLEFT", strip, "BOTTOMLEFT", xs[i] / s, Layout.TOOLBAR_PAD / s)
 	end
-	toolbar:SetSize(math.max(w, 40), math.max(h, 24))
+	strip:SetSize(math.max(w, Layout.TOOLBAR_HANDLE_W), math.max(h, Layout.TOOLBAR_HANDLE_H))
 end
 
 local function take(button, kind)
@@ -449,6 +460,7 @@ local function take(button, kind)
 		if blocked(button) then return false end
 		button:SetParent(strip)
 		button:ClearAllPoints()
+		lastRow = nil -- its points were cleared: lay the row out again
 	end
 	button.ftKind = kind
 	if kind == "bag" then
@@ -512,16 +524,24 @@ local function applyHud()
 end
 
 local function buildToolbar()
+	-- The handle: the only part that takes taps while the row is hidden.
 	toolbar = CreateFrame("Frame", "ForeverTouchToolbar", UIParent)
 	toolbar:SetMovable(true)
 	toolbar:SetClampedToScreen(true)
-	toolbar:SetSize(300, 44)
-	toolbar:EnableMouse(true) -- a tap here opens the row instead of clicking the world
+	toolbar:SetSize(Layout.TOOLBAR_HANDLE_W, Layout.TOOLBAR_HANDLE_H)
+	toolbar:EnableMouse(true)
 	toolbar:SetScript("OnEnter", function(self) if not self.waitLeave then openToolbar() end end)
 	toolbar:SetScript("OnLeave", function(self) self.waitLeave = nil end)
 	toolbar:SetScript("OnMouseDown", function(self) self.waitLeave = nil; openToolbar() end)
+	local mark = toolbar:CreateTexture(nil, "ARTWORK")
+	mark:SetSize(Layout.TOOLBAR_HANDLE_W - 20, 6)
+	mark:SetPoint("CENTER")
+	mark:SetColorTexture(RING_COLOR[1], RING_COLOR[2], RING_COLOR[3], 0.45)
+	-- The row opens over the handle, growing up from its bottom edge. It takes no taps itself;
+	-- only its buttons do.
 	strip = CreateFrame("Frame", "ForeverTouchToolbarMenu", toolbar)
-	strip:SetAllPoints(toolbar)
+	strip:SetPoint("BOTTOM", toolbar, "BOTTOM", 0, 0)
+	strip:SetSize(Layout.TOOLBAR_HANDLE_W, Layout.TOOLBAR_HANDLE_H)
 	strip:SetFrameStrata("HIGH")
 	local bg = strip:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints()
@@ -588,7 +608,7 @@ end
 
 local HELP = {
 	"|cffffff00/ft on|r o |cffffff00/ft off|r: mostrar u ocultar los botones táctiles (off recarga la interfaz y devuelve las barras de Blizzard).",
-	"Abajo en el centro: toca para ver el menú y las bolsas; se esconden un segundo después de tocar fuera.",
+	"Abajo en el centro: toca la barrita dorada para ver el menú y las bolsas; se esconden un segundo después de tocar fuera.",
 	"|cffffff00/ft mover|r y |cffffff00/ft fijar|r: colocar los botones arrastrándolos.",
 	"|cffffff00/ft escala 1.2|r: tamaño (%.1f a %.1f).",
 	"|cffffff00/ft camara girar|r, |cffffff00orbitar|r u |cffffff00off|r: qué hace el stick de cámara.",
