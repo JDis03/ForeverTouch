@@ -44,13 +44,14 @@ Medium (`ForeverTouch/Core.lua`, `Layout.lua`):
 4. Camera `MoveView*Start` can keep running if the key release is lost (bindings changed while
    held, app loses focus). Suggested: call the `MoveView*Stop` functions in `applyBindings` and
    on `PLAYER_ENTERING_WORLD`.
-5. `/ft escala nan` and `/ft velocidad nan` store NaN (`tonumber("nan")`), and `Layout.Clamp`
-   lets it through; `SetScale(NaN)` errors.
-6. `CVAR_UPDATE` reacts to every CVar, so in combat it prints a message for unrelated settings.
-   Only `lockActionBars` matters.
+5. Fixed in PR #3: `Layout.ParseNumber` rejects NaN for `/ft escala`
+   and `/ft velocidad`.
+6. Fixed in PR #3: only `lockActionBars` (or `LOCK_ACTIONBAR_TEXT` on
+   older clients) refreshes the button lock. Not yet checked which name Forever sends.
 7. Entering combat during a drag hides the movers without `StopMovingOrSizing`.
 8. `StartMoving` can make WoW save its own position (user-placed) besides the addon's saved one.
-9. The after-combat queue is cleared before running; one error drops the rest.
+9. Fixed in PR #3: the after-combat queue runs in a fixed order and
+   each step on its own; an error is reported in chat and the other steps still run.
 10. With `/ft redondo off` the circle highlight/pushed textures show as an opaque disc.
 11. `ToggleGameMenu()` fallback is likely protected on mainline; `pcall` hides the failure.
 12. At scale about 1.5–1.8 the utility column overlaps the outer ring (F2 placement).

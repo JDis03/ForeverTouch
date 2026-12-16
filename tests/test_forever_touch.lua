@@ -91,6 +91,9 @@ check(parse("  Escala 1,3 ") == "scale|1,3", "spanish scale with comma")
 check(parse("mover") == "unlock|" and parse("fijar") == "lock|", "mover/fijar")
 check(parse("camara orbitar") == "camera|orbitar" and parse("cámara girar") == "camera|girar", "camera words")
 check(parse("xyz 1") == "help|1", "unknown command")
+check(L.ParseNumber("1,5") == 1.5 and L.ParseNumber(" 2 ") == 2, "numbers with comma or point")
+check(L.ParseNumber("nan") == nil and L.ParseNumber("-nan") == nil, "NaN is not a number")
+check(L.ParseNumber("abc") == nil and L.ParseNumber("") == nil and L.ParseNumber(nil) == nil, "text is not a number")
 
 -- Core smoke test with a mock WoW API ---------------------------------------------
 local calls = { bindings = {}, drivers = {}, protectedInCombat = 0, chat = {} }
@@ -348,6 +351,46 @@ check(calls.protectedInCombat == before, "scale waits for the end of combat")
 inCombat = false
 fire("PLAYER_REGEN_ENABLED")
 check(near(env.ForeverTouchActions._scale, 0.8), "deferred scale applied after combat")
+
+-- NaN from "/ft escala nan" (tonumber accepts it) must not reach SetScale or the saved settings.
+slash("escala nan")
+check(env.ForeverTouchDB.scale == 0.8 and env.ForeverTouchActions._scale == 0.8, "escala nan keeps the scale")
+slash("velocidad nan")
+check(env.ForeverTouchDB.cameraSpeed == 2, "velocidad nan keeps the speed")
+slash("escala inf")
+check(env.ForeverTouchDB.scale == L.SCALE_MAX, "escala inf is clamped")
+slash("escala 0,8")
+
+-- CVAR_UPDATE: only "Lock Action Bars" matters; other settings changed in combat stay quiet.
+inCombat = true
+local chatBefore = #calls.chat
+fire("CVAR_UPDATE", "Sound_MasterVolume")
+check(#calls.chat == chatBefore, "unrelated setting in combat prints nothing")
+env.GetCVarBool = function() return false end
+fire("CVAR_UPDATE", "lockActionBars")
+check(#calls.chat == chatBefore + 1 and labButtons[1]._attrs.buttonlock == true, "lock change in combat waits")
+inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+check(labButtons[1]._attrs.buttonlock == nil, "lock change applied after combat")
+fire("CVAR_UPDATE", "LOCK_ACTIONBAR_TEXT")
+env.GetCVarBool = function() return true end
+fire("CVAR_UPDATE", "LOCK_ACTIONBAR_TEXT")
+check(labButtons[1]._attrs.buttonlock == true, "older clients' lock event name works")
+
+-- After combat, an error in one deferred change must not drop the others.
+inCombat = true
+slash("escala 1,1")
+slash("camara orbitar")
+rawset(env.ForeverTouchActions, "SetScale", function() error("boom") end)
+inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+rawset(env.ForeverTouchActions, "SetScale", nil)
+local reported = false
+for _, m in ipairs(calls.chat) do reported = reported or (m:find("error al aplicar layout", 1, true) ~= nil) end
+check(reported, "failed deferred step is reported")
+check(calls.bindings.LEFT == "FOREVERTOUCH_CAMERA_LEFT", "other deferred steps still run")
+slash("camara girar")
+slash("escala 0,8")
 slash("reset")
 check(env.ForeverTouchDB.scale == 1.0 and env.ForeverTouchDB.camera == "turn" and env.ForeverTouchDB.enabled == true, "reset")
 slash("")
