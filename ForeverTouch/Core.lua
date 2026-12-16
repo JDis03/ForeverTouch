@@ -369,6 +369,32 @@ local HELP = {
 	"|cffffff00/ft reset|r: volver a la posición y el tamaño de fábrica.",
 }
 
+-- After combat: run the deferred changes in a fixed order. Each step runs on its own, so an
+-- error in one is reported and the others still run.
+local PENDING_ORDER = { "build", "layout", "visibility", "bindings", "buttonlock" }
+
+local function runStep(key, fn)
+	local ok, err = pcall(fn)
+	if not ok then
+		say("error al aplicar " .. key .. ": " .. tostring(err))
+		local handler = geterrorhandler and geterrorhandler()
+		if handler then handler(err) end
+	end
+end
+
+local function runPending()
+	local todo = pending
+	pending = {}
+	for _, key in ipairs(PENDING_ORDER) do
+		if todo[key] then runStep(key, todo[key]); todo[key] = nil end
+	end
+	for key, fn in pairs(todo) do runStep(key, fn) end
+end
+
+-- CVAR_UPDATE fires for every setting; only "Lock Action Bars" matters here. Older clients send
+-- the option's text key instead of the CVar name.
+local LOCK_CVARS = { lockActionBars = true, LOCK_ACTIONBAR_TEXT = true }
+
 local CAMERA_WORDS = { girar = "turn", turn = "turn", orbitar = "orbit", orbit = "orbit", off = "off", no = "off" }
 
 local function slash(msg)
@@ -383,7 +409,7 @@ local function slash(msg)
 	elseif cmd == "lock" then
 		setUnlocked(false)
 	elseif cmd == "scale" then
-		local v = tonumber((arg:gsub(",", ".")))
+		local v = Layout.ParseNumber(arg)
 		if not v then say(("escala actual %.2f."):format(db.scale)); return end
 		db.scale = Layout.Clamp(v, Layout.SCALE_MIN, Layout.SCALE_MAX)
 		applyLayout()
@@ -395,7 +421,7 @@ local function slash(msg)
 		applyBindings()
 		say("cámara: " .. arg .. ".")
 	elseif cmd == "speed" then
-		local v = tonumber((arg:gsub(",", ".")))
+		local v = Layout.ParseNumber(arg)
 		if not v then say(("velocidad actual %.1f."):format(db.cameraSpeed)); return end
 		db.cameraSpeed = Layout.Clamp(v, Layout.SPEED_MIN, Layout.SPEED_MAX)
 		say(("velocidad de cámara %.1f."):format(db.cameraSpeed))
@@ -441,11 +467,8 @@ FT:SetScript("OnEvent", function(_, event, arg1)
 			unlocked = false
 		end
 	elseif event == "PLAYER_REGEN_ENABLED" then
-		local todo = pending
-		pending = {}
-		if todo.build then todo.build(); todo.build = nil end
-		for _, fn in pairs(todo) do fn() end
-	elseif event == "CVAR_UPDATE" and built then
+		runPending()
+	elseif event == "CVAR_UPDATE" and built and LOCK_CVARS[arg1] then
 		updateButtonLock()
 	end
 end)

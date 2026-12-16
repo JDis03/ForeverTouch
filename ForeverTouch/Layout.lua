@@ -38,6 +38,14 @@ local function clamp(v, lo, hi)
 end
 Layout.Clamp = clamp
 
+-- "1,5" or "1.5" -> 1.5. Returns nil for text that is not a number and for NaN ("nan"), which
+-- tonumber accepts and which would pass clamp() and break SetScale.
+function Layout.ParseNumber(text)
+	local v = tonumber((tostring(text or ""):gsub(",", ".")))
+	if v == nil or v ~= v then return nil end
+	return v
+end
+
 local VALID_POINTS = {
 	TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENTER = true,
 	RIGHT = true, BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true,
