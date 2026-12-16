@@ -22,5 +22,6 @@ if ! adb push "${HERE}/ForeverTouch" "${NEW}" | tail -1; then
   exit 3
 fi
 adb shell "test -f '${NEW}/ForeverTouch.toc'" || { echo "push incomplete: ForeverTouch.toc missing in ${NEW}"; exit 3; }
-adb shell "rm -rf '${OLD}' && { if [ -d '${CUR}' ]; then mv '${CUR}' '${OLD}'; fi; } && mv '${NEW}' '${CUR}' && rm -rf '${OLD}'"
+# Swap; if the last move fails, put the old copy back so WoW still finds ForeverTouch.
+adb shell "rm -rf '${OLD}' && { if [ -d '${CUR}' ]; then mv '${CUR}' '${OLD}'; fi; } && { mv '${NEW}' '${CUR}' || { mv '${OLD}' '${CUR}'; exit 1; }; } && rm -rf '${OLD}'"
 echo "deployed to ${ANDROID_SERIAL}:${CUR} (type /reload in game)"
