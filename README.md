@@ -6,8 +6,8 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
 ## Layout
 
 - `ForeverTouch/`: the addon folder that goes into `World of Warcraft/_forever_/Interface/AddOns/`.
-- `extras/ForeverTouch-DroidDeck.icp`: on-screen controls profile for DroidDeck 0.7+ (not used by
-  MaliBridge 0.5.7).
+- `extras/ForeverTouch-DroidDeck.icp`: on-screen controls profile for DroidDeck. MaliBridge 0.5.7
+  can import it from "Diseños guardados…" → "Importar" (not tested yet).
 - `tests/`: offline tests (mock WoW API) run by `./init.sh`.
 - `deploy.sh`: runs `init.sh` and copies the addon to the phone over ADB.
 
@@ -21,11 +21,18 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
 
 - Bottom right: action bar 1 as a ring of large buttons (slot 1 is the big one). It follows
   forms, stealth and bar paging like the main bar. Drag spells from the spellbook onto them.
-- The button above the ring targets the nearest enemy. Right side: bags, map and game menu.
+- The button above the ring targets the nearest enemy. On top of the ring: bags, map and game menu.
+- Blizzard's main action bar is hidden, like with ConsolePort. The micro menu (character,
+  talents, etc.) and the bag slots move into a toolbar at the bottom centre: touch the small gold
+  bar there and it shows; it hides a second after you touch somewhere else, or after you use one
+  of its buttons. Only that small bar takes touches while the toolbar is hidden.
+  `/ft off` reloads the UI to give Blizzard's bars back. Bars 2 and up are left as set in WoW's
+  options.
 - Camera: the arrow keys (MaliBridge's D-pad with "Controller as mouse and keyboard" on).
   `/ft camara girar`: left/right turn the character and up/down tilt the camera;
   `orbitar`: the camera turns without the character; `off`: arrows work as normal.
 - Commands (`/ft` or `/forevertouch`): `/ft` (help), `/ft on`, `/ft off`, `/ft mover`, `/ft fijar`,
   `/ft escala 1.2`, `/ft camara girar|orbitar|off`, `/ft velocidad 1.5`, `/ft redondo off`, `/ft reset`.
+  `/ft mover` also moves the toolbar ("Menú y bolsas").
 - With WoW's "Lock Action Bars" option on, hold Shift while dragging a spell off a button to
   remove it (WoW's pick-up modifier).

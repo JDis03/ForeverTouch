@@ -31,10 +31,28 @@ check(n.scale == L.SCALE_MAX, "clamps scale")
 check(n.camera == "turn", "bad camera falls back")
 check(n.cameraSpeed == 1.0, "NaN speed falls back")
 check(n.actions.point == "TOPLEFT" and n.actions.x == 10 and n.actions.y == -20, "keeps valid anchor")
-check(n.utility.point == L.DEFAULTS.utility.point, "bad anchor falls back")
+check(n.utility == "auto", "bad utility anchor falls back to auto")
+check(n.toolbar.point == "BOTTOM" and n.toolbar.x == L.DEFAULTS.toolbar.x, "missing toolbar anchor uses the default")
 check(L.Normalize({ actions = { point = "TOP", x = 0 / 0, y = 0 } }).actions.point == "BOTTOMRIGHT", "NaN anchor falls back")
 check(L.Normalize({ scale = 0.1 }).scale == L.SCALE_MIN, "clamps small scale")
 check(L.Normalize("junk").scale == 1.0, "non-table settings")
+
+-- Version 1 settings: untouched old defaults move to the new places, moved ones stay.
+local v1 = L.Normalize({ version = 1, actions = { point = "BOTTOMRIGHT", x = -40, y = 36 },
+	utility = { point = "RIGHT", x = -10, y = 40 } })
+check(v1.version == 2 and v1.actions.x == -285 and v1.actions.y == 60 and v1.utility == "auto", "v1 defaults migrate")
+local moved = L.Normalize({ actions = { point = "BOTTOMRIGHT", x = -100, y = 50 }, utility = { point = "TOPRIGHT", x = -5, y = -200 } })
+check(moved.actions.x == -100 and moved.utility.point == "TOPRIGHT", "moved positions survive the migration")
+local v2 = L.Normalize({ version = 2, actions = { point = "BOTTOMRIGHT", x = -40, y = 36 }, utility = "auto",
+	toolbar = { point = "BOTTOMLEFT", x = 300, y = 10 } })
+check(v2.actions.x == -40 and v2.utility == "auto" and v2.toolbar.point == "BOTTOMLEFT", "v2 settings are kept as they are")
+
+-- Toolbar row: buttons left to right with padding and gaps.
+local xs, rw, rh = L.Row({ 32, 32, 36 }, { 40, 40, 36 })
+check(xs[1] == L.TOOLBAR_PAD and xs[2] == L.TOOLBAR_PAD + 32 + L.TOOLBAR_GAP and xs[3] == xs[2] + 32 + L.TOOLBAR_GAP, "row x positions")
+check(rw == 2 * L.TOOLBAR_PAD + 100 + 2 * L.TOOLBAR_GAP and rh == 40 + 2 * L.TOOLBAR_PAD, "row size")
+local _, ew, eh = L.Row({}, {})
+check(ew == 2 * L.TOOLBAR_PAD and eh == 2 * L.TOOLBAR_PAD, "empty row")
 
 local arc = L.Arc()
 check(#arc == 12, "12 action buttons")
@@ -63,6 +81,21 @@ check(allLeftUp, "arc opens to the left and up from the corner")
 local l, b, r, t = L.ArcBounds()
 check(near(l, -L.OUTER_RADIUS - L.SMALL_SIZE / 2) and near(b, -L.MAIN_SIZE / 2) and near(r, L.MAIN_SIZE / 2), "arc bounds")
 check(t > L.OUTER_RADIUS and t - b < 0.4 * 768 and r - l < 0.4 * 768, "arc fits in 40% of the screen height")
+
+-- Default places on the user's phone (UI about 1664 x 768): the ring plus the utility row on top
+-- fit on screen at the largest scale, and the toolbar (12 menu buttons and 6 bags) stays below
+-- and left of the ring.
+local D = L.DEFAULTS
+local uw, uh = L.UtilitySize()
+check(uw == 3 * 44 + 2 * 8 and uh == 44, "utility row size")
+check(D.actions.y + (t - b + L.UTILITY_GAP + uh) * L.SCALE_MAX <= 768, "ring and utility row fit at the largest scale")
+local widths, heights = {}, {}
+for i = 1, 12 do widths[i], heights[i] = 32, 40 end
+for i = 13, 18 do widths[i], heights[i] = L.TOOLBAR_BAG_SIZE, L.TOOLBAR_BAG_SIZE end
+local _, tw, th = L.Row(widths, heights)
+check(D.toolbar.y + th <= D.actions.y, "toolbar sits below the ring at any scale")
+check(L.TOOLBAR_HANDLE_H <= th, "the handle is not taller than the row that opens over it")
+check(1664 / 2 + D.toolbar.x + tw / 2 <= 1664 + D.actions.x - (r - l), "toolbar sits left of the ring at scale 1")
 
 local a = L.AnchorFromRect(1500, 20, 200, 300, 1663, 768)
 check(a.point == "BOTTOMRIGHT" and near(a.x, 1700 - 1663) and near(a.y, 20), "anchor bottom right")
@@ -114,7 +147,8 @@ local KINDS = {
 	frame = { "SetScale", "GetScale", "GetEffectiveScale", "SetAttribute", "GetAttribute", "SetScript", "GetScript",
 		"RegisterEvent", "UnregisterEvent", "CreateTexture", "CreateMaskTexture", "CreateFontString", "SetMovable",
 		"SetClampedToScreen", "StartMoving", "StopMovingOrSizing", "EnableMouse", "RegisterForDrag",
-		"SetFrameStrata", "SetUserPlaced", "SetDontSavePosition", "Execute", "IsProtected" },
+		"SetFrameStrata", "SetUserPlaced", "SetDontSavePosition", "Execute", "IsProtected",
+		"HookScript", "IsMouseOver", "SetParent", "UnregisterAllEvents", "GetChildren" },
 }
 KINDS.button = { "RegisterForClicks", "SetHighlightTexture", "SetPushedTexture", "GetHighlightTexture",
 	"GetPushedTexture", "GetNormalTexture", "Click" }
@@ -124,7 +158,7 @@ local INHERITS = { texture = { "region" }, mask = { "region" }, font = { "region
 KINDS.region = REGION
 
 local protectedCalls = { SetPoint = true, ClearAllPoints = true, SetAllPoints = true, SetSize = true,
-	SetScale = true, Show = true, Hide = true, SetShown = true, SetAttribute = true }
+	SetScale = true, Show = true, Hide = true, SetShown = true, SetAttribute = true, SetParent = true }
 
 -- Protected: created from a secure template, or the parent of a protected frame (moving or
 -- hiding the parent would move or hide the secure child).
@@ -147,6 +181,22 @@ function impl:GetSize() return self._w, self._h end
 function impl:SetScale(s) self._scale = s end
 function impl:GetScale() return self._scale end
 function impl:GetParent() return self._parent end
+function impl:SetParent(p)
+	local old = self._parent
+	if old and old._children then
+		for i, c in ipairs(old._children) do if c == self then table.remove(old._children, i); break end end
+	end
+	self._parent = p
+	if p and p._children then p._children[#p._children + 1] = self end
+end
+function impl:GetChildren() return unpack(self._children) end
+function impl:IsMouseOver() return self._mouseOver == true end
+function impl:HookScript(k, f)
+	local old = self._scripts[k]
+	self._scripts[k] = function(...) if old then old(...) end; return f(...) end
+end
+function impl:UnregisterEvent(e) if self._ev then self._ev[e] = nil end end
+function impl:UnregisterAllEvents() self._ev = {} end
 function impl:GetEffectiveScale()
 	local s, p = self._scale, self._parent
 	while p do s = s * p._scale; p = p._parent end
@@ -248,7 +298,41 @@ env.LibStub = function(lib)
 		return b
 	end }
 end
-env.MainMenuMicroButton = newObject("button", "MainMenuMicroButton")
+-- Blizzard frames the toolbar takes over (mainline names, as on Forever).
+local reloads = 0
+env.ReloadUI = function() reloads = reloads + 1 end
+env.hooksecurefunc = function(a, b, c)
+	if type(a) == "string" then
+		local old = env[a]
+		env[a] = function(...) local r = old(...); b(...); return r end
+	else
+		local old = a[b]
+		rawset(a, b, function(...) local r = old(...); c(...); return r end)
+	end
+end
+local function blizz(kind, name, parent, w, h, template)
+	local o = env.CreateFrame(kind, name, parent, template)
+	o._w, o._h = w or 1, h or 1
+	return o
+end
+blizz("Frame", "MainActionBar", env.UIParent, 500, 40)
+env.MainActionBar:RegisterEvent("PLAYER_REGEN_ENABLED"); env.MainActionBar:RegisterEvent("ACTIONBAR_SHOWGRID")
+for i = 1, 12 do
+	local b = blizz("CheckButton", "ActionButton" .. i, env.MainActionBar, 45, 45, "SecureActionButtonTemplate")
+	b:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
+end
+blizz("Frame", "GamepadMainActionBarFrame", env.UIParent, 300, 80)
+blizz("Frame", "MicroMenu", env.UIParent, 300, 40)
+local microOrder = { "CharacterMicroButton", "TalentMicroButton", "MainMenuMicroButton" }
+for i, name in ipairs(microOrder) do blizz("Button", name, env.MicroMenu, 32, 40).layoutIndex = i end
+blizz("Frame", "BagsBar", env.UIParent, 200, 40)
+rawset(env.BagsBar, "Layout", function() end)
+blizz("Button", "MainMenuBarBackpackButton", env.BagsBar, 40, 40)
+blizz("Button", "CharacterBag0Slot", env.BagsBar, 30, 30)
+env.UpdateMicroButtons = function() end -- Blizzard calls it on many events
+env.UpdateMicroButtonsParent = function(parent)
+	for _, name in ipairs(microOrder) do env[name]:SetParent(parent) end
+end
 
 local coreNs = { Layout = L }
 local chunk = assert(loadfile(ROOT .. "/Core.lua"))
@@ -297,6 +381,87 @@ check(labButtons[1]._attrs.buttonlock == true, "button lock follows lockActionBa
 check(env.ForeverTouchTarget._attrs.type == "macro" and env.ForeverTouchTarget._attrs.macrotext == "/targetenemy", "target button")
 check(env.ForeverTouchMenu._attrs.type == "click" and env.ForeverTouchMenu._attrs.clickbutton == env.MainMenuMicroButton, "menu proxies the micro button")
 check(env.ForeverTouchBags._scripts.OnClick ~= nil and env.ForeverTouchMap._scripts.OnClick ~= nil, "bags and map buttons")
+
+-- Blizzard bars and the menu/bags toolbar.
+local strip, zone = env.ForeverTouchToolbarMenu, env.ForeverTouchToolbar
+local hiddenP = env.MainActionBar._parent
+check(hiddenP ~= env.UIParent and hiddenP._shown == false, "main bar moved into a hidden frame")
+check(env.MainActionBar._ev.PLAYER_REGEN_ENABLED == nil and env.MainActionBar._ev.ACTIONBAR_SHOWGRID == nil, "main bar no longer reacts to combat or dragging")
+check(env.ActionButton1._attrs.statehidden == true and env.ActionButton12._shown == false and next(env.ActionButton1._ev) == nil, "Blizzard action buttons hidden and quiet")
+check(env.GamepadMainActionBarFrame._parent == hiddenP and env.MicroMenu._parent == hiddenP and env.BagsBar._parent == hiddenP, "gamepad bar, micro menu and bag bar hidden")
+check(env.CharacterMicroButton._parent == strip and env.MainMenuMicroButton._parent == strip and env.CharacterBag0Slot._parent == strip
+	and env.MainMenuBarBackpackButton._parent == strip, "micro menu and bag slots moved into the toolbar")
+check(near(env.MainMenuBarBackpackButton._scale, L.TOOLBAR_BAG_SIZE / 40) and near(env.CharacterBag0Slot._scale, L.TOOLBAR_BAG_SIZE / 30), "bag slots sized for the toolbar")
+local cp = env.CharacterMicroButton._points[#env.CharacterMicroButton._points]
+local tp = env.TalentMicroButton._points[#env.TalentMicroButton._points]
+local bp = env.MainMenuBarBackpackButton._points[#env.MainMenuBarBackpackButton._points]
+check(cp[4] == L.TOOLBAR_PAD and tp[4] == L.TOOLBAR_PAD + 32 + L.TOOLBAR_GAP, "menu buttons in Blizzard's order")
+check(near(bp[4] * env.MainMenuBarBackpackButton._scale, L.TOOLBAR_PAD + 3 * (32 + L.TOOLBAR_GAP) + 36 + L.TOOLBAR_GAP), "backpack last, after the bag slot")
+local _, rowW, rowH = L.Row({ 32, 32, 32, 36, 36 }, { 40, 40, 40, 36, 36 })
+check(near(strip._w, rowW) and near(strip._h, rowH), "the row has its buttons' size")
+check(zone._w == L.TOOLBAR_HANDLE_W and zone._h == L.TOOLBAR_HANDLE_H and zone._w < rowW, "only a small handle takes taps")
+local sp = strip._points[#strip._points]
+check(sp[1] == "BOTTOM" and sp[2] == zone and sp[3] == "BOTTOM", "the row opens over the handle, from its bottom edge")
+local zp = zone._points[#zone._points]
+check(zp[1] == "BOTTOM" and zp[4] == L.DEFAULTS.toolbar.x and zp[5] == L.DEFAULTS.toolbar.y, "toolbar at its default place")
+check(strip._shown == false and zone._shown == true, "toolbar starts hidden, its touch zone is there")
+check(env.ForeverTouchUtility._points[1][1] == "BOTTOMRIGHT" and env.ForeverTouchUtility._points[1][2] == env.ForeverTouchActions
+	and env.ForeverTouchUtility._points[1][3] == "TOPRIGHT", "utility row sits on top of the ring")
+
+-- Touch or mouse over the zone opens it; a second away closes it.
+zone._scripts.OnEnter(zone)
+check(strip._shown == true and zone._scripts.OnUpdate ~= nil, "touching the zone opens the toolbar")
+zone._mouseOver = true
+zone._scripts.OnUpdate(zone, 5)
+check(strip._shown == true, "stays open while the cursor is over it")
+zone._mouseOver = false
+zone._scripts.OnUpdate(zone, 0.6)
+check(strip._shown == true, "still open half a second after leaving")
+zone._scripts.OnUpdate(zone, 0.6)
+check(strip._shown == false and zone._scripts.OnUpdate == nil, "closes a second after the cursor leaves")
+-- Using a button closes it, and it does not reopen until the cursor leaves or the zone is tapped.
+zone._scripts.OnEnter(zone)
+env.CharacterMicroButton._scripts.OnClick(env.CharacterMicroButton)
+check(strip._shown == false, "using a menu button closes the toolbar")
+zone._scripts.OnEnter(zone)
+check(strip._shown == false, "does not reopen under the same touch")
+zone._scripts.OnMouseDown(zone)
+check(strip._shown == true, "a new tap on the zone opens it")
+zone._scripts.OnMouseDown(zone)
+check(strip._shown == true, "a tap while open keeps it open")
+env.CharacterBag0Slot._scripts.OnClick(env.CharacterBag0Slot)
+check(strip._shown == false, "using a bag slot closes the toolbar")
+zone._scripts.OnLeave(zone); zone._scripts.OnEnter(zone)
+check(strip._shown == true, "reopens after the cursor left and came back")
+zone._mouseOver = false; zone._scripts.OnUpdate(zone, 2)
+
+-- Blizzard's frequent UpdateMicroButtons must not redo the work.
+env.ActionButton1._ev = { MARK = true }
+env.CharacterMicroButton._points = { "MARK" }
+env.UpdateMicroButtons(); env.UpdateMicroButtons()
+check(env.ActionButton1._ev.MARK == true, "Blizzard action buttons are hidden only once")
+check(env.CharacterMicroButton._points[1] == "MARK", "the row is not laid out again when nothing changed")
+
+-- Blizzard moves the micro buttons back (vehicle, its own layout) or shows its bars again.
+env.UpdateMicroButtonsParent(env.MicroMenu)
+check(env.CharacterMicroButton._parent == strip and env.TalentMicroButton._parent == strip, "micro buttons taken back")
+local cp2 = env.CharacterMicroButton._points[#env.CharacterMicroButton._points]
+check(cp2 and cp2[1] == "BOTTOMLEFT" and cp2[4] == L.TOOLBAR_PAD, "buttons taken back are laid out again")
+env.MainActionBar:Show()
+check(env.MainActionBar._parent == hiddenP, "main bar shown by Blizzard stays inside the hidden frame")
+env.GamepadMainActionBarFrame._protected = true
+env.GamepadMainActionBarFrame:SetParent(env.UIParent) -- Blizzard put it back (out of combat)
+inCombat = true
+local chatN, protN = #calls.chat, calls.protectedInCombat
+env.UpdateMicroButtonsParent(env.MicroMenu)
+check(env.CharacterMicroButton._parent == strip and calls.protectedInCombat == protN, "micro buttons taken back in combat without protected calls")
+env.GamepadMainActionBarFrame:Show() -- Blizzard's own Show counts once; ours must add nothing
+check(env.GamepadMainActionBarFrame._parent == env.UIParent and calls.protectedInCombat == protN + 1, "protected bar waits for the end of combat")
+check(#calls.chat == chatN, "Blizzard's own changes in combat print nothing")
+inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+check(env.GamepadMainActionBarFrame._parent == hiddenP, "protected bar hidden again after combat")
+
 local ap = env.ForeverTouchActions._points[#env.ForeverTouchActions._points]
 check(ap[1] == "TOPLEFT" and ap[3] == "TOPLEFT", "saved anchor applied")
 check(near(ap[4], 1 / L.SCALE_MAX), "anchor offset divided by scale")
@@ -316,7 +481,7 @@ slash("camara orbitar"); slash("camara")
 check(calls.chat[#calls.chat]:find("orbitar", 1, true) ~= nil and not calls.chat[#calls.chat]:find("orbit ", 1, true), "orbit shown as orbitar")
 slash("camara off")
 slash("off")
-check(env.ForeverTouchDB.enabled == false and env.ForeverTouchActions._shown == false, "off hides")
+check(env.ForeverTouchDB.enabled == false and reloads == 1, "off reloads the UI to give Blizzard's bars back")
 slash("on")
 check(env.ForeverTouchDB.enabled == true and calls.drivers["ForeverTouchActions:visibility"], "on shows")
 slash("velocidad 2")
@@ -325,7 +490,7 @@ check(moves[1] == "UpStart:2" and moves[2] == "UpStop", "camera binding moves th
 slash("mover")
 local movers = 0
 for _, f in ipairs(frames) do if f._scripts.OnDragStart and f._shown then movers = movers + 1 end end
-check(movers == 2, "two movers shown")
+check(movers == 3, "three movers shown (ring, utility row, toolbar)")
 -- Drag the action ring: the new position is saved as a corner anchor in UIParent units.
 local actionMover
 for _, f in ipairs(frames) do if f._scripts.OnDragStart and f._allPoints == env.ForeverTouchActions then actionMover = f end end

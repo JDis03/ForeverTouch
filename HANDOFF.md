@@ -10,6 +10,8 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   **not** been deployed or tested in game on the phone yet. F2 (fit to the MaliBridge controller)
   and F3 (DroidDeck .icp) are pending.
 - Nothing has been verified in game. Treat every claim about in-game behaviour as unverified.
+- 2026-12-16: PRs #1–#3 merged. PR 6 (hide Blizzard's main bar, menu and bags toolbar, new
+  ring and utility places, settings version 2) is open and waits for the user's phone test.
 
 ## Decisions
 
@@ -20,13 +22,35 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
 
 ## Learnings
 
-- MaliBridge 0.5.7 (the installed app) has these options, checked in the APK strings:
-  "Controller as mouse and keyboard" (left stick WASD, right stick mouse, D-pad arrow keys,
-  A Space, Start Esc, Back Tab), "Screen keys", "Layout", "Edit", "Snap", "Adaptive sticks",
-  and per-button targets including "Hidden". There is **no** "Button mapping" option and no
-  profile import. Do not name app menus that are not in the installed APK.
+- MaliBridge 0.5.7 is built from the branch `malibridge-v0.5.7` of the user's DroidDeck fork
+  (github.com/JDis03/DroidDeck). Its real in-game menus, read in that branch's UI code
+  (`ui/SessionOverlay.kt`, `ui/InputQuickSettings.kt`, `ui/InputSettingsPage.kt`,
+  `ui/InputSurfaceDialog.kt`), with the labels the user sees in Spanish:
+  - Game drawer, tab "Mando", group "Visibilidad": "Controles en pantalla" (Auto, Siempre,
+    Nunca), "Tamaño de botones" (80–125 %) and "Sticks adaptables" (on by default; shown only
+    when the layout can be edited and the on-screen controls are not set to Nunca).
+  - Same tab, group "Input profile" (not translated, shows in English): "Perfiles de entrada" →
+    "Editar" → "Disposición" → "Editar en pantalla" (drag to move, drag a corner to resize,
+    "Quitar control", "Propiedades", "Ajustar", "Restablecer posiciones", "Deshacer", "Listo").
+  - "Diseños guardados…" has "Importar", which reads an `.icp` file (`InputLayoutFile.import`),
+    so `extras/ForeverTouch-DroidDeck.icp` can be imported in 0.5.7. Imported sticks are not
+    floating.
+  - An earlier note here said there was no import and named English menus ("Layout", "Edit",
+    "Snap", "Adaptive sticks") taken from APK strings; those strings are not menus the user
+    sees. Name only menus found in that branch's UI code or in the user's screenshots.
+- Adaptive sticks (floating, hidden when idle, drawn as a thin ring) take touches up to about
+  1.7 times their drawn reach (`InputSurfaceView.kt`), and the default face buttons sat where the
+  action ring is. The user has since edited the controls; with the touch mode "Directo" their
+  taps reach the addon (screenshot 2026-12-16).
 - The default on-screen gamepad (L1/L2, D-pad, left stick on the left; right stick and face
-  buttons on the right) covers the bottom-right area where the action ring sits (F2).
+  buttons on the right) covers the bottom-right area where the action ring sat (F2).
+- How ConsolePort 3.3.20 hides Blizzard's bar (read in the release source, tag 3.3.20):
+  `ConsolePort_Bar/Controller/Blizzard/Mainline.lua` hides the main bar once on load and stops
+  the events that show it again; Blizzard re-shows the gamepad bar on interface style changes
+  and ConsolePort hides it again. The floating menu and bags the user sees come from
+  `ConsolePort_Bar/View/Toolbar/Toolbar.lua`: the micro menu buttons and bag slots move into a
+  toolbar at the bottom centre that opens on mouse over ("Hover", the default) and closes 1 s
+  after the cursor leaves. ForeverTouch does the same with its own code (PR 6).
 - The bundled libraries in `ForeverTouch/Libs/` are byte-identical to `ConsolePort/Libs/External`
   in the ConsolePort 3.3.20 release. LibActionButton treats Forever (16001) as mainline.
 
@@ -54,7 +78,8 @@ Medium (`ForeverTouch/Core.lua`, `Layout.lua`):
    each step on its own; an error is reported in chat and the other steps still run.
 10. With `/ft redondo off` the circle highlight/pushed textures show as an opaque disc.
 11. `ToggleGameMenu()` fallback is likely protected on mainline; `pcall` hides the failure.
-12. At scale about 1.5–1.8 the utility column overlaps the outer ring (F2 placement).
+12. Fixed in PR 6: the utility buttons are a row on top of the ring by default, so they stay
+    clear at any scale (the old column overlapped the outer ring at scale 1.5–1.8).
 
 Tests and scripts:
 13. Fixed in PR #2: the mock only has the real widget methods per type,
