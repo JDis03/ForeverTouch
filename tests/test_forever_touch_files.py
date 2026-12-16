@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Checks the ForeverTouch addon files and the DroidDeck controls profile."""
+import hashlib
 import json
 import re
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -36,6 +38,37 @@ for line in toc.splitlines():
     line = line.strip()
     if line and not line.startswith("#"):
         check((ADDON / line.replace("\\", "/")).is_file(), f"TOC file exists: {line}")
+
+# XML files must parse (WoW silently skips a broken Bindings.xml or Libs.xml).
+xml_roots = {}
+for xml in sorted(ADDON.rglob("*.xml")):
+    rel = str(xml.relative_to(ADDON)).replace("\\", "/")
+    try:
+        xml_roots[rel] = ET.parse(xml).getroot()
+    except ET.ParseError as err:
+        print("  ", rel, err)
+    check(rel in xml_roots, f"XML parses: {rel}")
+bind_root = xml_roots.get("Bindings.xml")
+check(bind_root is not None and bind_root.tag == "Bindings" and len(bind_root) > 0
+      and all(b.tag == "Binding" and b.get("name") for b in bind_root), "Bindings.xml has only named <Binding> entries")
+check(bind_root is not None and all(b.get("runOnUp") == "true" for b in bind_root),
+      "camera bindings run on key up (to stop the camera)")
+libs_root = xml_roots.get("Libs/Libs.xml")
+lib_scripts = [e.get("file") for e in libs_root] if libs_root is not None else []
+check(lib_scripts[:1] == ["LibStub\\LibStub.lua"], "Libs.xml loads LibStub first")
+
+# The bundled libraries stay byte-identical to the checked-in checksums.
+sums = {}
+for line in (HERE / "libs.sha256").read_text(encoding="utf-8").splitlines():
+    if line.strip() and not line.startswith("#"):
+        digest, rel = line.split(None, 1)
+        sums[rel.strip()] = digest
+on_disk = {str(f.relative_to(ADDON)).replace("\\", "/") for f in (ADDON / "Libs").rglob("*") if f.is_file()}
+on_disk.discard("Libs/Libs.xml")
+check(on_disk == set(sums), f"Libs/ files match libs.sha256 (extra {sorted(on_disk - set(sums))}, missing {sorted(set(sums) - on_disk)})")
+for rel, digest in sorted(sums.items()):
+    f = ADDON / rel
+    check(f.is_file() and hashlib.sha256(f.read_bytes()).hexdigest() == digest, f"unchanged library file {rel}")
 
 libs = (ADDON / "Libs" / "Libs.xml").read_text(encoding="utf-8")
 for f in re.findall(r'file="([^"]+)"', libs):

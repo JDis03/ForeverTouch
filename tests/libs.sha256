@@ -1,0 +1,7 @@
+# sha256 of the bundled third-party libraries (unchanged copies; see ForeverTouch/LICENSES.txt).
+# Libs/Libs.xml is ForeverTouch's own loader and is not listed. Update only when a library is upgraded.
+84a15af505e728ac5e5eb6a8eaba8989d1131d5f8ba14d11abcfe4ce086de3c1  Libs/CallbackHandler-1.0/CallbackHandler-1.0.lua
+9310765c5310a395652e60a04f378e836785deb6f0b7181a448c74751d6f0185  Libs/CallbackHandler-1.0/CallbackHandler-1.0.xml
+374635e432226e72cd68800f3e90187d75ea0332c0612d2455ff18e781ed3fa6  Libs/LibActionButton-1.0/LibActionButton-1.0.lua
+2391c40440b7e46f31ee4d96348e83b569c11cb5c216d166e01a12a8d5d409bc  Libs/LibButtonGlow-1.0/LibButtonGlow-1.0.lua
+a59b4c745c1fdb1b5ad22a86394814afecf8549516c18f6a16353960646b47f8  Libs/LibStub/LibStub.lua

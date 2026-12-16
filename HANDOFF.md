@@ -56,10 +56,12 @@ Medium (`ForeverTouch/Core.lua`, `Layout.lua`):
 12. At scale about 1.5–1.8 the utility column overlaps the outer ring (F2 placement).
 
 Tests and scripts:
-13. The mock API in `tests/test_forever_touch.lua` accepts any Set*/Get*/Add* method, so
-    misspelled or missing API calls pass. Combat paths, NaN input and `CVAR_UPDATE` are not covered.
-14. No checksum check that `Libs/` stays unchanged; no XML parse check for `Bindings.xml`/`Libs.xml`.
-15. `deploy.sh` deletes the old addon folder before `adb push`; a failed push leaves none.
+13. Fixed on branch tests/strict-mock-checks: the mock only has the real widget methods per type,
+    counts protected calls in combat (parents of secure frames included), and tests dragging and
+    errors hidden by the round-skin pcall. NaN and `CVAR_UPDATE` tests come with their fixes.
+14. Fixed on branch tests/strict-mock-checks: `tests/libs.sha256` and XML parse checks.
+15. Fixed on branch tests/strict-mock-checks: `deploy.sh` pushes to `ForeverTouch.new` and swaps
+    only after a good push; `tests/test_deploy.py` checks it with a fake adb.
 
 Low: stale "DroidDeck" wording in `Core.lua`, the TOC notes and `Layout.lua`; stale header comment in
 the Lua test; `/ft camara` prints the internal mode name; README does not mention `/ft on`,
