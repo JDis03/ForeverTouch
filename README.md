@@ -25,5 +25,7 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
 - Camera: the arrow keys (MaliBridge's D-pad with "Controller as mouse and keyboard" on).
   `/ft camara girar`: left/right turn the character and up/down tilt the camera;
   `orbitar`: the camera turns without the character; `off`: arrows work as normal.
-- Commands: `/ft` (help), `/ft mover`, `/ft fijar`, `/ft escala 1.2`, `/ft velocidad 1.5`,
-  `/ft redondo off`, `/ft off`, `/ft reset`.
+- Commands (`/ft` or `/forevertouch`): `/ft` (help), `/ft on`, `/ft off`, `/ft mover`, `/ft fijar`,
+  `/ft escala 1.2`, `/ft camara girar|orbitar|off`, `/ft velocidad 1.5`, `/ft redondo off`, `/ft reset`.
+- With WoW's "Lock Action Bars" option on, hold Shift while dragging a spell off a button to
+  remove it (WoW's pick-up modifier).

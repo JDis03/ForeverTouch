@@ -10,7 +10,8 @@ Layout.VERSION = 1
 Layout.SCALE_MIN, Layout.SCALE_MAX = 0.6, 1.8
 Layout.SPEED_MIN, Layout.SPEED_MAX = 0.2, 3.0
 
--- Keys that the DroidDeck camera stick sends (see ForeverTouch-DroidDeck.icp).
+-- Camera keys: the arrow keys that MaliBridge's D-pad sends with "Controller as mouse and
+-- keyboard" on, or the camera stick of the DroidDeck profile (extras/ForeverTouch-DroidDeck.icp).
 Layout.CAMERA_KEYS = { UP = "UP", DOWN = "DOWN", LEFT = "LEFT", RIGHT = "RIGHT" }
 
 Layout.DEFAULTS = {

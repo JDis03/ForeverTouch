@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: ForeverTouch
-## Notes: Touch action buttons and camera keys for WoW Forever on DroidDeck. Type /ft for options.
+## Notes: Touch action buttons and camera keys for WoW Forever on Android. Type /ft for options.
 ## Author: JDis03
 ## Version: 0.1.0
 ## SavedVariablesPerCharacter: ForeverTouchDB

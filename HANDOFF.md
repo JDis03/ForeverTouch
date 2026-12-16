@@ -37,8 +37,8 @@ An earlier read-only agent review found these. Confirm or refute them, then look
 High:
 1. The git history shows the author's personal email. Rewriting history is the user's decision.
 2. There is no LICENSE for the project's own code (all rights reserved by default).
-3. `ForeverTouch/LICENSES.txt` names the Ace3 BSD license for CallbackHandler-1.0 but does not
-   include its text, which the license requires.
+3. Fixed on branch docs/licenses-and-wording: `LICENSES.txt` now includes the Ace3 BSD text for
+   CallbackHandler-1.0.
 
 Medium (`ForeverTouch/Core.lua`, `Layout.lua`):
 4. Camera `MoveView*Start` can keep running if the key release is lost (bindings changed while
@@ -61,9 +61,11 @@ Tests and scripts:
 14. No checksum check that `Libs/` stays unchanged; no XML parse check for `Bindings.xml`/`Libs.xml`.
 15. `deploy.sh` deletes the old addon folder before `adb push`; a failed push leaves none.
 
-Low: stale "DroidDeck" wording in `Core.lua`, the TOC notes and `Layout.lua`; stale header comment in
-the Lua test; `/ft camara` prints the internal mode name; README does not mention `/ft on`,
-`/forevertouch`, or that removing a spell with "Lock Action Bars" on needs Shift.
+Low (fixed on branch docs/licenses-and-wording): stale "DroidDeck" wording, stale Lua test header,
+`/ft camara` printing the internal mode name, README missing `/ft on`, `/forevertouch` and the Shift
+note. The bundled LibActionButton is upstream commit 43267bb; upstream 4fd370a later fixed
+`not self._state_type == "action"` in SpellVFX_PlayTargettingReticleAnim without a MINOR bump.
+It does not affect ForeverTouch, which only uses "action" states.
 
 ## What a reviewer cannot check here
 

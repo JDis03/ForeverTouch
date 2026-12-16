@@ -1,4 +1,4 @@
--- Offline tests for addons/ForeverTouch (run with lua5.1 from tests/run.sh).
+-- Offline tests for the ForeverTouch addon (run by ./init.sh: lua5.1 tests/test_forever_touch.lua ForeverTouch).
 -- Layout.lua is tested directly; Core.lua is smoke-tested against a small mock of the
 -- WoW API to catch nil calls, wrong wiring and combat handling before testing in game.
 local ROOT = (arg and arg[1]) or "ForeverTouch"
@@ -255,6 +255,11 @@ slash("camara orbitar")
 check(calls.bindings.LEFT == "FOREVERTOUCH_CAMERA_LEFT", "orbit command rebinds")
 slash("camara off")
 check(next(calls.bindings) == nil, "camera off clears bindings")
+slash("camara")
+check(calls.chat[#calls.chat]:find("modo de cámara: off", 1, true) ~= nil, "camera mode shown in Spanish")
+slash("camara orbitar"); slash("camara")
+check(calls.chat[#calls.chat]:find("orbitar", 1, true) ~= nil and not calls.chat[#calls.chat]:find("orbit ", 1, true), "orbit shown as orbitar")
+slash("camara off")
 slash("off")
 check(env.ForeverTouchDB.enabled == false and env.ForeverTouchActions._shown == false, "off hides")
 slash("on")

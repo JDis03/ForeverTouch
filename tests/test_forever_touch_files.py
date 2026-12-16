@@ -53,6 +53,14 @@ check((ADDON / "LICENSES.txt").is_file(), "LICENSES.txt present")
 lic = (ADDON / "LICENSES.txt").read_text(encoding="utf-8")
 for lib in ("LibStub", "CallbackHandler-1.0", "LibButtonGlow-1.0", "LibActionButton-1.0"):
     check(lib in lic, f"license notice for {lib}")
+# BSD licenses require their text: LibButtonGlow and LibActionButton carry it in their headers,
+# CallbackHandler (Ace3) does not, so LICENSES.txt must include it.
+check("Copyright (c) 2007, Ace3 Development Team" in lic and "Redistributions of source code" in lic,
+      "Ace3 license text for CallbackHandler-1.0")
+for lib in ("LibButtonGlow-1.0", "LibActionButton-1.0"):
+    head = (ADDON / "Libs" / lib / f"{lib}.lua").read_text(encoding="utf-8")[:2000]
+    check("Redistribution and use in source and binary forms" in head, f"BSD text in the {lib} header")
+check("DroidDeck" not in core.splitlines()[0] and "DroidDeck." not in toc, "no stale DroidDeck wording")
 # Imito may only be named to warn about running both addons at once.
 check("Imito" not in layout and all("Imito" not in l or "loaded(" in l or "WoW Imito" in l
       for l in core.splitlines()), "no Imito code in the addon")

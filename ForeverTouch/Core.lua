@@ -1,4 +1,4 @@
--- ForeverTouch: large touch buttons and camera keys for WoW Forever on DroidDeck.
+-- ForeverTouch: large touch buttons and camera keys for WoW Forever on Android (MaliBridge).
 -- Own code. Action buttons use LibActionButton-1.0 (see Libs/ and LICENSES.txt).
 local ADDON, ns = ...
 local Layout = ns.Layout
@@ -370,6 +370,7 @@ local HELP = {
 }
 
 local CAMERA_WORDS = { girar = "turn", turn = "turn", orbitar = "orbit", orbit = "orbit", off = "off", no = "off" }
+local CAMERA_NAMES = { turn = "girar", orbit = "orbitar", off = "off" }
 
 local function slash(msg)
 	local cmd, arg = Layout.ParseSlash(msg)
@@ -390,7 +391,7 @@ local function slash(msg)
 		say(("escala %.2f."):format(db.scale))
 	elseif cmd == "camera" then
 		local mode = CAMERA_WORDS[arg]
-		if not mode then say("modo de cámara: " .. db.camera .. " (usa girar, orbitar u off)."); return end
+		if not mode then say("modo de cámara: " .. CAMERA_NAMES[db.camera] .. " (usa girar, orbitar u off)."); return end
 		db.camera = mode
 		applyBindings()
 		say("cámara: " .. arg .. ".")
