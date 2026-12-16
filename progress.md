@@ -1,3 +1,23 @@
+## 2026-12-16 07:32 — ForeverTouch
+**Summary**: Re-checked PR #4 (head 1d56fac: phone test body updated, AGENTS.md MaliBridge rule applied), merged it (4c2224e), synced local main, fixed CRLF working copies of Libs that broke the checksum test, and deployed the addon to the phone for the user's in-game test.
+**Verified**: ./init.sh OK on PR head in a temp worktree and on local main after re-checking out Libs (Lua 130/130, files 68/68, deploy 10/10); gh pr view: MERGED 4c2224e, GitGuardian SUCCESS; ./deploy.sh pushed 11 files; sha256 of Core.lua and Layout.lua on the phone match local. Not tested in game yet.
+**Completed**: none
+---
+## 2026-12-16 07:28 — ForeverTouch
+**Summary**: Re-reviewed PR #4 at 066fbdb: the 3 code findings are fixed (120x24 handle only takes taps, action buttons hidden once, row laid out only on change). The PR body phone test was not updated despite the reply; posted a follow-up comment listing the missing steps and the AGENTS.md vs HANDOFF.md contradiction.
+**Verified**: Checked out pull/4/head at 066fbdb in a temp worktree: ./init.sh OK (Lua 130/130, files 68/68, deploy 10/10); read the 65906cf..066fbdb diff; confirmed RING_COLOR is defined; gh pr view showed the body lacks the Edit Mode/queue eye steps (only the title was renamed per the timeline). Comment posted: issuecomment-7767383423. Worktree removed. Not tested in game.
+**Completed**: none
+---
+## 2026-12-16 07:14 — ForeverTouch
+**Summary**: Reviewed open PR #4 (hide Blizzard bars, menu/bags toolbar, new ring place, settings v2, MaliBridge docs). Found no blockers in offline checks; listed review findings and the need for the phone test before merge.
+**Verified**: Checked out pull/4/head in a temporary worktree: ./init.sh OK (Lua 124/124, files 68/68, deploy 10/10). Computed default positions with Layout.lua in lua5.1: toolbar 642x52 at bottom, ring bottom at y=60, no overlap at scales 1-1.8. Cloned JDis03/DroidDeck branch malibridge-v0.5.7 and confirmed InputLayoutFile.import in InputSettingsPage.kt and 'Diseños guardados…' string. GitGuardian check on the PR is green. Worktree and temporary branch removed. Nothing tested in game.
+**Completed**: none
+---
+## 2026-12-15 22:13 — ForeverTouch
+**Summary**: Pushed HANDOFF.md (memory context + 15 open review findings, no personal email) and the pending progress.md entry so an external agent can review the repo from GitHub (commit b3a6c05).
+**Verified**: ./init.sh OK before commit (luac5.1, 67/67, 52/52); grep confirmed HANDOFF.md has no email; git push succeeded and git status shows main...origin/main in sync.
+**Completed**: none
+---
 ## 2026-12-15 22:06 — ForeverTouch
 **Summary**: Pushed progress.md to the public repo (commit 11b4e86) and documented it in AGENTS.md so external review agents get session history and verification state.
 **Verified**: ./init.sh OK before commit (luac5.1, 67/67, 52/52); git push succeeded; git status shows main...origin/main in sync; progress.md read before commit and contains no secrets.
