@@ -10,8 +10,9 @@ ns.FT = FT
 local db
 local built = false
 local unlocked = false
+local hudApplied = false -- Blizzard bars hidden and micro menu/bags taken this session
 local pending = {}
-local actions, utility
+local actions, utility, toolbar
 local movers = {}
 
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
@@ -27,10 +28,11 @@ local function say(msg)
 	DEFAULT_CHAT_FRAME:AddMessage("|cff66ccffForeverTouch|r: " .. msg)
 end
 
--- Runs fn now, or after combat when protected frames cannot be changed.
-local function outOfCombat(key, fn)
+-- Runs fn now, or after combat when protected frames cannot be changed. quiet: no chat line
+-- (for changes Blizzard started, not the player).
+local function outOfCombat(key, fn, quiet)
 	if InCombatLockdown() then
-		if not pending[key] then say("se aplicará al salir de combate.") end
+		if not pending[key] and not quiet then say("se aplicará al salir de combate.") end
 		pending[key] = fn
 		return false
 	end
@@ -93,7 +95,13 @@ local function applyLayout()
 		actions:SetScale(db.scale)
 		utility:SetScale(db.scale)
 		applyAnchor(actions, db.actions)
-		applyAnchor(utility, db.utility)
+		if db.utility == "auto" then
+			utility:ClearAllPoints()
+			utility:SetPoint("BOTTOMRIGHT", actions, "TOPRIGHT", 0, Layout.UTILITY_GAP)
+		else
+			applyAnchor(utility, db.utility)
+		end
+		applyAnchor(toolbar, db.toolbar)
 	end)
 end
 
@@ -107,6 +115,7 @@ local function applyVisibility()
 				frame:Hide()
 			end
 		end
+		if toolbar then toolbar:SetShown(db.enabled and hudApplied) end
 	end)
 end
 
@@ -249,10 +258,10 @@ local function buildActions()
 end
 
 local function utilityButton(index, name, texture, setup)
-	local size, gap = 44, 8
+	local size, gap = Layout.UTILITY_SIZE, Layout.UTILITY_GAP
 	local button = setup(name)
 	button:SetSize(size, size)
-	button:SetPoint("TOP", utility, "TOP", 0, -(index - 1) * (size + gap))
+	button:SetPoint("LEFT", utility, "LEFT", (index - 1) * (size + gap), 0)
 	local icon = button:CreateTexture(nil, "ARTWORK")
 	icon:SetAllPoints()
 	icon:SetTexture(texture)
@@ -297,13 +306,228 @@ local function buildUtility()
 	utility = CreateFrame("Frame", "ForeverTouchUtility", UIParent)
 	utility:SetMovable(true)
 	utility:SetClampedToScreen(true)
-	utility:SetSize(44, 3 * 44 + 2 * 8)
+	utility:SetSize(Layout.UtilitySize())
 	utilityButton(1, "ForeverTouchBags", "Interface\\Icons\\INV_Misc_Bag_08",
 		plain(function() if ToggleAllBags then ToggleAllBags() else OpenAllBags() end end))
 	utilityButton(2, "ForeverTouchMap", "Interface\\Icons\\INV_Misc_Map_01",
 		plain(function() ToggleWorldMap() end))
 	utilityButton(3, "ForeverTouchMenu", "Interface\\Icons\\INV_Misc_Gear_01",
 		proxy("MainMenuMicroButton", function() ToggleGameMenu() end))
+end
+
+-- Blizzard bars and the menu/bags toolbar -------------------------------------------
+-- Like ConsolePort's toolbar (own code): the main action bar is hidden for the session, the
+-- micro menu and bag slots move into a floating row at the bottom that shows while the cursor
+-- (on the phone: the last touch) is over it and hides a second after it leaves or after one of
+-- its buttons is used. Blizzard frames go back to normal only with a /reload (/ft off does it).
+
+local hiddenParent = CreateFrame("Frame", nil, UIParent)
+hiddenParent:Hide()
+local strip
+local taken, hooked = {}, {}
+local takeButtons
+
+-- Moving or hiding a protected frame (or the parent of one) is blocked in combat.
+local function blocked(frame)
+	return InCombatLockdown() and frame.IsProtected and frame:IsProtected()
+end
+
+local function hideFrame(frame, events)
+	if not frame or frame:GetParent() == hiddenParent then return true end
+	if blocked(frame) then return false end
+	if events then for _, e in ipairs(events) do frame:UnregisterEvent(e) end end
+	frame:Hide()
+	frame:SetParent(hiddenParent)
+	return true
+end
+
+-- Events that make Blizzard show the main bar again (combat start/end, dragging a spell).
+local MAIN_BAR_EVENTS = { "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "ACTIONBAR_SHOWGRID", "ACTIONBAR_HIDEGRID" }
+
+local function hideBlizzardBars()
+	local ok = hideFrame(_G.MainActionBar or _G.MainMenuBar, MAIN_BAR_EVENTS)
+	for i = 1, 12 do
+		local b = _G["ActionButton" .. i]
+		if b and b:GetParent() ~= hiddenParent and not blocked(b) then
+			b:Hide()
+			b:UnregisterAllEvents()
+			b:SetAttribute("statehidden", true)
+		end
+	end
+	ok = hideFrame(_G.GamepadMainActionBarFrame) and ok
+	ok = hideFrame(_G.MicroMenu) and ok
+	ok = hideFrame(_G.BagsBar) and ok
+	ok = hideFrame(_G.BagBarExpandToggle) and ok
+	return ok
+end
+
+local function closeToolbar()
+	if not strip:IsShown() or blocked(strip) then return end
+	strip:Hide()
+	toolbar:SetScript("OnUpdate", nil)
+end
+
+local function onToolbarUpdate(self, elapsed)
+	if self:IsMouseOver() or strip:IsMouseOver() then
+		self.away = 0
+		return
+	end
+	self.away = (self.away or 0) + elapsed
+	if self.away > Layout.TOOLBAR_CLOSE_DELAY then closeToolbar() end
+end
+
+local function openToolbar()
+	if not hudApplied or strip:IsShown() or blocked(strip) then return end
+	takeButtons()
+	strip:Show()
+	toolbar.away = 0
+	toolbar:SetScript("OnUpdate", onToolbarUpdate)
+end
+
+-- A button of the toolbar was used: hide it, and do not reopen until the cursor leaves the
+-- zone or the player taps it again (the cursor stays where the last touch was).
+local function onToolbarButton()
+	toolbar.waitLeave = true
+	closeToolbar()
+end
+
+local MICRO_NAMES = { "CharacterMicroButton", "SpellbookMicroButton", "TalentMicroButton",
+	"AchievementMicroButton", "QuestLogMicroButton", "GuildMicroButton", "SocialsMicroButton",
+	"LFGMicroButton", "PVPMicroButton", "CollectionsMicroButton", "EJMicroButton",
+	"WorldMapMicroButton", "HelpMicroButton", "StoreMicroButton", "MainMenuMicroButton" }
+local BAG_NAMES = { "CharacterReagentBag0Slot", "CharacterBag3Slot", "CharacterBag2Slot",
+	"CharacterBag1Slot", "CharacterBag0Slot", "MainMenuBarBackpackButton", "KeyRingButton" }
+
+-- Micro buttons in Blizzard's order: the micro menu's children (by layoutIndex) and the ones
+-- already taken; the client's MICRO_BUTTONS list or our names when there is no micro menu.
+local function microButtons()
+	local list, seen = {}, {}
+	local function add(b, order)
+		if b and not seen[b] then
+			seen[b] = true
+			b.ftOrder = b.layoutIndex or order or 99
+			list[#list + 1] = b
+		end
+	end
+	local menu = _G.MicroMenu
+	if menu and menu.GetChildren then
+		for _, b in ipairs({ menu:GetChildren() }) do
+			if b.layoutIndex then add(b) end
+		end
+	end
+	for _, b in ipairs(taken) do if b.ftKind == "micro" then add(b) end end
+	if #list == 0 then
+		for i, name in ipairs(type(_G.MICRO_BUTTONS) == "table" and _G.MICRO_BUTTONS or MICRO_NAMES) do
+			add(_G[name], i)
+		end
+	end
+	table.sort(list, function(a, b) return a.ftOrder < b.ftOrder end)
+	return list
+end
+
+local function layoutStrip()
+	local shown, widths, heights = {}, {}, {}
+	for _, b in ipairs(taken) do
+		if b:IsShown() then
+			local s = b:GetScale()
+			shown[#shown + 1] = b
+			widths[#widths + 1] = b:GetWidth() * s
+			heights[#heights + 1] = b:GetHeight() * s
+		end
+	end
+	local xs, w, h = Layout.Row(widths, heights)
+	for i, b in ipairs(shown) do
+		local s = b:GetScale()
+		b:ClearAllPoints()
+		b:SetPoint("BOTTOMLEFT", strip, "BOTTOMLEFT", xs[i] / s, Layout.TOOLBAR_PAD / s)
+	end
+	toolbar:SetSize(math.max(w, 40), math.max(h, 24))
+end
+
+local function take(button, kind)
+	if button:GetParent() ~= strip then
+		if blocked(button) then return false end
+		button:SetParent(strip)
+		button:ClearAllPoints()
+	end
+	button.ftKind = kind
+	if kind == "bag" then
+		local h = button:GetHeight()
+		if h and h > 0 then button:SetScale(Layout.TOOLBAR_BAG_SIZE / h) end
+		button:Show()
+	end
+	if not hooked[button] then
+		hooked[button] = true
+		button:HookScript("OnClick", onToolbarButton)
+		if kind == "bag" and button.SetBarExpanded then
+			-- Blizzard hides the small bag slots when its bag bar collapses; keep them.
+			hooksecurefunc(button, "SetBarExpanded", function(b) if hudApplied and b:GetParent() == strip then b:Show() end end)
+		end
+	end
+	return true
+end
+
+local taking = false
+function takeButtons()
+	if not hudApplied or taking then return end
+	taking = true
+	local list, ok = {}, true
+	for _, b in ipairs(microButtons()) do list[#list + 1] = { b, "micro" } end
+	for _, name in ipairs(BAG_NAMES) do
+		if _G[name] then list[#list + 1] = { _G[name], "bag" } end
+	end
+	taken = {}
+	for _, entry in ipairs(list) do
+		if take(entry[1], entry[2]) then taken[#taken + 1] = entry[1] else ok = false end
+	end
+	ok = hideBlizzardBars() and ok
+	layoutStrip()
+	taking = false
+	if not ok then outOfCombat("hud", takeButtons, true) end
+end
+
+-- Blizzard moves the micro buttons back (vehicles, pet battles, its own layout) and re-shows
+-- some bars: take them again each time.
+local function retake() if hudApplied then takeButtons() end end
+local function rehide(frame) if hudApplied and frame:GetParent() ~= hiddenParent then outOfCombat("hud", takeButtons, true) end end
+
+local function hookBlizzard()
+	for _, fn in ipairs({ "UpdateMicroButtonsParent", "OverrideMicroMenuPosition", "UpdateMicroButtons" }) do
+		if type(_G[fn]) == "function" then hooksecurefunc(fn, retake) end
+	end
+	if _G.BagsBar and _G.BagsBar.Layout then hooksecurefunc(_G.BagsBar, "Layout", retake) end
+	local manager = _G.MainMenuBarBagManager
+	if manager and manager.OnExpandBarChanged then hooksecurefunc(manager, "OnExpandBarChanged", retake) end
+	for _, name in ipairs({ "MainActionBar", "MainMenuBar", "GamepadMainActionBarFrame", "MicroMenu", "BagsBar" }) do
+		local frame = _G[name]
+		if frame and frame.Show then hooksecurefunc(frame, "Show", rehide) end
+	end
+end
+
+local function applyHud()
+	if hudApplied or not db.enabled then return end
+	hudApplied = true
+	hookBlizzard()
+	takeButtons()
+end
+
+local function buildToolbar()
+	toolbar = CreateFrame("Frame", "ForeverTouchToolbar", UIParent)
+	toolbar:SetMovable(true)
+	toolbar:SetClampedToScreen(true)
+	toolbar:SetSize(300, 44)
+	toolbar:EnableMouse(true) -- a tap here opens the row instead of clicking the world
+	toolbar:SetScript("OnEnter", function(self) if not self.waitLeave then openToolbar() end end)
+	toolbar:SetScript("OnLeave", function(self) self.waitLeave = nil end)
+	toolbar:SetScript("OnMouseDown", function(self) self.waitLeave = nil; openToolbar() end)
+	strip = CreateFrame("Frame", "ForeverTouchToolbarMenu", toolbar)
+	strip:SetAllPoints(toolbar)
+	strip:SetFrameStrata("HIGH")
+	local bg = strip:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(0, 0, 0, 0.6)
+	strip:Hide()
+	toolbar:SetShown(db.enabled)
 end
 
 -- Moving -----------------------------------------------------------------------
@@ -352,15 +576,19 @@ local function build()
 	built = true
 	buildActions()
 	buildUtility()
+	buildToolbar()
 	makeMover(actions, "actions", "Botones")
 	makeMover(utility, "utility", "Menú")
+	makeMover(toolbar, "toolbar", "Menú y bolsas")
+	applyHud()
 	applyLayout()
 	applyVisibility()
 	applyBindings()
 end
 
 local HELP = {
-	"|cffffff00/ft on|r o |cffffff00/ft off|r: mostrar u ocultar los botones táctiles.",
+	"|cffffff00/ft on|r o |cffffff00/ft off|r: mostrar u ocultar los botones táctiles (off recarga la interfaz y devuelve las barras de Blizzard).",
+	"Abajo en el centro: toca para ver el menú y las bolsas; se esconden un segundo después de tocar fuera.",
 	"|cffffff00/ft mover|r y |cffffff00/ft fijar|r: colocar los botones arrastrándolos.",
 	"|cffffff00/ft escala 1.2|r: tamaño (%.1f a %.1f).",
 	"|cffffff00/ft camara girar|r, |cffffff00orbitar|r u |cffffff00off|r: qué hace el stick de cámara.",
@@ -371,7 +599,7 @@ local HELP = {
 
 -- After combat: run the deferred changes in a fixed order. Each step runs on its own, so an
 -- error in one is reported and the others still run.
-local PENDING_ORDER = { "build", "layout", "visibility", "bindings", "buttonlock" }
+local PENDING_ORDER = { "build", "hud", "layout", "visibility", "bindings", "buttonlock" }
 
 local function runStep(key, fn)
 	local ok, err = pcall(fn)
@@ -403,6 +631,13 @@ local function slash(msg)
 	if not built then say("todavía cargando, prueba en unos segundos."); return end
 	if cmd == "on" or cmd == "off" then
 		db.enabled = (cmd == "on")
+		if not db.enabled and hudApplied then
+			-- Blizzard's bars, micro menu and bags only go back to normal with a reload.
+			say("desactivado; recargando la interfaz para devolver las barras de Blizzard.")
+			ReloadUI()
+			return
+		end
+		if db.enabled then outOfCombat("hud", applyHud) end
 		applyVisibility(); applyBindings()
 		say(db.enabled and "activado." or "desactivado.")
 	elseif cmd == "unlock" then
@@ -438,7 +673,7 @@ local function slash(msg)
 		say("valores de fábrica restaurados.")
 	else
 		for i, line in ipairs(HELP) do
-			say(i == 3 and line:format(Layout.SCALE_MIN, Layout.SCALE_MAX) or line)
+			say(i == 4 and line:format(Layout.SCALE_MIN, Layout.SCALE_MAX) or line)
 		end
 	end
 end

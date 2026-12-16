@@ -6,7 +6,7 @@ ns = ns or {}
 local Layout = {}
 ns.Layout = Layout
 
-Layout.VERSION = 1
+Layout.VERSION = 2
 Layout.SCALE_MIN, Layout.SCALE_MAX = 0.6, 1.8
 Layout.SPEED_MIN, Layout.SPEED_MAX = 0.2, 3.0
 
@@ -14,16 +14,25 @@ Layout.SPEED_MIN, Layout.SPEED_MAX = 0.2, 3.0
 -- keyboard" on, or the camera stick of the DroidDeck profile (extras/ForeverTouch-DroidDeck.icp).
 Layout.CAMERA_KEYS = { UP = "UP", DOWN = "DOWN", LEFT = "LEFT", RIGHT = "RIGHT" }
 
+-- Default places (UIParent units). The ring sits 285 from the right edge, clear of the quest
+-- tracker and of the bag slots' old place; the utility row sits on top of the ring ("auto") so
+-- it stays clear at any scale; the menu and bags toolbar sits at the bottom, left of the ring.
 Layout.DEFAULTS = {
-	version = 1,
+	version = 2,
 	enabled = true,
 	scale = 1.0,
 	round = true,
 	camera = "turn",      -- "turn": left/right turn the character; "orbit": they only move the camera; "off"
 	cameraSpeed = 1.0,
-	actions = { point = "BOTTOMRIGHT", x = -40, y = 36 },
-	utility = { point = "RIGHT", x = -10, y = 40 },
+	actions = { point = "BOTTOMRIGHT", x = -285, y = 60 },
+	utility = "auto",     -- "auto": on top of the ring; an anchor table once the player moves it
+	toolbar = { point = "BOTTOM", x = -120, y = 4 },
 }
+
+-- Version 1 defaults: saved settings still holding them were never moved by the player, so they
+-- move to the new defaults instead of needing /ft reset.
+local V1_ACTIONS = { point = "BOTTOMRIGHT", x = -40, y = 36 }
+local V1_UTILITY = { point = "RIGHT", x = -10, y = 40 }
 
 local function copy(value)
 	if type(value) ~= "table" then return value end
@@ -60,11 +69,16 @@ local function validAnchor(a, default)
 	return { point = a.point, x = clamp(a.x, -4000, 4000), y = clamp(a.y, -4000, 4000) }
 end
 
+local function sameAnchor(a, b)
+	return type(a) == "table" and a.point == b.point and a.x == b.x and a.y == b.y
+end
+
 -- Returns a clean settings table; unknown or broken values fall back to the defaults.
 function Layout.Normalize(db)
 	local d = Layout.DEFAULTS
 	if type(db) ~= "table" then return copy(d) end
 	local out = copy(d)
+	local old = db.version ~= d.version
 	if type(db.enabled) == "boolean" then out.enabled = db.enabled end
 	if type(db.round) == "boolean" then out.round = db.round end
 	if type(db.scale) == "number" and db.scale == db.scale then out.scale = clamp(db.scale, Layout.SCALE_MIN, Layout.SCALE_MAX) end
@@ -73,7 +87,11 @@ function Layout.Normalize(db)
 		out.cameraSpeed = clamp(db.cameraSpeed, Layout.SPEED_MIN, Layout.SPEED_MAX)
 	end
 	out.actions = validAnchor(db.actions, d.actions)
-	out.utility = validAnchor(db.utility, d.utility)
+	if old and sameAnchor(db.actions, V1_ACTIONS) then out.actions = copy(d.actions) end
+	if type(db.utility) == "table" and not (old and sameAnchor(db.utility, V1_UTILITY)) then
+		out.utility = validAnchor(db.utility, nil) or "auto"
+	end
+	out.toolbar = validAnchor(db.toolbar, d.toolbar)
 	return out
 end
 
@@ -121,6 +139,32 @@ function Layout.ArcBounds()
 	local tx, ty = Layout.TargetOffset()
 	add(tx, ty, Layout.SMALL_SIZE)
 	return l, b, r, t
+end
+
+-- The utility row (bags, map, game menu) on top of the ring: its bottom-right corner sits this far
+-- above the ring frame's top-right corner, in the ring's own scale.
+Layout.UTILITY_SIZE, Layout.UTILITY_GAP = 44, 8
+
+function Layout.UtilitySize()
+	local n = 3
+	return n * Layout.UTILITY_SIZE + (n - 1) * Layout.UTILITY_GAP, Layout.UTILITY_SIZE
+end
+
+-- Toolbar row: left x of each button and the row size, for buttons of the given widths and
+-- heights (already scaled), with pad around the row and gap between buttons.
+Layout.TOOLBAR_PAD, Layout.TOOLBAR_GAP, Layout.TOOLBAR_BAG_SIZE = 4, 2, 36
+Layout.TOOLBAR_CLOSE_DELAY = 1.0 -- seconds the cursor (last touch) is away before it hides
+
+function Layout.Row(widths, heights)
+	local pad, gap = Layout.TOOLBAR_PAD, Layout.TOOLBAR_GAP
+	local xs, x, h = {}, pad, 0
+	for i, w in ipairs(widths) do
+		xs[i] = x
+		x = x + w + gap
+		h = math.max(h, heights[i] or 0)
+	end
+	if #widths > 0 then x = x - gap end
+	return xs, x + pad, h + 2 * pad
 end
 
 -- Turns a frame rectangle (left, bottom, width, height in UIParent units) into an

@@ -13,13 +13,13 @@
       "id": "F2-fit-malibridge-controller",
       "name": "Default position and size that do not collide with MaliBridge's on-screen controller (right stick and face buttons), based on a full-screen screenshot from the phone",
       "status": "pending",
-      "notes": "User report 2026-12-15: the camera stick covers the buttons. MaliBridge 0.5.7 has 'Controller as mouse and keyboard' (left stick WASD, D-pad arrows, A Space, Start Esc, Back Tab); it has no 'Button mapping' screen."
+      "notes": "User report 2026-12-15: the camera stick covers the buttons. 2026-12-16: the user edited the controls in MaliBridge (Mando > Input profile > Perfiles de entrada > Editar) and taps work with touch mode Directo. PR 6 moves the ring to 285 from the right and 60 from the bottom, puts the utility row on top of it, hides Blizzard's main bar and moves the micro menu and bags into an auto-hiding toolbar at the bottom (like ConsolePort's toolbar). Not tested in game yet."
     },
     {
       "id": "F3-droiddeck-profile",
       "name": "Controls profile (.icp) for DroidDeck 0.7+ (extras/ForeverTouch-DroidDeck.icp)",
       "status": "pending",
-      "notes": "MaliBridge 0.5.7 shows no import option to the user; keep the file for DroidDeck 0.7+ and test it there."
+      "notes": "MaliBridge 0.5.7 can import it: Diseños guardados... > Importar (read in the malibridge-v0.5.7 branch). Not tested yet."
     }
   ]
 }

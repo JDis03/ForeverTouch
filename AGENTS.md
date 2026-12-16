@@ -25,8 +25,9 @@ Touch addon for WoW Forever 1.60.1 (Interface 16001) played on Android through M
   Phone AddOns folder: `/sdcard/wow/World of Warcraft/_forever_/Interface/AddOns`.
 - Work one feature from `feature_list.json` at a time; mark it done only after it is verified
   in game on the phone.
-- Only name MaliBridge menus that exist in the installed app. Check the strings of the installed
-  APK (aapt2 dump resources) before telling the user where an option is.
+- Only name MaliBridge menus that the user can see: check the UI code of the branch
+  `malibridge-v0.5.7` in the user's DroidDeck fork, or their screenshots, before telling the user
+  where an option is. APK strings alone are not menus (see HANDOFF.md).
 - The user writes Spanish and types from the same phone: do not tap or automate the phone UI
   while they use it; read-only screenshots and logs only, after they say "listo".
 - Protected frames: never change secure frames, attributes or bindings in combat; defer with
