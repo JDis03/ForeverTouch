@@ -1,0 +1,18 @@
+ForeverTouch
+============
+
+ForeverTouch (Core.lua, Layout.lua, Bindings.xml, ForeverTouch.toc) is written by JDis03.
+It contains no code, art or names from WoW Imito.
+
+Bundled libraries (Libs/), unchanged copies taken from ConsolePort 3.3.20:
+
+- LibStub: public domain (Kaelten, Cladhaire, ckknight, Mikk, Ammo, Nevcairiel, joshborke).
+- CallbackHandler-1.0: by Nevcairiel, Ammo and contributors (WowAce), released under the
+  BSD license used by the Ace3 libraries.
+- LibButtonGlow-1.0: Copyright (c) 2015-2020, Hendrik "nevcairiel" Leppkes. 3-clause BSD license,
+  full text in the header of Libs/LibButtonGlow-1.0/LibButtonGlow-1.0.lua.
+- LibActionButton-1.0: Copyright (c) 2010-2022, Hendrik "nevcairiel" Leppkes. 3-clause BSD license,
+  full text in the header of Libs/LibActionButton-1.0/LibActionButton-1.0.lua.
+
+ConsolePort (Artistic License 2.0, Sebastian Lindfors) was used as a reference for which APIs
+work on WoW Forever 1.60.1; none of its own code is included.

@@ -1,0 +1,14 @@
+<Bindings>
+	<Binding name="FOREVERTOUCH_CAMERA_UP" runOnUp="true" header="FOREVERTOUCH">
+		ForeverTouch_Camera("UP", keystate)
+	</Binding>
+	<Binding name="FOREVERTOUCH_CAMERA_DOWN" runOnUp="true">
+		ForeverTouch_Camera("DOWN", keystate)
+	</Binding>
+	<Binding name="FOREVERTOUCH_CAMERA_LEFT" runOnUp="true">
+		ForeverTouch_Camera("LEFT", keystate)
+	</Binding>
+	<Binding name="FOREVERTOUCH_CAMERA_RIGHT" runOnUp="true">
+		ForeverTouch_Camera("RIGHT", keystate)
+	</Binding>
+</Bindings>

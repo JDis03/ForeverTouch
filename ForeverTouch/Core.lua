@@ -1,0 +1,451 @@
+-- ForeverTouch: large touch buttons and camera keys for WoW Forever on DroidDeck.
+-- Own code. Action buttons use LibActionButton-1.0 (see Libs/ and LICENSES.txt).
+local ADDON, ns = ...
+local Layout = ns.Layout
+local LAB = LibStub("LibActionButton-1.0")
+
+local FT = CreateFrame("Frame", "ForeverTouchFrame", UIParent)
+ns.FT = FT
+
+local db
+local built = false
+local unlocked = false
+local pending = {}
+local actions, utility
+local movers = {}
+
+local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local RING_COLOR = { 0.86, 0.70, 0.30, 0.95 }
+
+BINDING_HEADER_FOREVERTOUCH = "ForeverTouch"
+BINDING_NAME_FOREVERTOUCH_CAMERA_UP = "Cámara arriba"
+BINDING_NAME_FOREVERTOUCH_CAMERA_DOWN = "Cámara abajo"
+BINDING_NAME_FOREVERTOUCH_CAMERA_LEFT = "Cámara izquierda (sin girar)"
+BINDING_NAME_FOREVERTOUCH_CAMERA_RIGHT = "Cámara derecha (sin girar)"
+
+local function say(msg)
+	DEFAULT_CHAT_FRAME:AddMessage("|cff66ccffForeverTouch|r: " .. msg)
+end
+
+-- Runs fn now, or after combat when protected frames cannot be changed.
+local function outOfCombat(key, fn)
+	if InCombatLockdown() then
+		if not pending[key] then say("se aplicará al salir de combate.") end
+		pending[key] = fn
+		return false
+	end
+	fn()
+	return true
+end
+
+-- Camera keys ----------------------------------------------------------------
+
+local MOVE = {
+	UP = { MoveViewUpStart, MoveViewUpStop },
+	DOWN = { MoveViewDownStart, MoveViewDownStop },
+	LEFT = { MoveViewLeftStart, MoveViewLeftStop },
+	RIGHT = { MoveViewRightStart, MoveViewRightStop },
+}
+
+function ForeverTouch_Camera(direction, keystate)
+	local fns = MOVE[direction]
+	if not fns or not fns[1] then return end
+	if keystate == "down" then
+		fns[1](db and db.cameraSpeed or 1)
+	else
+		fns[2]()
+	end
+end
+
+local function applyBindings()
+	outOfCombat("bindings", function()
+		ClearOverrideBindings(FT)
+		if db.enabled then
+			for key, command in pairs(Layout.CameraBindings(db.camera)) do
+				SetOverrideBinding(FT, false, key, command)
+			end
+		end
+	end)
+end
+
+-- Positions --------------------------------------------------------------------
+
+local function scaleRatio(frame)
+	return frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+end
+
+local function applyAnchor(frame, anchor)
+	local s = scaleRatio(frame)
+	frame:ClearAllPoints()
+	frame:SetPoint(anchor.point, UIParent, anchor.point, anchor.x / s, anchor.y / s)
+end
+
+local function readAnchor(frame)
+	local s = scaleRatio(frame)
+	local l, b, w, h = frame:GetRect()
+	if not l then return nil end
+	local W, H = UIParent:GetSize()
+	return Layout.AnchorFromRect(l * s, b * s, w * s, h * s, W, H)
+end
+
+local function applyLayout()
+	outOfCombat("layout", function()
+		actions:SetScale(db.scale)
+		utility:SetScale(db.scale)
+		applyAnchor(actions, db.actions)
+		applyAnchor(utility, db.utility)
+	end)
+end
+
+local function applyVisibility()
+	outOfCombat("visibility", function()
+		for _, frame in ipairs({ actions, utility }) do
+			UnregisterStateDriver(frame, "visibility")
+			if db.enabled then
+				RegisterStateDriver(frame, "visibility", "[petbattle] hide; show")
+			else
+				frame:Hide()
+			end
+		end
+	end)
+end
+
+-- Round look -------------------------------------------------------------------
+
+local function hide(region)
+	if region then region:SetAlpha(0); if region.Hide then region:Hide() end end
+end
+
+local function circle(parent, layer, sublevel, inset, r, g, b, a)
+	local t = parent:CreateTexture(nil, layer, nil, sublevel)
+	t:SetTexture(CIRCLE)
+	t:SetVertexColor(r, g, b, a)
+	t:SetPoint("TOPLEFT", -inset, inset)
+	t:SetPoint("BOTTOMRIGHT", inset, -inset)
+	return t
+end
+
+local function roundIcon(button, icon)
+	if button.IconMask then icon:RemoveMaskTexture(button.IconMask) end
+	local mask = button:CreateMaskTexture()
+	mask:SetTexture(CIRCLE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	mask:SetAllPoints(icon)
+	icon:AddMaskTexture(mask)
+	return mask
+end
+
+local function roundStates(button)
+	for _, getter in ipairs({ "GetHighlightTexture", "GetPushedTexture", "GetCheckedTexture" }) do
+		local t = button[getter] and button[getter](button)
+		if t then
+			t:SetTexture(CIRCLE)
+			t:SetTexCoord(0, 1, 0, 1)
+			t:ClearAllPoints()
+			t:SetAllPoints()
+			t:SetBlendMode("ADD")
+			t:SetVertexColor(1, 1, 1, getter == "GetPushedTexture" and 0.45 or 0.25)
+		end
+	end
+end
+
+local function skinRound(button)
+	button.MasqueSkinned = true -- tells LibActionButton not to restore its square art
+	hide(button.NormalTexture or (button.GetNormalTexture and button:GetNormalTexture()))
+	hide(button.SlotBackground); hide(button.SlotArt); hide(button.Border)
+	circle(button, "BACKGROUND", -8, 3, unpack(RING_COLOR))
+	circle(button, "BACKGROUND", -7, 0, 0, 0, 0, 0.65)
+	local icon = button.icon or button.Icon
+	if icon then
+		icon:ClearAllPoints(); icon:SetAllPoints()
+		roundIcon(button, icon)
+	end
+	roundStates(button)
+	local cd = button.cooldown
+	if cd then
+		cd:ClearAllPoints(); cd:SetAllPoints()
+		if cd.SetSwipeTexture then cd:SetSwipeTexture(CIRCLE) end
+		if cd.SetUseCircularEdge then cd:SetUseCircularEdge(true) end
+		if cd.SetSwipeColor then cd:SetSwipeColor(0, 0, 0, 0.75) end
+	end
+	hide(button.Flash)
+end
+
+local function trySkin(button)
+	if not db.round then return end
+	local ok, err = pcall(skinRound, button)
+	if not ok then say("aspecto redondo no disponible: " .. tostring(err)) end
+end
+
+-- Buttons ----------------------------------------------------------------------
+
+local LAB_CONFIG = {
+	tooltip = "disabled",       -- a tap moves the cursor; tooltips would stay open
+	showGrid = true,            -- empty slots stay visible so spells can be dropped on them
+	hideElements = { macro = true, hotkey = true, equipped = false, border = false, borderIfEmpty = false },
+	outOfRangeColoring = "button",
+	flyoutDirection = "LEFT",
+}
+
+local function updateButtonLock()
+	outOfCombat("buttonlock", function()
+		local locked = GetCVarBool and GetCVarBool("lockActionBars")
+		for _, b in ipairs(actions.buttons) do b:SetAttribute("buttonlock", locked and true or nil) end
+	end)
+end
+
+local function buildActions()
+	actions = CreateFrame("Frame", "ForeverTouchActions", UIParent, "SecureHandlerStateTemplate")
+	actions:SetMovable(true)
+	actions:SetClampedToScreen(true)
+	actions.buttons = {}
+
+	local l, b, r, t = Layout.ArcBounds()
+	actions:SetSize(r - l, t - b)
+	local cx, cy = -l, -b -- main button centre inside the frame
+
+	local driver, maxPage = Layout.PageDriver(_G)
+	for _, p in ipairs(Layout.Arc()) do
+		local button = LAB:CreateButton(p.slot, "ForeverTouchButton" .. p.slot, actions, LAB_CONFIG)
+		local s = p.size / button:GetWidth()
+		button:SetScale(s)
+		button:SetPoint("CENTER", actions, "BOTTOMLEFT", (cx + p.x) / s, (cy + p.y) / s)
+		button:SetState(0, "action", p.slot)
+		for page = 1, maxPage do
+			button:SetState(page, "action", Layout.ActionFor(page, p.slot))
+		end
+		trySkin(button)
+		actions.buttons[#actions.buttons + 1] = button
+	end
+
+	-- Target button: secure macro, so it works with a real tap even in combat.
+	local tx, ty = Layout.TargetOffset()
+	local target = CreateFrame("Button", "ForeverTouchTarget", actions, "SecureActionButtonTemplate")
+	target:SetSize(Layout.SMALL_SIZE, Layout.SMALL_SIZE)
+	target:SetPoint("CENTER", actions, "BOTTOMLEFT", cx + tx, cy + ty)
+	target:RegisterForClicks("AnyUp", "AnyDown")
+	target:SetAttribute("type", "macro")
+	target:SetAttribute("macrotext", "/targetenemy")
+	local icon = target:CreateTexture(nil, "ARTWORK")
+	icon:SetAllPoints()
+	icon:SetTexture("Interface\\Icons\\Ability_Hunter_SniperShot")
+	target.icon = icon
+	target:SetHighlightTexture(CIRCLE)
+	target:SetPushedTexture(CIRCLE)
+	if db.round then
+		pcall(function()
+			circle(target, "BACKGROUND", -8, 3, unpack(RING_COLOR))
+			roundIcon(target, icon)
+			roundStates(target)
+		end)
+	end
+	actions.target = target
+
+	actions:SetAttribute("_onstate-page", [[
+		self:SetAttribute("state", newstate)
+		control:ChildUpdate("state", newstate)
+	]])
+	RegisterStateDriver(actions, "page", driver)
+	updateButtonLock()
+end
+
+local function utilityButton(index, name, texture, setup)
+	local size, gap = 44, 8
+	local button = setup(name)
+	button:SetSize(size, size)
+	button:SetPoint("TOP", utility, "TOP", 0, -(index - 1) * (size + gap))
+	local icon = button:CreateTexture(nil, "ARTWORK")
+	icon:SetAllPoints()
+	icon:SetTexture(texture)
+	button:SetHighlightTexture(CIRCLE)
+	button:SetPushedTexture(CIRCLE)
+	if db.round then
+		pcall(function()
+			circle(button, "BACKGROUND", -8, 2, unpack(RING_COLOR))
+			roundIcon(button, icon)
+			roundStates(button)
+		end)
+	end
+	return button
+end
+
+-- A secure button that clicks a Blizzard button, or a plain one calling fallback.
+local function proxy(target, fallback)
+	return function(name)
+		local frame = _G[target]
+		if frame then
+			local b = CreateFrame("Button", name, utility, "SecureActionButtonTemplate")
+			b:RegisterForClicks("AnyUp", "AnyDown")
+			b:SetAttribute("type", "click")
+			b:SetAttribute("clickbutton", frame)
+			return b
+		end
+		local b = CreateFrame("Button", name, utility)
+		b:SetScript("OnClick", function() if fallback then pcall(fallback) end end)
+		return b
+	end
+end
+
+local function plain(fn)
+	return function(name)
+		local b = CreateFrame("Button", name, utility)
+		b:SetScript("OnClick", function() pcall(fn) end)
+		return b
+	end
+end
+
+local function buildUtility()
+	utility = CreateFrame("Frame", "ForeverTouchUtility", UIParent)
+	utility:SetMovable(true)
+	utility:SetClampedToScreen(true)
+	utility:SetSize(44, 3 * 44 + 2 * 8)
+	utilityButton(1, "ForeverTouchBags", "Interface\\Icons\\INV_Misc_Bag_08",
+		plain(function() if ToggleAllBags then ToggleAllBags() else OpenAllBags() end end))
+	utilityButton(2, "ForeverTouchMap", "Interface\\Icons\\INV_Misc_Map_01",
+		plain(function() ToggleWorldMap() end))
+	utilityButton(3, "ForeverTouchMenu", "Interface\\Icons\\INV_Misc_Gear_01",
+		proxy("MainMenuMicroButton", function() ToggleGameMenu() end))
+end
+
+-- Moving -----------------------------------------------------------------------
+
+local function makeMover(frame, key, label)
+	local m = CreateFrame("Frame", nil, UIParent)
+	m:SetFrameStrata("DIALOG")
+	m:SetAllPoints(frame)
+	m:EnableMouse(true)
+	m:RegisterForDrag("LeftButton")
+	local bg = m:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(0.2, 0.8, 0.4, 0.35)
+	local text = m:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	text:SetPoint("CENTER")
+	text:SetText(label)
+	m:SetScript("OnDragStart", function()
+		if not InCombatLockdown() then frame:StartMoving() end
+	end)
+	m:SetScript("OnDragStop", function()
+		frame:StopMovingOrSizing()
+		if InCombatLockdown() then return end
+		local anchor = readAnchor(frame)
+		if anchor then db[key] = anchor; applyAnchor(frame, anchor) end
+	end)
+	m:Hide()
+	movers[#movers + 1] = m
+	return m
+end
+
+local function setUnlocked(value)
+	if value and InCombatLockdown() then say("no se puede mover en combate."); return end
+	unlocked = value
+	for _, m in ipairs(movers) do m:SetShown(value) end
+	if value then
+		say("arrastra los recuadros verdes y escribe |cffffff00/ft fijar|r al terminar.")
+	else
+		say("posición guardada.")
+	end
+end
+
+-- Setup ------------------------------------------------------------------------
+
+local function build()
+	if built then return end
+	built = true
+	buildActions()
+	buildUtility()
+	makeMover(actions, "actions", "Botones")
+	makeMover(utility, "utility", "Menú")
+	applyLayout()
+	applyVisibility()
+	applyBindings()
+end
+
+local HELP = {
+	"|cffffff00/ft on|r o |cffffff00/ft off|r: mostrar u ocultar los botones táctiles.",
+	"|cffffff00/ft mover|r y |cffffff00/ft fijar|r: colocar los botones arrastrándolos.",
+	"|cffffff00/ft escala 1.2|r: tamaño (%.1f a %.1f).",
+	"|cffffff00/ft camara girar|r, |cffffff00orbitar|r u |cffffff00off|r: qué hace el stick de cámara.",
+	"|cffffff00/ft velocidad 1.5|r: velocidad de la cámara.",
+	"|cffffff00/ft redondo on|r u |cffffff00off|r: botones redondos o cuadrados (con /reload).",
+	"|cffffff00/ft reset|r: volver a la posición y el tamaño de fábrica.",
+}
+
+local CAMERA_WORDS = { girar = "turn", turn = "turn", orbitar = "orbit", orbit = "orbit", off = "off", no = "off" }
+
+local function slash(msg)
+	local cmd, arg = Layout.ParseSlash(msg)
+	if not built then say("todavía cargando, prueba en unos segundos."); return end
+	if cmd == "on" or cmd == "off" then
+		db.enabled = (cmd == "on")
+		applyVisibility(); applyBindings()
+		say(db.enabled and "activado." or "desactivado.")
+	elseif cmd == "unlock" then
+		setUnlocked(true)
+	elseif cmd == "lock" then
+		setUnlocked(false)
+	elseif cmd == "scale" then
+		local v = tonumber((arg:gsub(",", ".")))
+		if not v then say(("escala actual %.2f."):format(db.scale)); return end
+		db.scale = Layout.Clamp(v, Layout.SCALE_MIN, Layout.SCALE_MAX)
+		applyLayout()
+		say(("escala %.2f."):format(db.scale))
+	elseif cmd == "camera" then
+		local mode = CAMERA_WORDS[arg]
+		if not mode then say("modo de cámara: " .. db.camera .. " (usa girar, orbitar u off)."); return end
+		db.camera = mode
+		applyBindings()
+		say("cámara: " .. arg .. ".")
+	elseif cmd == "speed" then
+		local v = tonumber((arg:gsub(",", ".")))
+		if not v then say(("velocidad actual %.1f."):format(db.cameraSpeed)); return end
+		db.cameraSpeed = Layout.Clamp(v, Layout.SPEED_MIN, Layout.SPEED_MAX)
+		say(("velocidad de cámara %.1f."):format(db.cameraSpeed))
+	elseif cmd == "round" then
+		db.round = not (arg == "off" or arg == "no")
+		say("escribe /reload para aplicarlo.")
+	elseif cmd == "reset" then
+		local enabled = db.enabled
+		for k in pairs(db) do db[k] = nil end
+		for k, v in pairs(Layout.Normalize(nil)) do db[k] = v end
+		db.enabled = enabled
+		applyLayout(); applyBindings()
+		say("valores de fábrica restaurados.")
+	else
+		for i, line in ipairs(HELP) do
+			say(i == 3 and line:format(Layout.SCALE_MIN, Layout.SCALE_MAX) or line)
+		end
+	end
+end
+
+SLASH_FOREVERTOUCH1 = "/ft"
+SLASH_FOREVERTOUCH2 = "/forevertouch"
+SlashCmdList.FOREVERTOUCH = slash
+
+FT:RegisterEvent("ADDON_LOADED")
+FT:RegisterEvent("PLAYER_LOGIN")
+FT:RegisterEvent("PLAYER_REGEN_ENABLED")
+FT:RegisterEvent("PLAYER_REGEN_DISABLED")
+FT:RegisterEvent("CVAR_UPDATE")
+FT:SetScript("OnEvent", function(_, event, arg1)
+	if event == "ADDON_LOADED" and arg1 == ADDON then
+		ForeverTouchDB = Layout.Normalize(ForeverTouchDB)
+		db = ForeverTouchDB
+	elseif event == "PLAYER_LOGIN" then
+		outOfCombat("build", build)
+		local loaded = C_AddOns and C_AddOns.IsAddOnLoaded
+		if loaded and (loaded("WoWImito") or loaded("ImitoTouchUI")) then
+			say("los addons de WoW Imito también están activos y dibujan sus propios botones; desactívalos en la lista de AddOns para usar ForeverTouch.")
+		end
+	elseif event == "PLAYER_REGEN_DISABLED" then
+		if unlocked then
+			for _, m in ipairs(movers) do m:Hide() end
+			unlocked = false
+		end
+	elseif event == "PLAYER_REGEN_ENABLED" then
+		local todo = pending
+		pending = {}
+		if todo.build then todo.build(); todo.build = nil end
+		for _, fn in pairs(todo) do fn() end
+	elseif event == "CVAR_UPDATE" and built then
+		updateButtonLock()
+	end
+end)

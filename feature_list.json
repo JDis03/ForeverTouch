@@ -1,0 +1,25 @@
+{
+  "project": "ForeverTouch: touch addon for WoW Forever 1.60.1 on MaliBridge/DroidDeck",
+  "goal": "Imito-like touch play for WoW Forever on the user's phone with our own code: large action buttons, menus and camera keys that work with MaliBridge's on-screen controller and direct touch.",
+  "origin": "Started as F9 in the private launcher repo (/home/dark/Project/test/droiddeck-launcher, commits 5dc703b, 9474cbe, d4e10f1) and moved here on 2026-12-15.",
+  "features": [
+    {
+      "id": "F1-base-addon",
+      "name": "v0.1: round action arc for bar 1 with paging (12 slots), target button, bags/map/menu buttons, /ft commands (on/off, mover/fijar, escala, camara girar|orbitar|off, velocidad, redondo, reset), per-character settings, camera keys on the arrows via override bindings, warning when WoW Imito addons are loaded",
+      "status": "in_progress",
+      "verification": "Offline: luac5.1 -p, test_forever_touch.lua 67/67, test_forever_touch_files.py 52/52. On the phone: addon copied to _forever_/Interface/AddOns; the user set Táctil Directo and can tap the buttons. Not yet confirmed: cooldowns, paging, camera keys, bags/map/menu."
+    },
+    {
+      "id": "F2-fit-malibridge-controller",
+      "name": "Default position and size that do not collide with MaliBridge's on-screen controller (right stick and face buttons), based on a full-screen screenshot from the phone",
+      "status": "pending",
+      "notes": "User report 2026-12-15: the camera stick covers the buttons. MaliBridge 0.5.7 has 'Controller as mouse and keyboard' (left stick WASD, D-pad arrows, A Space, Start Esc, Back Tab); it has no 'Button mapping' screen."
+    },
+    {
+      "id": "F3-droiddeck-profile",
+      "name": "Controls profile (.icp) for DroidDeck 0.7+ (extras/ForeverTouch-DroidDeck.icp)",
+      "status": "pending",
+      "notes": "MaliBridge 0.5.7 shows no import option to the user; keep the file for DroidDeck 0.7+ and test it there."
+    }
+  ]
+}

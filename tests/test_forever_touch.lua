@@ -1,0 +1,286 @@
+-- Offline tests for addons/ForeverTouch (run with lua5.1 from tests/run.sh).
+-- Layout.lua is tested directly; Core.lua is smoke-tested against a small mock of the
+-- WoW API to catch nil calls, wrong wiring and combat handling before testing in game.
+local ROOT = (arg and arg[1]) or "ForeverTouch"
+local passed, failed = 0, 0
+
+local function check(cond, name)
+	if cond then passed = passed + 1 else failed = failed + 1; print("FAIL: " .. name) end
+end
+
+local function near(a, b) return math.abs(a - b) < 1e-6 end
+
+local function load(file, ns)
+	local chunk = assert(loadfile(ROOT .. "/" .. file))
+	return chunk("ForeverTouch", ns)
+end
+
+-- Layout -----------------------------------------------------------------------
+local ns = {}
+load("Layout.lua", ns)
+local L = ns.Layout
+check(L ~= nil, "Layout loaded")
+
+local d = L.Normalize(nil)
+check(d.enabled == true and d.scale == 1.0 and d.camera == "turn" and d.round == true, "defaults")
+check(d.actions ~= L.DEFAULTS.actions, "defaults are copied, not shared")
+local n = L.Normalize({ enabled = false, scale = 9, camera = "bogus", cameraSpeed = 0 / 0,
+	actions = { point = "TOPLEFT", x = 10, y = -20 }, utility = { point = "NOPE", x = 1, y = 2 } })
+check(n.enabled == false, "keeps enabled=false")
+check(n.scale == L.SCALE_MAX, "clamps scale")
+check(n.camera == "turn", "bad camera falls back")
+check(n.cameraSpeed == 1.0, "NaN speed falls back")
+check(n.actions.point == "TOPLEFT" and n.actions.x == 10 and n.actions.y == -20, "keeps valid anchor")
+check(n.utility.point == L.DEFAULTS.utility.point, "bad anchor falls back")
+check(L.Normalize({ actions = { point = "TOP", x = 0 / 0, y = 0 } }).actions.point == "BOTTOMRIGHT", "NaN anchor falls back")
+check(L.Normalize({ scale = 0.1 }).scale == L.SCALE_MIN, "clamps small scale")
+check(L.Normalize("junk").scale == 1.0, "non-table settings")
+
+local arc = L.Arc()
+check(#arc == 12, "12 action buttons")
+local seen = {}
+for _, p in ipairs(arc) do seen[p.slot] = true end
+local all = true
+for i = 1, 12 do all = all and seen[i] == true end
+check(all, "slots 1..12 each used once")
+check(arc[1].slot == 1 and arc[1].x == 0 and arc[1].y == 0 and arc[1].size == L.MAIN_SIZE, "slot 1 is the main button")
+local tx, ty = L.TargetOffset()
+local circles = {}
+for _, p in ipairs(arc) do circles[#circles + 1] = p end
+circles[#circles + 1] = { slot = "target", x = tx, y = ty, size = L.SMALL_SIZE }
+local overlap = false
+for i = 1, #circles do
+	for j = i + 1, #circles do
+		local a, b = circles[i], circles[j]
+		local dist = math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
+		if dist < (a.size + b.size) / 2 + 4 then overlap = true; print("  overlap", a.slot, b.slot, dist) end
+	end
+end
+check(not overlap, "buttons do not overlap (4 px gap)")
+local allLeftUp = true
+for _, p in ipairs(circles) do allLeftUp = allLeftUp and p.x <= 1e-9 and p.y >= -1e-9 end
+check(allLeftUp, "arc opens to the left and up from the corner")
+local l, b, r, t = L.ArcBounds()
+check(near(l, -L.OUTER_RADIUS - L.SMALL_SIZE / 2) and near(b, -L.MAIN_SIZE / 2) and near(r, L.MAIN_SIZE / 2), "arc bounds")
+check(t > L.OUTER_RADIUS and t - b < 0.4 * 768 and r - l < 0.4 * 768, "arc fits in 40% of the screen height")
+
+local a = L.AnchorFromRect(1500, 20, 200, 300, 1663, 768)
+check(a.point == "BOTTOMRIGHT" and near(a.x, 1700 - 1663) and near(a.y, 20), "anchor bottom right")
+a = L.AnchorFromRect(10, 600, 100, 100, 1663, 768)
+check(a.point == "TOPLEFT" and near(a.x, 10) and near(a.y, 700 - 768), "anchor top left")
+
+local driver, maxPage = L.PageDriver({ GetVehicleBarIndex = function() return 12 end,
+	GetOverrideBarIndex = function() return 14 end, GetTempShapeshiftBarIndex = function() return 13 end })
+check(driver:find("%[overridebar%] 14") and driver:find("%[vehicleui%]%[possessbar%] 12")
+	and driver:find("%[shapeshift%] 13") and driver:sub(-1) == "1", "page driver uses client indexes")
+check(maxPage == 14, "max page follows client indexes")
+local _, defaultMax = L.PageDriver({})
+check(defaultMax == 18, "default max page")
+check(L.ActionFor(1, 1) == 1 and L.ActionFor(2, 12) == 24 and L.ActionFor(7, 3) == 75, "action slots")
+
+local turn = L.CameraBindings("turn")
+check(turn.LEFT == "TURNLEFT" and turn.RIGHT == "TURNRIGHT" and turn.UP == "FOREVERTOUCH_CAMERA_UP"
+	and turn.DOWN == "FOREVERTOUCH_CAMERA_DOWN", "turn bindings")
+local orbit = L.CameraBindings("orbit")
+check(orbit.LEFT == "FOREVERTOUCH_CAMERA_LEFT" and orbit.RIGHT == "FOREVERTOUCH_CAMERA_RIGHT", "orbit bindings")
+check(next(L.CameraBindings("off")) == nil, "off has no bindings")
+
+local function parse(msg) local c, x = L.ParseSlash(msg); return c .. "|" .. x end
+check(parse("") == "help|", "empty slash")
+check(parse("  Escala 1,3 ") == "scale|1,3", "spanish scale with comma")
+check(parse("mover") == "unlock|" and parse("fijar") == "lock|", "mover/fijar")
+check(parse("camara orbitar") == "camera|orbitar" and parse("cámara girar") == "camera|girar", "camera words")
+check(parse("xyz 1") == "help|1", "unknown command")
+
+-- Core smoke test with a mock WoW API ---------------------------------------------
+local calls = { bindings = {}, drivers = {}, protectedInCombat = 0, chat = {} }
+local inCombat = false
+local frames = {}
+
+local VERBS = { "Set", "Get", "Enable", "Register", "Unregister", "Clear", "Add", "Remove",
+	"Start", "Stop", "Is", "Hook", "Raise", "Lower" }
+
+local function newObject(kind, name, parent)
+	local o = { _kind = kind, _name = name, _parent = parent, _attrs = {}, _scripts = {}, _shown = true,
+		_w = (kind == "action") and 45 or 1, _h = (kind == "action") and 45 or 1, _scale = 1, _points = {} }
+	local methods = {}
+	function methods:SetAttribute(k, v)
+		if inCombat and self._protected then calls.protectedInCombat = calls.protectedInCombat + 1 end
+		self._attrs[k] = v
+	end
+	function methods:GetAttribute(k) return self._attrs[k] end
+	function methods:SetScript(k, f) self._scripts[k] = f end
+	function methods:GetScript(k) return self._scripts[k] end
+	function methods:SetSize(w, h) self._w, self._h = w, h end
+	function methods:GetWidth() return self._w end
+	function methods:GetHeight() return self._h end
+	function methods:GetSize() return self._w, self._h end
+	function methods:SetScale(s)
+		if inCombat and self._protected then calls.protectedInCombat = calls.protectedInCombat + 1 end
+		self._scale = s
+	end
+	function methods:GetScale() return self._scale end
+	function methods:GetEffectiveScale()
+		local s, p = self._scale, self._parent
+		while p do s = s * p._scale; p = p._parent end
+		return s
+	end
+	function methods:SetPoint(...)
+		if inCombat and self._protected then calls.protectedInCombat = calls.protectedInCombat + 1 end
+		self._points[#self._points + 1] = { ... }
+	end
+	function methods:ClearAllPoints() self._points = {} end
+	function methods:GetRect() return 1400, 30, self._w * 1, self._h * 1 end
+	function methods:Show() self._shown = true end
+	function methods:Hide() self._shown = false end
+	function methods:SetShown(v) self._shown = v and true or false end
+	function methods:IsShown() return self._shown end
+	function methods:CreateTexture() return newObject("texture", nil, self) end
+	function methods:CreateMaskTexture() return newObject("mask", nil, self) end
+	function methods:CreateFontString() return newObject("font", nil, self) end
+	function methods:GetHighlightTexture() self._hl = self._hl or newObject("texture", nil, self); return self._hl end
+	function methods:GetPushedTexture() self._pu = self._pu or newObject("texture", nil, self); return self._pu end
+	function methods:GetCheckedTexture() return nil end
+	function methods:RegisterEvent(e) rawset(self, '_ev', rawget(self, '_ev') or {}); self._ev[e] = true end
+	function methods:Execute() end
+	return setmetatable(o, { __index = function(_, k)
+		if methods[k] then return methods[k] end
+		-- other widget methods are no-ops; plain fields stay nil
+		for _, verb in ipairs(VERBS) do
+			if type(k) == "string" and k:sub(1, #verb) == verb then return function() end end
+		end
+		return nil
+	end })
+end
+
+local env = setmetatable({}, { __index = _G })
+env._G = env
+env.UIParent = newObject("frame", "UIParent")
+env.UIParent._w, env.UIParent._h = 1663, 768
+env.DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) calls.chat[#calls.chat + 1] = m end }
+env.InCombatLockdown = function() return inCombat end
+env.GetCVarBool = function() return true end
+env.SlashCmdList = {}
+env.ClearOverrideBindings = function() calls.bindings = {} end
+env.SetOverrideBinding = function(_, _, key, cmd)
+	if inCombat then calls.protectedInCombat = calls.protectedInCombat + 1 end
+	calls.bindings[key] = cmd
+end
+env.RegisterStateDriver = function(f, k, v) calls.drivers[(f._name or "?") .. ":" .. k] = v end
+env.UnregisterStateDriver = function(f, k) calls.drivers[(f._name or "?") .. ":" .. k] = nil end
+local moves = {}
+for _, dir in ipairs({ "Up", "Down", "Left", "Right" }) do
+	env["MoveView" .. dir .. "Start"] = function(speed) moves[#moves + 1] = dir .. "Start:" .. tostring(speed) end
+	env["MoveView" .. dir .. "Stop"] = function() moves[#moves + 1] = dir .. "Stop" end
+end
+env.CreateFrame = function(kind, name, parent, template)
+	local o = newObject("frame", name, parent)
+	o._protected = template and template:find("Secure") ~= nil
+	if name then env[name] = o end
+	frames[#frames + 1] = o
+	return o
+end
+local labButtons = {}
+env.LibStub = function(lib)
+	assert(lib == "LibActionButton-1.0", "unexpected library " .. tostring(lib))
+	return { CreateButton = function(_, id, name, header)
+		local b = newObject("action", name, header)
+		b._protected = true
+		b._states = {}
+		function b:SetState(state, kind, action) self._states[tostring(state)] = { kind, action } end
+		b.icon = newObject("texture", nil, b)
+		b.cooldown = newObject("cooldown", nil, b)
+		b.NormalTexture = newObject("texture", nil, b)
+		labButtons[#labButtons + 1] = b
+		env[name] = b
+		return b
+	end }
+end
+env.MainMenuMicroButton = newObject("frame", "MainMenuMicroButton")
+
+local coreNs = { Layout = L }
+local chunk = assert(loadfile(ROOT .. "/Core.lua"))
+setfenv(chunk, env)
+chunk("ForeverTouch", coreNs)
+
+local FT = env.ForeverTouchFrame
+check(FT and FT._scripts.OnEvent, "event frame created")
+local fire = function(event, a1) FT._scripts.OnEvent(FT, event, a1) end
+
+-- Saved settings from an older or damaged session.
+env.ForeverTouchDB = { scale = 5, camera = "orbit", actions = { point = "TOPLEFT", x = 1, y = 2 } }
+fire("ADDON_LOADED", "SomethingElse")
+check(env.ForeverTouchDB.scale == 5, "ignores other addons")
+fire("ADDON_LOADED", "ForeverTouch")
+check(env.ForeverTouchDB.scale == L.SCALE_MAX and env.ForeverTouchDB.camera == "orbit", "settings normalized on load")
+env.ForeverTouchDB.camera = "turn"
+
+env.C_AddOns = { IsAddOnLoaded = function(name) return name == "WoWImito" end }
+
+-- Login in combat (e.g. /reload while fighting) must wait.
+inCombat = true
+fire("PLAYER_LOGIN")
+check(#labButtons == 0, "no secure frames built in combat")
+inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+check(#labButtons == 12, "12 action buttons built after combat")
+local warned = false
+for _, m in ipairs(calls.chat) do warned = warned or m:find("WoW Imito", 1, true) ~= nil end
+check(warned, "warns when WoW Imito addons are loaded too")
+check(calls.protectedInCombat == 0, "no protected changes in combat during build")
+
+local states = labButtons[3]._states
+check(states["0"][1] == "action" and states["0"][2] == labButtons[3]._name:match("%d+") + 0, "state 0 is the slot")
+check(states["7"] and states["7"][2] == L.ActionFor(7, tonumber(labButtons[3]._name:match("%d+"))), "bonus bar page")
+check(calls.drivers["ForeverTouchActions:page"] ~= nil, "page driver registered")
+check(calls.drivers["ForeverTouchActions:visibility"] and calls.drivers["ForeverTouchUtility:visibility"], "visibility drivers")
+check(env.ForeverTouchActions._attrs["_onstate-page"]:find("ChildUpdate"), "page snippet updates children")
+check(calls.bindings.LEFT == "TURNLEFT" and calls.bindings.UP == "FOREVERTOUCH_CAMERA_UP", "camera bindings applied")
+check(labButtons[1]._scale > labButtons[2]._scale, "main button is bigger")
+check(labButtons[1].MasqueSkinned == true, "round skin applied")
+check(labButtons[1]._attrs.buttonlock == true, "button lock follows lockActionBars")
+check(env.ForeverTouchTarget._attrs.type == "macro" and env.ForeverTouchTarget._attrs.macrotext == "/targetenemy", "target button")
+check(env.ForeverTouchMenu._attrs.type == "click" and env.ForeverTouchMenu._attrs.clickbutton == env.MainMenuMicroButton, "menu proxies the micro button")
+check(env.ForeverTouchBags._scripts.OnClick ~= nil and env.ForeverTouchMap._scripts.OnClick ~= nil, "bags and map buttons")
+local ap = env.ForeverTouchActions._points[#env.ForeverTouchActions._points]
+check(ap[1] == "TOPLEFT" and ap[3] == "TOPLEFT", "saved anchor applied")
+check(near(ap[4], 1 / L.SCALE_MAX), "anchor offset divided by scale")
+
+-- Slash commands.
+local slash = env.SlashCmdList.FOREVERTOUCH
+check(env.SLASH_FOREVERTOUCH1 == "/ft", "slash /ft")
+slash("escala 1,2")
+check(near(env.ForeverTouchDB.scale, 1.2) and near(env.ForeverTouchActions._scale, 1.2), "scale command")
+slash("camara orbitar")
+check(calls.bindings.LEFT == "FOREVERTOUCH_CAMERA_LEFT", "orbit command rebinds")
+slash("camara off")
+check(next(calls.bindings) == nil, "camera off clears bindings")
+slash("off")
+check(env.ForeverTouchDB.enabled == false and env.ForeverTouchActions._shown == false, "off hides")
+slash("on")
+check(env.ForeverTouchDB.enabled == true and calls.drivers["ForeverTouchActions:visibility"], "on shows")
+slash("velocidad 2")
+env.ForeverTouch_Camera("UP", "down"); env.ForeverTouch_Camera("UP", "up")
+check(moves[1] == "UpStart:2" and moves[2] == "UpStop", "camera binding moves the view at the set speed")
+slash("mover")
+local movers = 0
+for _, f in ipairs(frames) do if f._scripts.OnDragStart and f._shown then movers = movers + 1 end end
+check(movers == 2, "two movers shown")
+inCombat = true
+fire("PLAYER_REGEN_DISABLED")
+movers = 0
+for _, f in ipairs(frames) do if f._scripts.OnDragStart and f._shown then movers = movers + 1 end end
+check(movers == 0, "movers hidden when combat starts")
+local before = calls.protectedInCombat
+slash("escala 0,8")
+check(calls.protectedInCombat == before, "scale waits for the end of combat")
+inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+check(near(env.ForeverTouchActions._scale, 0.8), "deferred scale applied after combat")
+slash("reset")
+check(env.ForeverTouchDB.scale == 1.0 and env.ForeverTouchDB.camera == "turn" and env.ForeverTouchDB.enabled == true, "reset")
+slash("")
+check(#calls.chat > 5, "help prints")
+
+print(("test_forever_touch: %d/%d checks passed"):format(passed, passed + failed))
+os.exit(failed == 0 and 0 or 1)

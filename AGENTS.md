@@ -1,0 +1,24 @@
+# AGENTS.md: ForeverTouch
+
+Touch addon for WoW Forever 1.60.1 (Interface 16001) played on Android through MaliBridge
+(com.droiddeck.launcher.mali 0.5.7, a DroidDeck fork) on a Xiaomi 25069PTEBG (Mali-G720).
+
+- **Own code only.** It imitates the Imito Touch UI features and look, but never copy WoW Imito
+  code, art, textures or names. The Imito license limits its Touch UI to personal use with WoW Imito.
+- Bundled libraries in `ForeverTouch/Libs/` are unchanged copies from ConsolePort 3.3.20
+  (LibStub, CallbackHandler-1.0, LibButtonGlow-1.0, LibActionButton-1.0; BSD/public domain).
+  Keep `LICENSES.txt` up to date. ConsolePort (Artistic 2.0) is the reference for APIs that work
+  on Forever; Forever behaves like the mainline (retail) API.
+- No public remote yet. The user decides before anything is published.
+- Health check: `./init.sh` (luac5.1 syntax, `tests/test_forever_touch.lua` with a mock WoW API,
+  `tests/test_forever_touch_files.py`). Run it at the start and end of every session.
+- Deploy to the phone: `./deploy.sh` (ADB through the user's tunnel, `adb connect 127.0.0.1:15555`).
+  Phone AddOns folder: `/sdcard/wow/World of Warcraft/_forever_/Interface/AddOns`.
+- Work one feature from `feature_list.json` at a time; mark it done only after it is verified
+  in game on the phone.
+- Only name MaliBridge menus that exist in the installed app. Check the strings of the installed
+  APK (aapt2 dump resources) before telling the user where an option is.
+- The user writes Spanish and types from the same phone: do not tap or automate the phone UI
+  while they use it; read-only screenshots and logs only, after they say "listo".
+- Protected frames: never change secure frames, attributes or bindings in combat; defer with
+  the `outOfCombat` helper in Core.lua.

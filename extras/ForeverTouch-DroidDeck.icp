@@ -1,0 +1,117 @@
+{
+ "id": 0,
+ "name": "ForeverTouch WoW",
+ "cursorSpeed": 1.5,
+ "elements": [
+  {
+   "type": "STICK",
+   "shape": "ROUND_RECT",
+   "customColor": 0,
+   "bindings": [
+    "KEY_W",
+    "",
+    "KEY_D",
+    "",
+    "KEY_S",
+    "",
+    "KEY_A",
+    ""
+   ],
+   "scale": 1.6,
+   "x": 0.12,
+   "y": 0.74,
+   "toggleSwitch": false,
+   "swipeable": false,
+   "text": "",
+   "iconId": 0,
+   "opacity": 0.75
+  },
+  {
+   "type": "STICK",
+   "shape": "ROUND_RECT",
+   "customColor": 0,
+   "bindings": [
+    "KEY_UP",
+    "",
+    "KEY_RIGHT",
+    "",
+    "KEY_DOWN",
+    "",
+    "KEY_LEFT",
+    ""
+   ],
+   "scale": 1.2,
+   "x": 0.56,
+   "y": 0.8,
+   "toggleSwitch": false,
+   "swipeable": false,
+   "text": "",
+   "iconId": 0,
+   "opacity": 0.75
+  },
+  {
+   "type": "BUTTON",
+   "shape": "CIRCLE",
+   "customColor": 0,
+   "bindings": [
+    "KEY_SPACE"
+   ],
+   "scale": 1.15,
+   "x": 0.66,
+   "y": 0.62,
+   "toggleSwitch": false,
+   "swipeable": false,
+   "text": "Saltar",
+   "iconId": 0,
+   "opacity": 0.8
+  },
+  {
+   "type": "BUTTON",
+   "shape": "CIRCLE",
+   "customColor": 0,
+   "bindings": [
+    "KEY_NUM_LOCK"
+   ],
+   "scale": 0.8,
+   "x": 0.12,
+   "y": 0.42,
+   "toggleSwitch": false,
+   "swipeable": false,
+   "text": "Auto",
+   "iconId": 0,
+   "opacity": 0.8
+  },
+  {
+   "type": "BUTTON",
+   "shape": "RECT",
+   "customColor": 0,
+   "bindings": [
+    "KEY_ENTER"
+   ],
+   "scale": 0.7,
+   "x": 0.4,
+   "y": 0.05,
+   "toggleSwitch": false,
+   "swipeable": false,
+   "text": "Chat",
+   "iconId": 0,
+   "opacity": 0.6
+  },
+  {
+   "type": "BUTTON",
+   "shape": "RECT",
+   "customColor": 0,
+   "bindings": [
+    "KEY_ESC"
+   ],
+   "scale": 0.7,
+   "x": 0.5,
+   "y": 0.05,
+   "toggleSwitch": false,
+   "swipeable": false,
+   "text": "Esc",
+   "iconId": 0,
+   "opacity": 0.6
+  }
+ ]
+}
