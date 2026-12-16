@@ -9,7 +9,9 @@ Touch addon for WoW Forever 1.60.1 (Interface 16001) played on Android through M
   (LibStub, CallbackHandler-1.0, LibButtonGlow-1.0, LibActionButton-1.0; BSD/public domain).
   Keep `LICENSES.txt` up to date. ConsolePort (Artistic 2.0) is the reference for APIs that work
   on Forever; Forever behaves like the mainline (retail) API.
-- No public remote yet. The user decides before anything is published.
+- Public remote: `origin` = github.com/JDis03/ForeverTouch (created 2026-12-15 at the user's request).
+  Everything pushed is public: no secrets, personal data or Imito material. Push only commits
+  that passed `./init.sh`.
 - Health check: `./init.sh` (luac5.1 syntax, `tests/test_forever_touch.lua` with a mock WoW API,
   `tests/test_forever_touch_files.py`). Run it at the start and end of every session.
 - Deploy to the phone: `./deploy.sh` (ADB through the user's tunnel, `adb connect 127.0.0.1:15555`).
