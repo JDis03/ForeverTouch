@@ -197,12 +197,17 @@ local function buttonArt(button, outset, glow)
 
 	local press = art:CreateAnimationGroup()
 	local pop = press:CreateAnimation("Scale")
-	pop:SetScaleFrom(0.9, 0.9)
+	pop:SetScaleFrom(0.85, 0.85)
 	pop:SetScaleTo(1, 1)
-	pop:SetDuration(0.15)
+	pop:SetDuration(0.2)
 	pop:SetSmoothing("OUT")
 	art.press = press
-	button:HookScript("OnMouseDown", function() press:Stop(); press:Play() end)
+	-- Both the touch going down and the click itself start it: a click can come without a
+	-- mouse-down here (a key binding, or a touch layer that only sends the click), and one tap
+	-- that sends both plays it once.
+	local function play() if not press:IsPlaying() then press:Play() end end
+	button:HookScript("OnMouseDown", play)
+	button:HookScript("PreClick", play)
 
 	if glow then
 		local halo = CreateFrame("Frame", nil, button)
@@ -269,6 +274,27 @@ if LBG and hooksecurefunc then
 	end)
 end
 
+local SWIPE_ALPHA = 0.75
+
+-- Blizzard's casting animation on the button (ActionButtonCastingAnimFrameTemplate in
+-- Blizzard_ActionBar/Shared/ActionButtonComponentTemplate.xml:136, part of every action button
+-- on Forever). Its fill and inner glow are cut to Blizzard's square icon shape; a second, round
+-- mask keeps them inside our ring. The burst at the end is left as is, it grows past the button
+-- on purpose. LibActionButton sets the swipe fully dark when the animation hides
+-- (LibActionButton-1.0.lua:2450-2455); ours is a little lighter, so it is set back after it.
+local function roundCastAnim(button, cd)
+	local anim = button.SpellCastAnimFrame
+	local fill = anim and anim.Fill
+	if not fill then return end
+	local mask = fill:CreateMaskTexture()
+	mask:SetTexture(CIRCLE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	mask:SetAllPoints(button)
+	for _, t in ipairs({ fill.InnerGlowTexture, fill.CastFill }) do t:AddMaskTexture(mask) end
+	if cd and cd.SetSwipeColor then
+		anim:HookScript("OnHide", function() cd:SetSwipeColor(0, 0, 0, SWIPE_ALPHA) end)
+	end
+end
+
 local function skinRound(button)
 	button.MasqueSkinned = true -- tells LibActionButton not to restore its square art
 	hide(button.NormalTexture or (button.GetNormalTexture and button:GetNormalTexture()))
@@ -286,8 +312,9 @@ local function skinRound(button)
 		cd:ClearAllPoints(); cd:SetAllPoints()
 		if cd.SetSwipeTexture then cd:SetSwipeTexture(CIRCLE) end
 		if cd.SetUseCircularEdge then cd:SetUseCircularEdge(true) end
-		if cd.SetSwipeColor then cd:SetSwipeColor(0, 0, 0, 0.75) end
+		if cd.SetSwipeColor then cd:SetSwipeColor(0, 0, 0, SWIPE_ALPHA) end
 	end
+	roundCastAnim(button, cd)
 	hide(button.Flash)
 end
 
@@ -306,6 +333,11 @@ local LAB_CONFIG = {
 	outOfRangeColoring = "button",
 	flyoutDirection = "LEFT",
 	text = { count = { font = { size = 20 } } }, -- charges and item counts, readable on a phone
+	-- Blizzard's own effects on the button while casting: the fill that sweeps across it, the
+	-- flash when the cast ends, the red border when it is interrupted and the reticle for
+	-- targeted spells. LibActionButton has them off unless asked (LibActionButton-1.0.lua:170,
+	-- checked at 2476, 2490 and 2520).
+	spellCastVFX = true,
 }
 
 local function updateButtonLock()
@@ -525,9 +557,24 @@ local function onToolbarUpdate(self, elapsed)
 	if self.away > Layout.TOOLBAR_CLOSE_DELAY then closeToolbar() end
 end
 
+-- Centred above the experience bar; slid left only as far as the ring needs (Layout.RowShift).
+-- Both rectangles are turned into the toolbar's units first (the ring has its own scale).
+local function placeStrip()
+	local shift = 0
+	local tl, _, tw = toolbar:GetRect()
+	local al = actions and actions:IsShown() and actions:GetRect()
+	if tl and tw and al then
+		local k = actions:GetEffectiveScale() / toolbar:GetEffectiveScale()
+		shift = Layout.RowShift(tl + tw / 2, strip:GetWidth(), al * k)
+	end
+	strip:ClearAllPoints()
+	strip:SetPoint("BOTTOM", toolbar, "TOP", shift, 0)
+end
+
 local function openToolbar()
 	if not hudApplied or strip:IsShown() or blocked(strip) then return end
 	takeButtons()
+	placeStrip()
 	strip:Show()
 	xpBar.text:Show()
 	showXPTooltip()
@@ -821,11 +868,11 @@ local function buildToolbar()
 	zone:Hide()
 	toolbar.zone = zone
 	buildXPBar()
-	-- The row opens right above the handle, so the experience bar and its numbers stay in view,
-	-- and ends at the handle's centre, so it stays left of the ring at any scale (the ring grows
-	-- to the left from its corner). It takes no taps itself; only its buttons do.
+	-- The row opens right above the experience bar, centred on it like ConsolePort's menu, so the
+	-- bar and its numbers stay in view (placeStrip moves it left only if the ring reaches it).
+	-- It takes no taps itself; only its buttons do.
 	strip = CreateFrame("Frame", "ForeverTouchToolbarMenu", toolbar)
-	strip:SetPoint("BOTTOMRIGHT", toolbar, "TOP", 0, 0)
+	strip:SetPoint("BOTTOM", toolbar, "TOP", 0, 0)
 	strip:SetClampedToScreen(true)
 	strip:SetSize(Layout.TOOLBAR_HANDLE_W, Layout.TOOLBAR_HANDLE_H)
 	strip:SetFrameStrata("HIGH")
@@ -900,6 +947,7 @@ local HELP = {
 	"|cffffff00/ft camara girar|r, |cffffff00orbitar|r u |cffffff00off|r: qué hace el stick de cámara.",
 	"|cffffff00/ft velocidad 1.5|r: velocidad de la cámara.",
 	"|cffffff00/ft redondo on|r u |cffffff00off|r: botones redondos o cuadrados (con /reload).",
+	"|cffffff00/ft efectos|r: muestra u oculta el brillo de proc en todos los botones, para verlo sin esperar un proc.",
 	"|cffffff00/ft reset|r: volver a la posición y el tamaño de fábrica.",
 }
 
@@ -928,6 +976,8 @@ end
 -- CVAR_UPDATE fires for every setting; only "Lock Action Bars" matters here. Older clients send
 -- the option's text key instead of the CVar name.
 local LOCK_CVARS = { lockActionBars = true, LOCK_ACTIONBAR_TEXT = true }
+
+local effectsShown = false -- /ft efectos
 
 local CAMERA_WORDS = { girar = "turn", turn = "turn", orbitar = "orbit", orbit = "orbit", off = "off", no = "off" }
 local CAMERA_NAMES = { turn = "girar", orbit = "orbitar", off = "off" }
@@ -970,6 +1020,20 @@ local function slash(msg)
 	elseif cmd == "round" then
 		db.round = not (arg == "off" or arg == "no")
 		say("escribe /reload para aplicarlo.")
+	elseif cmd == "effects" then
+		-- A way to see the round proc glow and the press in game without waiting for a proc.
+		effectsShown = not effectsShown
+		local n = 0
+		for _, b in ipairs(actions.buttons) do
+			local art = b.ftArt
+			if art and art.glow then
+				n = n + 1
+				if effectsShown then showGlow(art); art.press:Play() else hideGlow(art) end
+			end
+		end
+		if n == 0 then say("los botones no son redondos (/ft redondo on y /reload).") return end
+		say(effectsShown and "brillo de proc encendido en los botones; /ft efectos otra vez lo apaga."
+			or "brillo de prueba apagado.")
 	elseif cmd == "reset" then
 		local enabled = db.enabled
 		for k in pairs(db) do db[k] = nil end
