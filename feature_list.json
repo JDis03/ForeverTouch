@@ -13,7 +13,7 @@
       "id": "F2-fit-malibridge-controller",
       "name": "Default position and size that do not collide with MaliBridge's on-screen controller (right stick and face buttons), based on a full-screen screenshot from the phone",
       "status": "pending",
-      "notes": "User report 2026-12-15: the camera stick covers the buttons. 2026-12-16: the user edited the controls in MaliBridge (Mando > Input profile > Perfiles de entrada > Editar) and taps work with touch mode Directo. PR 6 moves the ring to 285 from the right and 60 from the bottom, puts the utility row on top of it, hides Blizzard's main bar and moves the micro menu and bags into an auto-hiding toolbar at the bottom (like ConsolePort's toolbar). Not tested in game yet."
+      "notes": "User report 2026-12-15: the camera stick covers the buttons. 2026-12-16: the user edited the controls in MaliBridge (Mando > Input profile > Perfiles de entrada > Editar) and taps work with touch mode Directo. PR 6 moves the ring to 285 from the right and 60 from the bottom, puts the utility row on top of it, hides Blizzard's action bars 1-3 and experience bar, shows its own experience bar at the bottom edge (like ConsolePort's watch bar) and moves the micro menu and bags into an auto-hiding toolbar that opens from it (like ConsolePort's toolbar). 2026-12-17 phone test: bars 2-3 were still visible; fixed, second test pending."
     },
     {
       "id": "F3-droiddeck-profile",
