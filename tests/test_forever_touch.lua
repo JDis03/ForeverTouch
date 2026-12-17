@@ -96,10 +96,13 @@ local _, tw, th = L.Row(widths, heights)
 check(D.toolbar.y + L.TOOLBAR_HANDLE_H <= D.actions.y, "the handle (experience bar) stays below the ring at any scale")
 check(1664 / 2 + D.toolbar.x + L.XP_BAR_W / 2 <= 1664 + D.actions.x - (r - l), "the experience bar ends left of the ring at scale 1")
 check(L.TOOLBAR_HANDLE_H <= th, "the handle is not taller than the row that opens over it")
-check(1664 / 2 + D.toolbar.x + tw / 2 <= 1664 + D.actions.x - (r - l), "toolbar sits left of the ring at scale 1")
+-- The open row ends at the handle's centre, from y toolbar.y + handle height upwards.
+check(1664 / 2 + D.toolbar.x <= 1664 + D.actions.x - (r - l) * L.SCALE_MAX, "open row stays left of the ring at the largest scale")
+check(1664 / 2 + D.toolbar.x - tw >= 0, "open row stays on screen")
 
 check(L.XPText(6502, 11400, 570) == "XP: 6502 / 11400 (+5%)", "experience text with the rested part, as ConsolePort writes it")
 check(L.XPText(10, 100, 0) == "XP: 10 / 100" and L.XPText(1, 0, 5) == "XP: 1 / 0", "no rested part, no division by zero")
+check(L.XPText(10, 100, 0, nil, "PX") == "PX: 10 / 100", "client's word for experience")
 local a = L.AnchorFromRect(1500, 20, 200, 300, 1663, 768)
 check(a.point == "BOTTOMRIGHT" and near(a.x, 1700 - 1663) and near(a.y, 20), "anchor bottom right")
 a = L.AnchorFromRect(10, 600, 100, 100, 1663, 768)
@@ -390,7 +393,7 @@ env.BreakUpLargeNumbers = function(n) local s = tostring(n); return (s:reverse()
 env.XP_TEXT = "%s / %s (%d%%)"
 env.EXHAUST_TOOLTIP1 = "\n%s\n%d%% of normal experience gained from monsters."
 local tooltip = { shown = false }
-env.GameTooltip = { SetText = function(_, t) tooltip.text = t end, Show = function() tooltip.shown = true end,
+env.GameTooltip = { SetOwner = function(_, owner, anchor) tooltip.owner, tooltip.anchor = owner, anchor end, SetText = function(_, t) tooltip.text = t end, Show = function() tooltip.shown = true end,
 	Hide = function() tooltip.shown = false end }
 env.UpdateMicroButtons = function() end -- Blizzard calls it on many events
 env.UpdateMicroButtonsParent = function(parent)
@@ -503,7 +506,7 @@ local _, rowW, rowH = L.Row({ 32, 32, 32, 36, 36 }, { 40, 40, 40, 36, 36 })
 check(near(strip._w, rowW) and near(strip._h, rowH), "the row has its buttons' size")
 check(zone._w == L.XP_BAR_W and zone._h == L.TOOLBAR_HANDLE_H, "while levelling, the handle is as wide as the experience bar")
 local sp = strip._points[#strip._points]
-check(sp[1] == "BOTTOM" and sp[2] == zone and sp[3] == "TOP", "the row opens right above the handle")
+check(sp[1] == "BOTTOMRIGHT" and sp[2] == zone and sp[3] == "TOP", "the row opens right above the handle and ends at its centre")
 check(env.MultiBarBottomLeft._parent == hiddenP and env.MultiBarBottomRight._parent == hiddenP
 	and next(env.MultiBarBottomLeft._ev) == nil, "action bars 2 and 3 hidden and quiet")
 check(env.MultiBarBottomLeftButton1._attrs.statehidden == true and env.MultiBarBottomRightButton12._shown == false
@@ -528,6 +531,8 @@ zone._scripts.OnEnter(zone)
 check(strip._shown == true and zone._scripts.OnUpdate ~= nil, "touching the zone opens the toolbar")
 check(xp.text._shown == true and tooltip.shown == true and tooltip.text:find("6,502 / 11,400 (58%)", 1, true)
 	and tooltip.text:find("Rested", 1, true), "open toolbar shows the numbers and the rest tooltip")
+check(tooltip.owner == strip and tooltip.anchor == "ANCHOR_TOP", "tooltip sits above the open row, not over the ring")
+check(zone.zone._shown == true, "faint band shows the whole touch zone while levelling")
 zone._mouseOver = true
 zone._scripts.OnUpdate(zone, 5)
 check(strip._shown == true, "stays open while the cursor is over it")
@@ -681,6 +686,7 @@ player.level = 60
 env.ForeverTouchXPBar._scripts.OnEvent(env.ForeverTouchXPBar, "PLAYER_LEVEL_UP")
 check(env.ForeverTouchXPBar._shown == false and env.ForeverTouchToolbar.mark._shown == true
 	and env.ForeverTouchToolbar._w == L.TOOLBAR_HANDLE_W, "at the level cap the handle is the gold mark again")
+check(env.ForeverTouchToolbar.zone._shown == false, "no grey band at the level cap")
 player.level = 26
 env.ForeverTouchXPBar._scripts.OnEvent(env.ForeverTouchXPBar, "PLAYER_XP_UPDATE")
 check(env.ForeverTouchXPBar._shown == true and env.ForeverTouchToolbar._w == L.XP_BAR_W, "experience bar back while levelling")
