@@ -16,8 +16,12 @@ Bundled libraries (Libs/), unchanged copies taken from ConsolePort 3.3.20:
   full text in the header of Libs/LibActionButton-1.0/LibActionButton-1.0.lua. Identical to the
   upstream file at commit 43267bb (MINOR 171) of github.com/Nevcairiel/LibActionButton-1.0.
 
-ConsolePort (Artistic License 2.0, Sebastian Lindfors) was used as a reference for which APIs
-work on WoW Forever 1.60.1; none of its own code is included.
+ConsolePort (Artistic License 2.0, Copyright (c) 2022 Sebastian Lindfors) was used as a reference
+for which APIs work on WoW Forever 1.60.1 and for how its round action buttons are layered; none
+of its code is included. Seven of its textures (the round gold ring, its lit version, the round
+mask, the empty slot, the round cooldown swipe and the proc glow flipbooks) ship unchanged in
+Media/ConsolePort/, under the Artistic License 2.0: its full text is Media/ConsolePort/LICENSE.md
+and Media/ConsolePort/NOTICE.txt lists each file, where it comes from and how this copy differs.
 
 Ace3 license (CallbackHandler-1.0)
 ----------------------------------

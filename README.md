@@ -22,13 +22,15 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
 - Bottom right: action bar 1 as a ring of large buttons (slot 1 is the big one). It follows
   forms, stealth and bar paging like the main bar. Drag spells from the spellbook onto them.
 - The button above the ring targets the nearest enemy. On top of the ring: bags, map and game menu.
-- Look (`/ft redondo off` turns it off after a /reload): round buttons with the gold ring Blizzard
-  uses on its loot and item frames, dark empty slots, a pulsing round gold glow when a spell
-  procs (instead of the square one) and bigger charge numbers. A tap makes the ring shrink a
-  little and spring back. While you cast, Blizzard's own effects play on the button (the fill
-  that sweeps across it, the flash at the end, the red border when interrupted); the fill is cut
-  round. `/ft efectos` shows the proc glow on every button until you type it again, to see it
-  without waiting for a proc. The art comes from the game files; the addon ships none.
+- Look (`/ft redondo off` turns it off after a /reload): round buttons built like ConsolePort's,
+  with its art: the icon cut round, cooldowns and Blizzard's casting fill under the same round
+  mask, ConsolePort's gold ring on top (lit on hover, checked, equipped items and the attack
+  flash), and its proc glow above the ring. Bigger charge numbers. A tap makes the ring shrink a
+  little and spring back. An interrupted cast flashes the button round instead of Blizzard's
+  square border, and Blizzard's square targeting reticle is not shown. `/ft efectos` shows the
+  proc glow on every button until you type it again, to see it without waiting for a proc.
+  ConsolePort's textures are in `ForeverTouch/Media/ConsolePort/`, unchanged, under the Artistic
+  License 2.0 (see `NOTICE.txt` and `LICENSE.md` there).
 - Blizzard's action bars 1, 2 and 3 and its experience bar are hidden, like with ConsolePort.
   Spells and items on bars 2 and 3 are not on any ring page: move them to the ring first.
   At the bottom edge, a thin experience bar in your class colour (rested part in blue) takes

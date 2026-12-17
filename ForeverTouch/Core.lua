@@ -17,18 +17,18 @@ local movers = {}
 
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local RING_COLOR = { 0.86, 0.70, 0.30, 0.95 }
--- Blizzard art that Forever 1.60.1's own interface uses (Blizzard's UI source, tag 1.60.1), read
--- from the game files, nothing shipped with the addon:
--- - the gold ring of the loot and item frames (Blizzard_FrameXML/ItemDisplay.xml:84 and
---   Blizzard_UIPanels_Game/Mainline/GroupLootFrame.xml:94, both loaded on Forever);
--- - the round glow of the minimap's landing button (Blizzard_Minimap/Mainline/Minimap.xml:153).
-local RING_FILE = "Interface\\Minimap\\MiniMap-TrackingBorder"
--- The ring sits in the texture's top-left part, centred about (19, 18) of 64 px, as Blizzard
--- anchors it (ItemDisplay.xml:84-87); these coordinates cut a square centred on it.
-local RING_COORDS = { 0.017, 0.577, 0.001, 0.561 }
-local GLOW_ATLAS = "GarrLanding-CircleGlow"
-local GLOW_COLOR = { 1, 0.82, 0.35 }
-local EMPTY_COLOR = { 0.08, 0.08, 0.09, 0.92 } -- an empty slot: dark, the ring shows its edge
+-- Round buttons use ConsolePort 3.3.20's art (Artistic License 2.0, Sebastian Lindfors), copied
+-- unchanged into Media/ConsolePort/; Media/ConsolePort/NOTICE.txt lists where each file comes from.
+local CP_MEDIA = "Interface\\AddOns\\ForeverTouch\\Media\\ConsolePort\\"
+local CP_ART = {
+	ring = CP_MEDIA .. "Main",               -- the gold ring (Cluster/RoundGold/Main)
+	ringLit = CP_MEDIA .. "MainHighlight",   -- its lit version for hover, checked and flashes
+	mask = CP_MEDIA .. "Mask",               -- the round icon mask (ConsolePort Button/Mask)
+	swipe = CP_MEDIA .. "Round",             -- the round cooldown swipe (Masks/Cooldowns/Round)
+	empty = CP_MEDIA .. "EmptyIcon",         -- an empty slot (ConsolePort Button/EmptyIcon)
+	procStart = CP_MEDIA .. "RoundStart",    -- proc glow flipbooks (Cluster/Glow/Flipbooks)
+	procLoop = CP_MEDIA .. "RoundLoop",
+}
 local LBG = LibStub("LibButtonGlow-1.0", true) -- the proc glow LibActionButton uses
 
 BINDING_HEADER_FOREVERTOUCH = "ForeverTouch"
@@ -133,117 +133,147 @@ local function applyVisibility()
 end
 
 -- Round look -------------------------------------------------------------------
+-- Built the way ConsolePort 3.3.20 builds its round action buttons (ConsolePort_Bar/Widget/
+-- Cluster/Skins.lua and Buttons.lua), in our own code: the icon at the bottom, the cooldowns and
+-- Blizzard's casting fill above it cut by the same round mask, the gold ring and every state
+-- texture above that, and the proc glow on top of the ring.
 
-local function hide(region)
-	if region then region:SetAlpha(0); if region.Hide then region:Hide() end end
-end
+local EMPTY_SLOT_COLOR = { 0.26, 0.23, 0.20, 0.76 } -- ConsolePort's GoldEmptySlotColor
+local RING_REST, RING_PRESSED = 0.86, 0.68           -- its ring brightness at rest and pressed
+local HOVER_ALPHA, CHECKED_ALPHA = 0.55, 0.67         -- its gold hover and checked opacity
+local PROC_LOOP_PADDING, PROC_INTRO_PADDING = 0.2, 0.6
+local PROC_LOOP_DURATION, PROC_INTRO_DURATION = 1, 0.4
+local PROC_ROWS, PROC_COLUMNS, PROC_FRAMES = 4, 8, 30
+local CAST_NATIVE_SIZE = 46 -- the button size Blizzard's casting animation is drawn for
+local INTERRUPT_ALPHA, INTERRUPT_DURATION = 0.55, 0.2
+local SWIPE_ALPHA = 0.75
 
-local function circle(parent, layer, sublevel, inset, r, g, b, a)
-	local t = parent:CreateTexture(nil, layer, nil, sublevel)
-	t:SetTexture(CIRCLE)
-	t:SetVertexColor(r, g, b, a)
-	t:SetPoint("TOPLEFT", -inset, inset)
-	t:SetPoint("BOTTOMRIGHT", inset, -inset)
-	return t
-end
-
-local function roundIcon(button, icon)
-	if button.IconMask then icon:RemoveMaskTexture(button.IconMask) end
-	local mask = button:CreateMaskTexture()
-	mask:SetTexture(CIRCLE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+-- One round mask for the icon, the empty slot and the casting fill. Blizzard's own icon mask is
+-- reused, as ConsolePort does, so the icon is not cut twice.
+local function roundMask(button, icon)
+	local mask = button.IconMask
+	if not mask then
+		mask = button:CreateMaskTexture(nil, "BACKGROUND")
+		icon:AddMaskTexture(mask)
+		button.IconMask = mask
+	end
+	mask:SetTexture(CP_ART.mask)
+	mask:ClearAllPoints()
 	mask:SetAllPoints(icon)
-	icon:AddMaskTexture(mask)
 	return mask
 end
 
-local function roundStates(button)
-	for _, getter in ipairs({ "GetHighlightTexture", "GetPushedTexture", "GetCheckedTexture" }) do
-		local t = button[getter] and button[getter](button)
-		if t then
-			t:SetTexture(CIRCLE)
-			t:SetTexCoord(0, 1, 0, 1)
-			t:ClearAllPoints()
-			t:SetAllPoints()
-			t:SetBlendMode("ADD")
-			t:SetVertexColor(1, 1, 1, getter == "GetPushedTexture" and 0.45 or 0.25)
-		end
-	end
+-- A ring-sized texture centred on the button.
+local function ringTexture(t, file, size)
+	t:SetTexture(file)
+	t:SetTexCoord(0, 1, 0, 1)
+	t:ClearAllPoints()
+	t:SetPoint("CENTER", 0, 0)
+	t:SetSize(size, size)
 end
 
-local function atlasExists(name)
-	return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(name) ~= nil
-end
-
-local RING_OUTSET = 1.5 -- how far the ring reaches past the button edge (neighbours are close)
-
--- Art on top of a round button, on a plain frame without mouse so taps still reach the button:
--- Blizzard's gold ring over the icon and the cooldown swipe (the charge numbers stay above it),
--- and, with glow, a round Blizzard glow on a frame under the button for procs. A tap makes the
--- ring shrink a little and spring back.
-local function buttonArt(button, outset, glow)
-	local art = CreateFrame("Frame", nil, button)
-	art:SetAllPoints()
-	art:SetFrameLevel(button:GetFrameLevel() + 2)
-	local ring = art:CreateTexture(nil, "ARTWORK")
-	if ring:SetTexture(RING_FILE) then
-		ring:SetTexCoord(unpack(RING_COORDS))
-		ring:SetPoint("TOPLEFT", -outset, outset)
-		ring:SetPoint("BOTTOMRIGHT", outset, -outset)
-		art.ring = ring
-	else -- texture missing: a thin flat gold rim under the dark slot instead
-		ring:Hide()
-		circle(button, "BACKGROUND", -8, outset + 1.5, unpack(RING_COLOR))
+-- The ring and the state textures, ConsolePort's gold design (Skins.lua:39-51 and 120-153,
+-- Buttons.lua:382-401). Plain buttons get the ring as a texture of their own.
+local function ringArt(button, size)
+	local states = {
+		{ "NormalTexture", CP_ART.ring }, { "PushedTexture", CP_ART.ring },
+		{ "HighlightTexture", CP_ART.ringLit }, { "CheckedTexture", CP_ART.ringLit },
+		{ "Border", CP_ART.ringLit }, { "NewActionTexture", CP_ART.ringLit },
+		{ "SpellHighlightTexture", CP_ART.ringLit }, { "Flash", CP_ART.ringLit },
+	}
+	local art = { button = button }
+	for _, s in ipairs(states) do
+		local key, file = s[1], s[2]
+		local t = button[key]
+		if not t and key == "HighlightTexture" then t = button:GetHighlightTexture() end
+		if not t and key == "PushedTexture" then t = button:GetPushedTexture() end
+		if not t and key == "NormalTexture" then t = button:CreateTexture(nil, "OVERLAY") end
+		if t then ringTexture(t, file, size); art[key] = t end
 	end
+	local n, p, h, c, b = art.NormalTexture, art.PushedTexture, art.HighlightTexture, art.CheckedTexture, art.Border
+	n:SetDrawLayer("OVERLAY")
+	n:SetVertexColor(RING_REST, RING_REST, RING_REST, 1)
+	n:SetAlpha(1)
+	n:Show()
+	p:SetBlendMode("BLEND")
+	p:SetDrawLayer("OVERLAY", 2)
+	p:SetVertexColor(RING_PRESSED, RING_PRESSED, RING_PRESSED, 1)
+	h:SetBlendMode("ADD")
+	h:SetAlpha(HOVER_ALPHA)
+	if c then c:SetBlendMode("ADD"); c:SetDrawLayer("OVERLAY", 1); c:SetAlpha(CHECKED_ALPHA) end
+	if b then b:SetBlendMode("BLEND"); b:SetDrawLayer("OVERLAY", 1); b:SetDesaturated(true) end
+	art.ring = n
 
-	local press = art:CreateAnimationGroup()
-	local pop = press:CreateAnimation("Scale")
-	pop:SetScaleFrom(0.85, 0.85)
-	pop:SetScaleTo(1, 1)
-	pop:SetDuration(0.2)
-	pop:SetSmoothing("OUT")
+	-- A tap makes the ring shrink a little and spring back. Both the touch going down and the
+	-- click itself start it: a click can come without a mouse-down (a key binding, or a touch
+	-- layer that only sends the click), and one tap that sends both plays it once.
+	local press = button:CreateAnimationGroup()
+	for _, t in ipairs({ n, p }) do
+		local pop = press:CreateAnimation("Scale")
+		pop:SetTarget(t)
+		pop:SetScaleFrom(0.85, 0.85)
+		pop:SetScaleTo(1, 1)
+		pop:SetDuration(0.2)
+		pop:SetSmoothing("OUT")
+	end
 	art.press = press
-	-- Both the touch going down and the click itself start it: a click can come without a
-	-- mouse-down here (a key binding, or a touch layer that only sends the click), and one tap
-	-- that sends both plays it once.
 	local function play() if not press:IsPlaying() then press:Play() end end
 	button:HookScript("OnMouseDown", play)
 	button:HookScript("PreClick", play)
-
-	if glow then
-		local halo = CreateFrame("Frame", nil, button)
-		halo:SetAllPoints()
-		halo:SetFrameLevel(math.max(0, button:GetFrameLevel() - 1))
-		local t = halo:CreateTexture(nil, "BACKGROUND")
-		if atlasExists(GLOW_ATLAS) then t:SetAtlas(GLOW_ATLAS) else t:SetTexture(CIRCLE) end
-		t:SetBlendMode("ADD")
-		t:SetVertexColor(unpack(GLOW_COLOR))
-		-- LibActionButton sets the button's size before trySkin runs, so this is the real size.
-		local out = button:GetWidth() * 0.32
-		t:SetPoint("TOPLEFT", -out, out)
-		t:SetPoint("BOTTOMRIGHT", out, -out)
-		t:Hide()
-		local pulse = t:CreateAnimationGroup()
-		pulse:SetLooping("BOUNCE")
-		local fade = pulse:CreateAnimation("Alpha")
-		fade:SetFromAlpha(0.45); fade:SetToAlpha(1); fade:SetDuration(0.5)
-		local grow = pulse:CreateAnimation("Scale")
-		grow:SetScaleFrom(0.92, 0.92); grow:SetScaleTo(1.06, 1.06); grow:SetDuration(0.5)
-		art.glow, art.pulse = t, pulse
-	end
 	button.ftArt = art
 	return art
 end
 
+-- ConsolePort's proc glow (Buttons.lua:417-515): a burst flipbook, then a looping one, above the
+-- ring and a fifth (loop) or more (burst) bigger than it.
+local function procGlow(art, size)
+	local button = art.button
+	local glow = button:CreateTexture(nil, "OVERLAY", nil, 6)
+	local burst = button:CreateTexture(nil, "OVERLAY", nil, 7)
+	for _, v in ipairs({ { glow, CP_ART.procLoop, PROC_LOOP_PADDING }, { burst, CP_ART.procStart, PROC_INTRO_PADDING } }) do
+		local t, file, pad = v[1], v[2], v[3] * size
+		t:SetTexture(file)
+		t:SetBlendMode("ADD")
+		t:SetPoint("TOPLEFT", art.ring, "TOPLEFT", -pad, pad)
+		t:SetPoint("BOTTOMRIGHT", art.ring, "BOTTOMRIGHT", pad, -pad)
+		t:Hide()
+	end
+	local function flipBook(group, target, duration)
+		local fb = group:CreateAnimation("FlipBook")
+		fb:SetTarget(target)
+		fb:SetOrder(1)
+		fb:SetDuration(duration)
+		fb:SetFlipBookRows(PROC_ROWS)
+		fb:SetFlipBookColumns(PROC_COLUMNS)
+		fb:SetFlipBookFrames(PROC_FRAMES)
+		fb:SetFlipBookFrameWidth(0)
+		fb:SetFlipBookFrameHeight(0)
+	end
+	local loop, intro = button:CreateAnimationGroup(), button:CreateAnimationGroup()
+	loop:SetLooping("REPEAT")
+	flipBook(loop, glow, PROC_LOOP_DURATION)
+	flipBook(intro, burst, PROC_INTRO_DURATION)
+	intro:SetScript("OnFinished", function()
+		burst:Hide()
+		if art.procActive then glow:Show(); loop:Play() end
+	end)
+	art.glow, art.burst, art.loop, art.intro = glow, burst, loop, intro
+end
+
 local function showGlow(art)
 	if not art.glow then return end
-	art.glow:Show()
-	if not art.pulse:IsPlaying() then art.pulse:Play() end
+	art.procActive = true
+	if not (art.glow:IsShown() or art.burst:IsShown()) then
+		art.burst:Show()
+		art.intro:Play()
+	end
 end
 
 local function hideGlow(art)
 	if not art.glow then return end
-	art.pulse:Stop()
-	art.glow:Hide()
+	art.procActive = nil
+	art.loop:Stop(); art.intro:Stop()
+	art.glow:Hide(); art.burst:Hide()
 end
 
 -- LibActionButton shows a square glow (LibButtonGlow) on a proc. On our round buttons that glow
@@ -274,54 +304,142 @@ if LBG and hooksecurefunc then
 	end)
 end
 
-local SWIPE_ALPHA = 0.75
+-- The icon on a frame of its own at the button's old level, the cooldowns and the casting fill one
+-- level up, the button (ring and states) two levels up (Skins.lua:179-213).
+local function layers(button, icon, mask)
+	local level = button:GetFrameLevel()
+	button:SetFrameLevel(level + 2)
+	local iconFrame = CreateFrame("Frame", nil, button)
+	iconFrame:SetAllPoints(button)
+	iconFrame:SetFrameLevel(level)
+	icon:SetParent(iconFrame)
+	icon:SetDrawLayer("BACKGROUND")
+	local empty = iconFrame:CreateTexture(nil, "BACKGROUND", nil, -8)
+	empty:SetAllPoints(icon)
+	empty:SetTexture(CP_ART.empty)
+	empty:AddMaskTexture(mask)
+	empty:SetDesaturated(true)
+	empty:SetVertexColor(unpack(EMPTY_SLOT_COLOR))
+	return level + 1
+end
 
--- Blizzard's casting animation on the button (ActionButtonCastingAnimFrameTemplate in
--- Blizzard_ActionBar/Shared/ActionButtonComponentTemplate.xml:136, part of every action button
--- on Forever). Its fill and inner glow are cut to Blizzard's square icon shape; a second, round
--- mask keeps them inside our ring. The burst at the end is left as is, it grows past the button
--- on purpose. LibActionButton sets the swipe fully dark when the animation hides
--- (LibActionButton-1.0.lua:2450-2455); ours is a little lighter, so it is set back after it.
-local function roundCastAnim(button, cd)
+-- Cooldowns cut to the round mask's bounds, with ConsolePort's round swipe; the charge timer and
+-- the loss-of-control timer keep their edge but run it round. Nothing here draws a square.
+local function roundCooldowns(button, mask, level)
+	for _, key in ipairs({ "cooldown", "lossOfControlCooldown", "chargeCooldown" }) do
+		local cd = button[key]
+		if cd then
+			cd:ClearAllPoints()
+			cd:SetAllPoints(mask)
+			if cd.SetUsingParentLevel then cd:SetUsingParentLevel(false) end
+			cd:SetFrameLevel(level)
+			cd:SetDrawBling(false)
+			cd:SetUseCircularEdge(true)
+			if key ~= "chargeCooldown" then cd:SetSwipeTexture(CP_ART.swipe) end
+		end
+	end
+	if button.cooldown then button.cooldown:SetSwipeColor(0, 0, 0, SWIPE_ALPHA) end
+	if button.lossOfControlCooldown then button.lossOfControlCooldown:SetSwipeColor(0.17, 0, 0, 0.64) end
+end
+
+-- Blizzard's casting animation (ActionButtonCastingAnimFrameTemplate, Blizzard_ActionBar/Shared/
+-- ActionButtonComponentTemplate.xml:136-210), skinned as ConsolePort does (Skins.lua:199-212 and
+-- 280-283): its square masks taken off, the fill, its inner glow and the end burst cut by the round
+-- mask, and the whole animation scaled to the button. LibActionButton sets the swipe fully dark
+-- when the animation hides (LibActionButton-1.0.lua:2450-2455); ours is a little lighter, so it is
+-- set back after it. On Forever LibActionButton shows loss of control on its own timer
+-- (Feat_CooldownDurationObject, LibActionButton-1.0.lua:62 and 2253-2275), never on this one, so
+-- this cannot cover a red loss-of-control swipe.
+local function roundCastAnim(button, mask, level)
 	local anim = button.SpellCastAnimFrame
-	local fill = anim and anim.Fill
-	if not fill then return end
-	local mask = fill:CreateMaskTexture()
-	mask:SetTexture(CIRCLE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-	mask:SetAllPoints(button)
-	for _, t in ipairs({ fill.InnerGlowTexture, fill.CastFill }) do t:AddMaskTexture(mask) end
-	if cd and cd.SetSwipeColor then
-		anim:HookScript("OnHide", function() cd:SetSwipeColor(0, 0, 0, SWIPE_ALPHA) end)
+	if not anim then return end
+	if anim.SetUsingParentLevel then anim:SetUsingParentLevel(false) end
+	anim:SetFrameLevel(level)
+	local fill, burst = anim.Fill, anim.EndBurst
+	if fill then
+		if fill.FillMask then fill.CastFill:RemoveMaskTexture(fill.FillMask) end
+		fill.InnerGlowTexture:ClearAllPoints()
+		fill.InnerGlowTexture:SetAllPoints(mask)
+		fill.InnerGlowTexture:AddMaskTexture(mask)
+		fill.CastFill:AddMaskTexture(mask)
+	end
+	if burst and burst.GlowRing then
+		if burst.EndMask then burst.GlowRing:RemoveMaskTexture(burst.EndMask) end
+		burst.GlowRing:AddMaskTexture(mask)
+	end
+	anim:SetScale(button:GetWidth() / CAST_NATIVE_SIZE)
+	local cd = button.cooldown
+	if cd then anim:HookScript("OnHide", function() cd:SetSwipeColor(0, 0, 0, SWIPE_ALPHA) end) end
+end
+
+-- Blizzard's square interrupt border and targeting reticle have no round version; ConsolePort
+-- never shows them. The interrupt becomes ConsolePort's round flash (Casting.lua:658-673) and the
+-- reticle stays hidden.
+local function roundFeedback(button, mask)
+	local reticle, interrupt = button.TargetReticleAnimFrame, button.InterruptDisplay
+	if reticle then
+		reticle:Hide()
+		hooksecurefunc(reticle, "Show", reticle.Hide)
+	end
+	if interrupt then
+		local flash = button:CreateTexture(nil, "ARTWORK", nil, 2)
+		flash:SetAllPoints(mask)
+		flash:AddMaskTexture(mask)
+		flash:SetColorTexture(1, 1, 1, 1)
+		flash:Hide()
+		local group = flash:CreateAnimationGroup()
+		local fade = group:CreateAnimation("Alpha")
+		fade:SetFromAlpha(INTERRUPT_ALPHA)
+		fade:SetToAlpha(0)
+		fade:SetDuration(INTERRUPT_DURATION)
+		fade:SetSmoothing("OUT")
+		group:SetScript("OnFinished", function() flash:Hide() end)
+		interrupt:Hide()
+		hooksecurefunc(interrupt, "Show", function(self)
+			self:Hide()
+			flash:Show()
+			group:Stop()
+			group:Play()
+		end)
+		button.ftInterrupt = flash
 	end
 end
 
 local function skinRound(button)
 	button.MasqueSkinned = true -- tells LibActionButton not to restore its square art
-	hide(button.NormalTexture or (button.GetNormalTexture and button:GetNormalTexture()))
-	hide(button.SlotBackground); hide(button.SlotArt); hide(button.Border)
-	circle(button, "BACKGROUND", -7, 0, unpack(EMPTY_COLOR))
-	buttonArt(button, RING_OUTSET, true)
 	local icon = button.icon or button.Icon
-	if icon then
-		icon:ClearAllPoints(); icon:SetAllPoints()
-		roundIcon(button, icon)
+	if not icon then return end
+	icon:ClearAllPoints(); icon:SetAllPoints()
+	for _, key in ipairs({ "SlotBackground", "SlotArt" }) do
+		local t = button[key]
+		if t then t:SetAlpha(0); t:Hide() end
 	end
-	roundStates(button)
-	local cd = button.cooldown
-	if cd then
-		cd:ClearAllPoints(); cd:SetAllPoints()
-		if cd.SetSwipeTexture then cd:SetSwipeTexture(CIRCLE) end
-		if cd.SetUseCircularEdge then cd:SetUseCircularEdge(true) end
-		if cd.SetSwipeColor then cd:SetSwipeColor(0, 0, 0, SWIPE_ALPHA) end
-	end
-	roundCastAnim(button, cd)
-	hide(button.Flash)
+	local size = button:GetWidth()
+	local mask = roundMask(button, icon)
+	local level = layers(button, icon, mask)
+	roundCooldowns(button, mask, level)
+	roundCastAnim(button, mask, level)
+	local art = ringArt(button, size)
+	procGlow(art, size)
+	roundFeedback(button, mask)
 end
 
 local function trySkin(button)
 	if not db.round then return end
 	local ok, err = pcall(skinRound, button)
 	if not ok then say("aspecto redondo no disponible: " .. tostring(err)) end
+end
+
+-- The target button and the utility row: plain buttons, same ring, mask and empty slot.
+local function roundPlain(button, icon)
+	local mask = roundMask(button, icon)
+	local empty = button:CreateTexture(nil, "BACKGROUND", nil, -8)
+	empty:SetAllPoints(icon)
+	empty:SetTexture(CP_ART.empty)
+	empty:AddMaskTexture(mask)
+	empty:SetDesaturated(true)
+	empty:SetVertexColor(unpack(EMPTY_SLOT_COLOR))
+	ringArt(button, button:GetWidth())
 end
 
 -- Buttons ----------------------------------------------------------------------
@@ -386,12 +504,8 @@ local function buildActions()
 	target:SetHighlightTexture(CIRCLE)
 	target:SetPushedTexture(CIRCLE)
 	if db.round then
-		pcall(function()
-			circle(target, "BACKGROUND", -7, 0, unpack(EMPTY_COLOR))
-			buttonArt(target, RING_OUTSET)
-			roundIcon(target, icon)
-			roundStates(target)
-		end)
+		local ok, err = pcall(roundPlain, target, icon)
+		if not ok then say("aspecto redondo no disponible: " .. tostring(err)) end
 	end
 	actions.target = target
 
@@ -411,15 +525,12 @@ local function utilityButton(index, name, texture, setup)
 	local icon = button:CreateTexture(nil, "ARTWORK")
 	icon:SetAllPoints()
 	icon:SetTexture(texture)
+	button.icon = icon
 	button:SetHighlightTexture(CIRCLE)
 	button:SetPushedTexture(CIRCLE)
 	if db.round then
-		pcall(function()
-			circle(button, "BACKGROUND", -7, 0, unpack(EMPTY_COLOR))
-			buttonArt(button, RING_OUTSET)
-			roundIcon(button, icon)
-			roundStates(button)
-		end)
+		local ok, err = pcall(roundPlain, button, icon)
+		if not ok then say("aspecto redondo no disponible: " .. tostring(err)) end
 	end
 	return button
 end
