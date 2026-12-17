@@ -62,6 +62,13 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   draws its own watch bar at the bottom edge: XP in the class colour (`xpBarColor`), rested part
   blue or purple, text "XP: cur / max (+rested%)" and Blizzard's rest tooltip on mouse over
   (`Widget/Watch/Watch.lua` 123-298, 343-350; `View/Toolbar/Watchbar.lua`).
+- Blizzard's UI source for Forever is public (Gethe/wow-ui-source, branch `forever` = tag
+  `1.60.1`). In its .toc files `[Game]` is the `Camelot` folder (Forever) and `[Family]` is
+  `Mainline`; a Mainline file loads on Forever unless it says `ExcludeLoadGameType camelot`. Use it
+  to check that a texture or atlas is used by Forever's own UI before using it (reference only,
+  copy no code). The look PR uses `Interface\Minimap\MiniMap-TrackingBorder` (ItemDisplay.xml:84,
+  GroupLootFrame.xml:94) and the atlas `GarrLanding-CircleGlow` (Mainline/Minimap.xml:153), with
+  a runtime fallback (`SetTexture` returns false, `C_Texture.GetAtlasInfo` returns nil).
 - The bundled libraries in `ForeverTouch/Libs/` are byte-identical to `ConsolePort/Libs/External`
   in the ConsolePort 3.3.20 release. LibActionButton treats Forever (16001) as mainline.
 

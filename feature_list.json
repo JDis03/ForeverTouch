@@ -10,6 +10,12 @@
       "verification": "Offline: luac5.1 -p, test_forever_touch.lua 67/67, test_forever_touch_files.py 52/52. On the phone: addon copied to _forever_/Interface/AddOns; the user set Táctil Directo and can tap the buttons. Not yet confirmed: cooldowns, paging, camera keys, bags/map/menu."
     },
     {
+      "id": "F1-look",
+      "name": "Round button look with Blizzard art from the game files: MiniMap-TrackingBorder gold ring over each button, dark empty slots, round GarrLanding-CircleGlow proc glow (LibButtonGlow's square glow made invisible on our buttons), charge numbers size 20, ring shrinks and springs back on tap",
+      "status": "in_progress",
+      "verification": "Offline: init.sh (mock tests). Not tested in game: ring centring and sharpness at button size, glow look, tap feedback on touch."
+    },
+    {
       "id": "F2-fit-malibridge-controller",
       "name": "Default position and size that do not collide with MaliBridge's on-screen controller (right stick and face buttons), based on a full-screen screenshot from the phone",
       "status": "pending",
