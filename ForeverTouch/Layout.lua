@@ -174,6 +174,19 @@ function Layout.XPText(cur, max, rested, fmt, label)
 	return text
 end
 
+-- The open row sits centred right above the experience bar, as ConsolePort puts its menu over
+-- its notch (ConsolePort_Bar/View/Toolbar/Toolbar.lua:791-797). When the ring is big enough to
+-- reach it, the row slides left just enough to keep this gap from the ring, and no further left
+-- than the screen edge. Returns the x offset (0 or negative) for a row of width w centred on cx,
+-- with the ring's left edge at ringLeft (all in the same units).
+Layout.TOOLBAR_RING_GAP = 8
+function Layout.RowShift(cx, w, ringLeft)
+	local right = cx + w / 2
+	local limit = ringLeft - Layout.TOOLBAR_RING_GAP
+	if right <= limit then return 0 end
+	return math.min(0, math.max(limit - right, w / 2 - cx))
+end
+
 function Layout.Row(widths, heights)
 	local pad, gap = Layout.TOOLBAR_PAD, Layout.TOOLBAR_GAP
 	local xs, x, h = {}, pad, 0
@@ -240,6 +253,7 @@ local COMMANDS = {
 	camera = "camera", camara = "camera", ["cámara"] = "camera",
 	speed = "speed", velocidad = "speed",
 	round = "round", redondo = "round",
+	effects = "effects", efectos = "effects",
 	reset = "reset",
 }
 

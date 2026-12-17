@@ -11,9 +11,9 @@
     },
     {
       "id": "F1-look",
-      "name": "Round button look with Blizzard art from the game files: MiniMap-TrackingBorder gold ring over each button, dark empty slots, round GarrLanding-CircleGlow proc glow (LibButtonGlow's square glow made invisible on our buttons), charge numbers size 20, ring shrinks and springs back on tap",
+      "name": "Round button look with Blizzard art from the game files: MiniMap-TrackingBorder gold ring over each button, dark empty slots, round GarrLanding-CircleGlow proc glow (LibButtonGlow's square glow made invisible on our buttons), charge numbers size 20, ring shrinks and springs back on tap or click, Blizzard's casting effects on (LibActionButton spellCastVFX) with the cast fill masked round, /ft efectos to show the glow on demand",
       "status": "in_progress",
-      "verification": "Offline: init.sh (mock tests). Not tested in game: ring centring and sharpness at button size, glow look, tap feedback on touch."
+      "verification": "Offline: init.sh (mock tests). Not tested in game: ring centring and sharpness at button size, glow look, tap feedback on touch, casting effects on round buttons (interrupt border and reticle are Blizzard's square art)."
     },
     {
       "id": "F2-fit-malibridge-controller",

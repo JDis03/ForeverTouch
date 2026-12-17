@@ -25,12 +25,16 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
 - Look (`/ft redondo off` turns it off after a /reload): round buttons with the gold ring Blizzard
   uses on its loot and item frames, dark empty slots, a pulsing round gold glow when a spell
   procs (instead of the square one) and bigger charge numbers. A tap makes the ring shrink a
-  little and spring back. The art comes from the game files; the addon ships none.
+  little and spring back. While you cast, Blizzard's own effects play on the button (the fill
+  that sweeps across it, the flash at the end, the red border when interrupted); the fill is cut
+  round. `/ft efectos` shows the proc glow on every button until you type it again, to see it
+  without waiting for a proc. The art comes from the game files; the addon ships none.
 - Blizzard's action bars 1, 2 and 3 and its experience bar are hidden, like with ConsolePort.
   Spells and items on bars 2 and 3 are not on any ring page: move them to the ring first.
   At the bottom edge, a thin experience bar in your class colour (rested part in blue) takes
   their place. The micro menu (character, talents, etc.) and the bag slots move into a toolbar:
-  touch the experience bar (a small gold bar at the level cap) and the toolbar opens above it,
+  touch the experience bar (a small gold bar at the level cap) and the toolbar opens right above
+  it, centred on it like ConsolePort's (it slides left only if a big ring reaches it),
   with your experience numbers and the rest tooltip; it hides a second after you touch somewhere
   else, or after you use one of its buttons. Only that bar takes touches while the toolbar is
   hidden. `/ft off` reloads the UI to give Blizzard's bars back. Bars 4 and up are left as set
@@ -39,7 +43,7 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
   `/ft camara girar`: left/right turn the character and up/down tilt the camera;
   `orbitar`: the camera turns without the character; `off`: arrows work as normal.
 - Commands (`/ft` or `/forevertouch`): `/ft` (help), `/ft on`, `/ft off`, `/ft mover`, `/ft fijar`,
-  `/ft escala 1.2`, `/ft camara girar|orbitar|off`, `/ft velocidad 1.5`, `/ft redondo off`, `/ft reset`.
+  `/ft escala 1.2`, `/ft camara girar|orbitar|off`, `/ft velocidad 1.5`, `/ft redondo off`, `/ft efectos`, `/ft reset`.
   `/ft mover` also moves the toolbar ("Menú y bolsas").
 - With WoW's "Lock Action Bars" option on, hold Shift while dragging a spell off a button to
   remove it (WoW's pick-up modifier).

@@ -96,9 +96,15 @@ local _, tw, th = L.Row(widths, heights)
 check(D.toolbar.y + L.TOOLBAR_HANDLE_H <= D.actions.y, "the handle (experience bar) stays below the ring at any scale")
 check(1664 / 2 + D.toolbar.x + L.XP_BAR_W / 2 <= 1664 + D.actions.x - (r - l), "the experience bar ends left of the ring at scale 1")
 check(L.TOOLBAR_HANDLE_H <= th, "the handle is not taller than the row that opens over it")
--- The open row ends at the handle's centre, from y toolbar.y + handle height upwards.
-check(1664 / 2 + D.toolbar.x <= 1664 + D.actions.x - (r - l) * L.SCALE_MAX, "open row stays left of the ring at the largest scale")
-check(1664 / 2 + D.toolbar.x - tw >= 0, "open row stays on screen")
+-- The open row is centred over the experience bar, from y toolbar.y + handle height upwards,
+-- and slides left only when the ring reaches it.
+local rowCx = 1664 / 2 + D.toolbar.x
+check(L.RowShift(rowCx, tw, 1664 + D.actions.x - (r - l)) == 0, "at scale 1 the full row sits centred over the experience bar")
+local bigLeft = 1664 + D.actions.x - (r - l) * L.SCALE_MAX
+local bigShift = L.RowShift(rowCx, tw, bigLeft)
+check(bigShift < 0 and near(rowCx + tw / 2 + bigShift, bigLeft - L.TOOLBAR_RING_GAP), "at the largest scale it slides left just clear of the ring")
+check(rowCx - tw / 2 + bigShift >= 0, "open row stays on screen")
+check(L.RowShift(100, 300, 1000) == 0 and L.RowShift(200, 300, 300) == -50, "never slides past the left edge of the screen")
 
 check(L.XPText(6502, 11400, 570) == "XP: 6502 / 11400 (+5%)", "experience text with the rested part, as ConsolePort writes it")
 check(L.XPText(10, 100, 0) == "XP: 10 / 100" and L.XPText(1, 0, 5) == "XP: 1 / 0", "no rested part, no division by zero")
@@ -234,6 +240,8 @@ function impl:SetAtlas(a) self._atlas = a end
 function impl:SetVertexColor(...) self._vertex = { ... } end
 function impl:SetBlendMode(m) self._blend = m end
 function impl:SetAlpha(a) self._alpha = a end
+function impl:SetSwipeColor(...) self._swipe = { ... } end
+function impl:AddMaskTexture(m) self._masks = self._masks or {}; self._masks[#self._masks + 1] = m end
 function impl:SetFrameLevel(l) self._level = l end
 function impl:GetFrameLevel() return self._level or 1 end
 function impl:CreateAnimationGroup() local g = newObject("animgroup", nil, self); g._anims = {}; return g end
@@ -342,6 +350,12 @@ env.LibStub = function(lib, silent)
 		b.icon = newObject("texture", nil, b)
 		b.cooldown = newObject("cooldown", nil, b)
 		b.NormalTexture = newObject("texture", nil, b)
+		local anim = newObject("frame", nil, b)
+		anim.Fill = newObject("frame", nil, anim)
+		anim.Fill.InnerGlowTexture = newObject("texture", nil, anim.Fill)
+		anim.Fill.CastFill = newObject("texture", nil, anim.Fill)
+		anim:SetScript("OnHide", function() b.cooldown:SetSwipeColor(0, 0, 0, 1) end)
+		b.SpellCastAnimFrame = anim
 		labButtons[#labButtons + 1] = b
 		env[name] = b
 		return b
@@ -451,6 +465,7 @@ check(labButtons[1].MasqueSkinned == true, "round skin applied")
 
 -- Look: Blizzard's gold ring over each button, dark empty slots, round proc glow, bigger charges.
 local RING = "Interface\\Minimap\\MiniMap-TrackingBorder"
+local CIRCLE_FILE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local function hasDarkSlot(b)
 	for _, c in ipairs(b._children) do
 		if c._kind == "texture" and c._vertex and c._vertex[1] < 0.1 and c._vertex[4] and c._vertex[4] > 0.9 then return true end
@@ -466,6 +481,13 @@ local c = labButtons[1].ftArt.ring._coords
 check(math.abs((c[1] + c[2]) / 2 - 19 / 64) < 0.01 and math.abs((c[3] + c[4]) / 2 - 18 / 64) < 0.01
 	and math.abs((c[2] - c[1]) - (c[4] - c[3])) < 1e-9, "ring cut is square and centred on the ring")
 check(labButtons[1]._config.text.count.font.size == 20, "bigger charge numbers")
+check(labButtons[1]._config.spellCastVFX == true, "Blizzard's casting effects on the buttons are on")
+local fill = labButtons[1].SpellCastAnimFrame.Fill
+local fm = fill.CastFill._masks and fill.CastFill._masks[1]
+check(fm and fm._file == CIRCLE_FILE and fm._allPoints == labButtons[1] and fill.InnerGlowTexture._masks[1] == fm,
+	"casting fill and glow cut round to the button")
+labButtons[1].SpellCastAnimFrame._scripts.OnHide(labButtons[1].SpellCastAnimFrame)
+check(labButtons[1].cooldown._swipe[4] == 0.75, "cooldown swipe keeps its lighter shade after a cast")
 local art2 = labButtons[2].ftArt
 check(art2.glow and art2.glow._atlas == "GarrLanding-CircleGlow" and art2.glow._blend == "ADD" and not art2.glow._shown,
 	"round Blizzard glow ready and hidden")
@@ -485,6 +507,9 @@ LBG.HideOverlayGlow(other)
 local press = labButtons[1].ftArt.press
 labButtons[1]._scripts.OnMouseDown(labButtons[1])
 check(press:IsPlaying() and press._anims[1]._type == "Scale" and press._anims[1]._from[1] < 1, "tap makes the ring shrink and spring back")
+press:Stop()
+labButtons[1]._scripts.PreClick(labButtons[1])
+check(press:IsPlaying(), "a click without a touch-down plays it too")
 inCombat = true
 LBG.ShowOverlayGlow(labButtons[3]); LBG.HideOverlayGlow(labButtons[3])
 labButtons[3]._scripts.OnMouseDown(labButtons[3])
@@ -514,7 +539,7 @@ local _, rowW, rowH = L.Row({ 32, 32, 32, 36, 36 }, { 40, 40, 40, 36, 36 })
 check(near(strip._w, rowW) and near(strip._h, rowH), "the row has its buttons' size")
 check(zone._w == L.XP_BAR_W and zone._h == L.TOOLBAR_HANDLE_H, "while levelling, the handle is as wide as the experience bar")
 local sp = strip._points[#strip._points]
-check(sp[1] == "BOTTOMRIGHT" and sp[2] == zone and sp[3] == "TOP", "the row opens right above the handle and ends at its centre")
+check(sp[1] == "BOTTOM" and sp[2] == zone and sp[3] == "TOP" and sp[4] == 0, "the row opens right above the experience bar, centred on it")
 check(env.MultiBarBottomLeft._parent == hiddenP and env.MultiBarBottomRight._parent == hiddenP
 	and next(env.MultiBarBottomLeft._ev) == nil, "action bars 2 and 3 hidden and quiet")
 check(env.MultiBarBottomLeftButton1._attrs.statehidden == true and env.MultiBarBottomRightButton12._shown == false
@@ -533,6 +558,25 @@ check(zp[1] == "BOTTOM" and zp[4] == L.DEFAULTS.toolbar.x and zp[5] == L.DEFAULT
 check(strip._shown == false and zone._shown == true, "toolbar starts hidden, its touch zone is there")
 check(env.ForeverTouchUtility._points[1][1] == "BOTTOMRIGHT" and env.ForeverTouchUtility._points[1][2] == env.ForeverTouchActions
 	and env.ForeverTouchUtility._points[1][3] == "TOPRIGHT", "utility row sits on top of the ring")
+
+-- Where it opens: centred over the bar while the ring is clear of it, slid left when it is not.
+local acts = env.ForeverTouchActions
+zone._rect = { 712 - L.XP_BAR_W / 2, 4, L.XP_BAR_W, L.TOOLBAR_HANDLE_H }
+local k = acts:GetEffectiveScale() / zone:GetEffectiveScale()
+acts._rect = { 1086 / k, 60 / k, 300, 300 }
+zone._scripts.OnEnter(zone)
+local op = strip._points[#strip._points]
+check(#strip._points == 1 and op[1] == "BOTTOM" and op[3] == "TOP" and op[4] == 0, "opens centred over the experience bar when the ring is clear")
+zone._mouseOver = false; zone._scripts.OnUpdate(zone, 2)
+local savedW = strip._w
+strip._w = 670
+acts._rect = { 848 / k, 60 / k, 300, 300 }
+zone._scripts.OnEnter(zone)
+op = strip._points[#strip._points]
+check(op[1] == "BOTTOM" and near(op[4], 848 - L.TOOLBAR_RING_GAP - (712 + 335)), "slides left just clear of a big ring")
+zone._mouseOver = false; zone._scripts.OnUpdate(zone, 2)
+strip._w = savedW
+acts._rect = nil; zone._rect = nil
 
 -- Touch or mouse over the zone opens it; a second away closes it.
 zone._scripts.OnEnter(zone)
