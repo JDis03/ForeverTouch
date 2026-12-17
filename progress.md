@@ -1,3 +1,8 @@
+## 2026-12-17 12:49 — ForeverTouch
+**Summary**: Reviewed PR #8 (ConsolePort-style round buttons with 7 bundled ConsolePort textures), verified art/licence against upstream and APIs against Forever 1.60.1 source, posted review, merged (64b0f30). Deploy failed: ADB tunnel refused.
+**Verified**: ./init.sh OK on PR head and merged main (Lua 208/208, files 85/85, deploy 10/10); cloned seblindfors/ConsolePort: aafe828 is tag 3.3.20, all 7 .blp sha256 match, LICENSE.md diff identical; sparse-cloned Gethe/wow-ui-source 1.60.1: FlipBook, SetDrawBling, SetUsingParentLevel, SetDesaturated, RemoveMaskTexture, template keys and reticle Setup->Show confirmed; LAB Feat_CooldownDurationObject branch confirmed. gh: MERGED 64b0f30. deploy.sh: init OK but adb connect 127.0.0.1:15555 refused, nothing pushed to the phone. Not tested in game.
+**Completed**: none
+---
 ## 2026-12-17 09:35 — ForeverTouch
 **Summary**: Reviewed PR #7 (menu row centred over XP bar with RowShift, spellCastVFX with round-masked cast fill, PreClick press feedback, /ft efectos), posted review with one minor LoC swipe note, merged (b64d157) and deployed to the phone.
 **Verified**: ./init.sh OK on PR head in temp worktree and on merged main (Lua 181/181, files 68/68, deploy 10/10); read LAB lines 165-172, 243-277, 1740-1755, 2295-2320, 2440-2530; sparse-cloned Gethe/wow-ui-source tag 1.60.1 and confirmed IsAssistedCombatAction, UNIT_SPELLCAST_RETICLE_TARGET and the casting anim template; gh pr view MERGED b64d157; deploy.sh pushed 11 files and phone sha256 of Core.lua/Layout.lua match local. Not tested in game.
