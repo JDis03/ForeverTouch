@@ -332,10 +332,15 @@ local function blocked(frame)
 	return InCombatLockdown() and frame.IsProtected and frame:IsProtected()
 end
 
+-- events: a list of events to stop, or true to stop them all.
 local function hideFrame(frame, events)
 	if not frame or frame:GetParent() == hiddenParent then return true end
 	if blocked(frame) then return false end
-	if events then for _, e in ipairs(events) do frame:UnregisterEvent(e) end end
+	if events == true then
+		frame:UnregisterAllEvents()
+	elseif events then
+		for _, e in ipairs(events) do frame:UnregisterEvent(e) end
+	end
 	frame:Hide()
 	frame:SetParent(hiddenParent)
 	return true
@@ -344,10 +349,18 @@ end
 -- Events that make Blizzard show the main bar again (combat start/end, dragging a spell).
 local MAIN_BAR_EVENTS = { "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "ACTIONBAR_SHOWGRID", "ACTIONBAR_HIDEGRID" }
 
-local function hideBlizzardBars()
-	local ok = hideFrame(_G.MainActionBar or _G.MainMenuBar, MAIN_BAR_EVENTS)
+-- Action bars 2 and 3 (bottom left and bottom right): ConsolePort hides them by default too.
+local MULTI_BARS = { "MultiBarBottomLeft", "MultiBarBottomRight" }
+-- Blizzard's experience and reputation bars; the toolbar's handle shows the experience instead.
+-- StatusTrackingBarManager is the frame ConsolePort hides; newer mainline clients keep the bars
+-- in the two containers (nothing happens where a frame does not exist).
+local STATUS_BARS = { "StatusTrackingBarManager", "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" }
+
+-- Blizzard's buttons of a hidden bar: hidden once and without events, so nothing shows them.
+local function hideButtons(prefix)
+	local ok = true
 	for i = 1, 12 do
-		local b = _G["ActionButton" .. i]
+		local b = _G[prefix .. i]
 		if b and not b.ftHidden then
 			if blocked(b) then
 				ok = false
@@ -359,6 +372,17 @@ local function hideBlizzardBars()
 			end
 		end
 	end
+	return ok
+end
+
+local function hideBlizzardBars()
+	local ok = hideFrame(_G.MainActionBar or _G.MainMenuBar, MAIN_BAR_EVENTS)
+	ok = hideButtons("ActionButton") and ok
+	for _, name in ipairs(MULTI_BARS) do
+		ok = hideFrame(_G[name], true) and ok
+		ok = hideButtons(name .. "Button") and ok
+	end
+	for _, name in ipairs(STATUS_BARS) do ok = hideFrame(_G[name]) and ok end
 	ok = hideFrame(_G.GamepadMainActionBarFrame) and ok
 	ok = hideFrame(_G.MicroMenu) and ok
 	ok = hideFrame(_G.BagsBar) and ok
@@ -366,9 +390,14 @@ local function hideBlizzardBars()
 	return ok
 end
 
+local xpBar
+local showXPTooltip, hideXPTooltip -- defined with the experience bar below
+
 local function closeToolbar()
 	if not strip:IsShown() or blocked(strip) then return end
 	strip:Hide()
+	xpBar.text:Hide()
+	hideXPTooltip()
 	toolbar:SetScript("OnUpdate", nil)
 end
 
@@ -385,6 +414,8 @@ local function openToolbar()
 	if not hudApplied or strip:IsShown() or blocked(strip) then return end
 	takeButtons()
 	strip:Show()
+	xpBar.text:Show()
+	showXPTooltip()
 	toolbar.away = 0
 	toolbar:SetScript("OnUpdate", onToolbarUpdate)
 end
@@ -510,10 +541,137 @@ local function hookBlizzard()
 	if _G.BagsBar and _G.BagsBar.Layout then hooksecurefunc(_G.BagsBar, "Layout", retake) end
 	local manager = _G.MainMenuBarBagManager
 	if manager and manager.OnExpandBarChanged then hooksecurefunc(manager, "OnExpandBarChanged", retake) end
-	for _, name in ipairs({ "MainActionBar", "MainMenuBar", "GamepadMainActionBarFrame", "MicroMenu", "BagsBar" }) do
+	local names = { "MainActionBar", "MainMenuBar", "GamepadMainActionBarFrame", "MicroMenu", "BagsBar" }
+	for _, list in ipairs({ MULTI_BARS, STATUS_BARS }) do
+		for _, name in ipairs(list) do names[#names + 1] = name end
+	end
+	for _, name in ipairs(names) do
 		local frame = _G[name]
 		if frame and frame.Show then hooksecurefunc(frame, "Show", rehide) end
 	end
+end
+
+-- Experience bar ---------------------------------------------------------------------
+-- Own code, after ConsolePort's watch bar: while the character gains experience, the handle is
+-- an experience bar in the class colour with the rested part behind it, and the numbers show
+-- while the toolbar is open. At the level cap the handle is the short gold mark again.
+local XP_EVENTS = { "PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "UPDATE_EXHAUSTION",
+	"PLAYER_UPDATE_RESTING", "ENABLE_XP_GAIN", "DISABLE_XP_GAIN" }
+
+local function atMaxLevel()
+	local rules = _G.GameRulesUtil
+	if rules and rules.IsPlayerAtEffectiveMaxLevel then return rules.IsPlayerAtEffectiveMaxLevel() end
+	if IsPlayerAtEffectiveMaxLevel then return IsPlayerAtEffectiveMaxLevel() end
+	local max = GetMaxPlayerLevel and GetMaxPlayerLevel()
+	return max ~= nil and UnitLevel("player") >= max
+end
+
+local function gainsXP()
+	return not atMaxLevel() and not (IsXPUserDisabled and IsXPUserDisabled())
+end
+
+local function classColor()
+	local class = select(2, UnitClass("player"))
+	local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+	if c then return c.r, c.g, c.b end
+	return RING_COLOR[1], RING_COLOR[2], RING_COLOR[3]
+end
+
+local function bigNumber(n)
+	return BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n)
+end
+
+local function updateXP()
+	local shown = gainsXP()
+	local width = shown and Layout.XP_BAR_W or Layout.TOOLBAR_HANDLE_W
+	if toolbar:GetWidth() ~= width then
+		outOfCombat("toolbarsize", function() toolbar:SetSize(width, Layout.TOOLBAR_HANDLE_H) end, true)
+	end
+	toolbar.mark:SetShown(not shown)
+	toolbar.zone:SetShown(shown)
+	xpBar:SetShown(shown)
+	if not shown then return end
+	local cur, max = UnitXP("player") or 0, UnitXPMax("player") or 0
+	if max <= 0 then max = 1 end
+	local rested = GetXPExhaustion and GetXPExhaustion() or 0
+	xpBar:SetMinMaxValues(0, max)
+	xpBar:SetValue(math.min(cur, max))
+	xpBar:SetStatusBarColor(classColor())
+	local restedTo = Layout.Clamp((cur + rested) / max, 0, 1)
+	if rested > 0 and restedTo > 0 then
+		xpBar.rested:SetSize(Layout.XP_BAR_W * restedTo, Layout.XP_BAR_H)
+		if GetRestState and GetRestState() == 2 then
+			xpBar.rested:SetColorTexture(0.58, 0.0, 0.55, 0.25)
+		else
+			xpBar.rested:SetColorTexture(0.0, 0.39, 0.88, 0.5)
+		end
+		xpBar.rested:Show()
+	else
+		xpBar.rested:Hide()
+	end
+	xpBar.text:SetText(Layout.XPText(cur, max, rested, bigNumber, type(XP) == "string" and XP or nil))
+end
+
+-- Experience and rest state in the tooltip while the toolbar is open, as ConsolePort shows it
+-- when the cursor is over its bar (Blizzard's own strings, so it follows the client language).
+function showXPTooltip()
+	if not (GameTooltip and XP_TEXT and xpBar:IsShown()) then return end
+	local cur, max = UnitXP("player") or 0, UnitXPMax("player") or 0
+	if max <= 0 then return end
+	local ok, text = pcall(function()
+		local t = XP_TEXT:format(bigNumber(cur), bigNumber(max), math.min(math.ceil(cur * 100 / max), 100))
+		local state, name, mult = nil, nil, nil
+		if GetRestState then state, name, mult = GetRestState() end
+		if EXHAUST_TOOLTIP1 and name and mult then t = t .. EXHAUST_TOOLTIP1:format(name, mult * 100) end
+		local wellRested = GetTimeToWellRested and GetTimeToWellRested()
+		if IsResting and IsResting() then
+			if EXHAUST_TOOLTIP4 and GetXPExhaustion and GetXPExhaustion() and wellRested then
+				t = t .. EXHAUST_TOOLTIP4:format(wellRested / 60)
+			end
+		elseif (state == 4 or state == 5) and EXHAUST_TOOLTIP2 then
+			t = t .. EXHAUST_TOOLTIP2
+		end
+		return t
+	end)
+	if not ok then return end
+	-- Above the open row: the default place (bottom right) is where the ring is.
+	GameTooltip:SetOwner(strip, "ANCHOR_TOP")
+	GameTooltip:SetText(text)
+	GameTooltip:Show()
+	xpBar.tooltip = true
+end
+
+function hideXPTooltip()
+	if xpBar.tooltip and GameTooltip then GameTooltip:Hide() end
+	xpBar.tooltip = nil
+end
+
+local function buildXPBar()
+	xpBar = CreateFrame("StatusBar", "ForeverTouchXPBar", toolbar)
+	xpBar:SetPoint("BOTTOMLEFT", toolbar, "BOTTOMLEFT", 0, 0)
+	xpBar:SetPoint("TOPRIGHT", toolbar, "BOTTOMRIGHT", 0, Layout.XP_BAR_H)
+	xpBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+	local back = xpBar:CreateTexture(nil, "BACKGROUND", nil, -1)
+	back:SetAllPoints()
+	back:SetColorTexture(0, 0, 0, 0.5)
+	local rested = xpBar:CreateTexture(nil, "BACKGROUND", nil, 1)
+	rested:SetPoint("BOTTOMLEFT", xpBar, "BOTTOMLEFT", 0, 0)
+	rested:Hide()
+	xpBar.rested = rested
+	-- Thin dark marks split the bar in ten parts, so progress reads at a glance.
+	for i = 1, 9 do
+		local mark = xpBar:CreateTexture(nil, "OVERLAY")
+		mark:SetSize(1, Layout.XP_BAR_H)
+		mark:SetPoint("BOTTOMLEFT", xpBar, "BOTTOMLEFT", Layout.XP_BAR_W * i / 10, 0)
+		mark:SetColorTexture(0, 0, 0, 0.6)
+	end
+	local text = xpBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	text:SetPoint("CENTER", xpBar, "CENTER", 0, 1)
+	text:Hide()
+	xpBar.text = text
+	for _, e in ipairs(XP_EVENTS) do xpBar:RegisterEvent(e) end
+	xpBar:SetScript("OnEvent", updateXP)
+	xpBar:Hide()
 end
 
 local function applyHud()
@@ -521,6 +679,7 @@ local function applyHud()
 	hudApplied = true
 	hookBlizzard()
 	takeButtons()
+	updateXP()
 end
 
 local function buildToolbar()
@@ -537,10 +696,22 @@ local function buildToolbar()
 	mark:SetSize(Layout.TOOLBAR_HANDLE_W - 20, 6)
 	mark:SetPoint("CENTER")
 	mark:SetColorTexture(RING_COLOR[1], RING_COLOR[2], RING_COLOR[3], 0.45)
-	-- The row opens over the handle, growing up from its bottom edge. It takes no taps itself;
-	-- only its buttons do.
+	toolbar.mark = mark
+	-- The whole handle takes taps (24 high, easier for a finger than the 10-high bar), so a faint
+	-- grey band shows that zone while the experience bar is there, like ConsolePort's backdrop
+	-- behind its watch bar (Database.lua: '26606060').
+	local zone = toolbar:CreateTexture(nil, "BACKGROUND")
+	zone:SetAllPoints()
+	zone:SetColorTexture(0.376, 0.376, 0.376, 0.15)
+	zone:Hide()
+	toolbar.zone = zone
+	buildXPBar()
+	-- The row opens right above the handle, so the experience bar and its numbers stay in view,
+	-- and ends at the handle's centre, so it stays left of the ring at any scale (the ring grows
+	-- to the left from its corner). It takes no taps itself; only its buttons do.
 	strip = CreateFrame("Frame", "ForeverTouchToolbarMenu", toolbar)
-	strip:SetPoint("BOTTOM", toolbar, "BOTTOM", 0, 0)
+	strip:SetPoint("BOTTOMRIGHT", toolbar, "TOP", 0, 0)
+	strip:SetClampedToScreen(true)
 	strip:SetSize(Layout.TOOLBAR_HANDLE_W, Layout.TOOLBAR_HANDLE_H)
 	strip:SetFrameStrata("HIGH")
 	local bg = strip:CreateTexture(nil, "BACKGROUND")
@@ -608,7 +779,7 @@ end
 
 local HELP = {
 	"|cffffff00/ft on|r o |cffffff00/ft off|r: mostrar u ocultar los botones táctiles (off recarga la interfaz y devuelve las barras de Blizzard).",
-	"Abajo en el centro: toca la barrita dorada para ver el menú y las bolsas; se esconden un segundo después de tocar fuera.",
+	"Abajo: toca la barra de experiencia (la barrita dorada al nivel máximo) para ver el menú y las bolsas; se esconden un segundo después de tocar fuera.",
 	"|cffffff00/ft mover|r y |cffffff00/ft fijar|r: colocar los botones arrastrándolos.",
 	"|cffffff00/ft escala 1.2|r: tamaño (%.1f a %.1f).",
 	"|cffffff00/ft camara girar|r, |cffffff00orbitar|r u |cffffff00off|r: qué hace el stick de cámara.",
@@ -652,7 +823,7 @@ local function slash(msg)
 	if cmd == "on" or cmd == "off" then
 		db.enabled = (cmd == "on")
 		if not db.enabled and hudApplied then
-			-- Blizzard's bars, micro menu and bags only go back to normal with a reload.
+			-- Blizzard's bars, experience bar, micro menu and bags only go back to normal with a reload.
 			say("desactivado; recargando la interfaz para devolver las barras de Blizzard.")
 			ReloadUI()
 			return

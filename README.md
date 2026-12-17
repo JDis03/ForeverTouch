@@ -22,12 +22,15 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
 - Bottom right: action bar 1 as a ring of large buttons (slot 1 is the big one). It follows
   forms, stealth and bar paging like the main bar. Drag spells from the spellbook onto them.
 - The button above the ring targets the nearest enemy. On top of the ring: bags, map and game menu.
-- Blizzard's main action bar is hidden, like with ConsolePort. The micro menu (character,
-  talents, etc.) and the bag slots move into a toolbar at the bottom centre: touch the small gold
-  bar there and it shows; it hides a second after you touch somewhere else, or after you use one
-  of its buttons. Only that small bar takes touches while the toolbar is hidden.
-  `/ft off` reloads the UI to give Blizzard's bars back. Bars 2 and up are left as set in WoW's
-  options.
+- Blizzard's action bars 1, 2 and 3 and its experience bar are hidden, like with ConsolePort.
+  Spells and items on bars 2 and 3 are not on any ring page: move them to the ring first.
+  At the bottom edge, a thin experience bar in your class colour (rested part in blue) takes
+  their place. The micro menu (character, talents, etc.) and the bag slots move into a toolbar:
+  touch the experience bar (a small gold bar at the level cap) and the toolbar opens above it,
+  with your experience numbers and the rest tooltip; it hides a second after you touch somewhere
+  else, or after you use one of its buttons. Only that bar takes touches while the toolbar is
+  hidden. `/ft off` reloads the UI to give Blizzard's bars back. Bars 4 and up are left as set
+  in WoW's options.
 - Camera: the arrow keys (MaliBridge's D-pad with "Controller as mouse and keyboard" on).
   `/ft camara girar`: left/right turn the character and up/down tilt the camera;
   `orbitar`: the camera turns without the character; `off`: arrows work as normal.

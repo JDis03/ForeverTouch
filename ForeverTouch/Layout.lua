@@ -16,8 +16,9 @@ Layout.CAMERA_KEYS = { UP = "UP", DOWN = "DOWN", LEFT = "LEFT", RIGHT = "RIGHT" 
 
 -- Default places (UIParent units). The ring sits 285 from the right edge, clear of the quest
 -- tracker and of the bag slots' old place; the utility row sits on top of the ring ("auto") so
--- it stays clear at any scale; the menu and bags toolbar (its handle; the row opens over it,
--- growing up from the handle's bottom edge) sits at the bottom, left of the ring.
+-- it stays clear at any scale; the menu and bags toolbar (its handle, which is the experience
+-- bar while the character levels; the row opens right above it) sits at the bottom edge, a
+-- little left of the centre so the open row stays clear of the ring.
 Layout.DEFAULTS = {
 	version = 2,
 	enabled = true,
@@ -155,9 +156,23 @@ end
 -- heights (already scaled), with pad around the row and gap between buttons.
 Layout.TOOLBAR_PAD, Layout.TOOLBAR_GAP, Layout.TOOLBAR_BAG_SIZE = 4, 2, 36
 Layout.TOOLBAR_CLOSE_DELAY = 1.0 -- seconds the cursor (last touch) is away before it hides
--- The only part that takes taps while the row is hidden: a small, faint handle at the bottom,
--- so taps on the rest of the screen still reach the world (click-to-move, targeting, looting).
+-- The only part that takes taps while the row is hidden: the handle at the bottom, so taps on
+-- the rest of the screen still reach the world (click-to-move, targeting, looting). While the
+-- character gains experience the handle is the experience bar, as wide as ConsolePort's (its
+-- watch bar is 900 wide and the bar inside it 80 %); at the level cap it is a short gold mark.
 Layout.TOOLBAR_HANDLE_W, Layout.TOOLBAR_HANDLE_H = 120, 24
+Layout.XP_BAR_W, Layout.XP_BAR_H = 720, 10
+
+-- Experience text, as ConsolePort writes it (XP: current / needed, and the rested part as a
+-- percentage of the level when there is one). fmt formats the numbers (thousands separators);
+-- label is the client's own word for experience (Blizzard's global XP), "XP" if missing.
+function Layout.XPText(cur, max, rested, fmt, label)
+	fmt = fmt or tostring
+	local text = ("%s: %s / %s"):format(label or "XP", fmt(cur), fmt(max))
+	local pct = (max and max > 0) and math.ceil((rested or 0) * 100 / max) or 0
+	if pct > 0 then text = text .. (" (+%d%%)"):format(pct) end
+	return text
+end
 
 function Layout.Row(widths, heights)
 	local pad, gap = Layout.TOOLBAR_PAD, Layout.TOOLBAR_GAP

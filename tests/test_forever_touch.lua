@@ -93,10 +93,16 @@ local widths, heights = {}, {}
 for i = 1, 12 do widths[i], heights[i] = 32, 40 end
 for i = 13, 18 do widths[i], heights[i] = L.TOOLBAR_BAG_SIZE, L.TOOLBAR_BAG_SIZE end
 local _, tw, th = L.Row(widths, heights)
-check(D.toolbar.y + th <= D.actions.y, "toolbar sits below the ring at any scale")
+check(D.toolbar.y + L.TOOLBAR_HANDLE_H <= D.actions.y, "the handle (experience bar) stays below the ring at any scale")
+check(1664 / 2 + D.toolbar.x + L.XP_BAR_W / 2 <= 1664 + D.actions.x - (r - l), "the experience bar ends left of the ring at scale 1")
 check(L.TOOLBAR_HANDLE_H <= th, "the handle is not taller than the row that opens over it")
-check(1664 / 2 + D.toolbar.x + tw / 2 <= 1664 + D.actions.x - (r - l), "toolbar sits left of the ring at scale 1")
+-- The open row ends at the handle's centre, from y toolbar.y + handle height upwards.
+check(1664 / 2 + D.toolbar.x <= 1664 + D.actions.x - (r - l) * L.SCALE_MAX, "open row stays left of the ring at the largest scale")
+check(1664 / 2 + D.toolbar.x - tw >= 0, "open row stays on screen")
 
+check(L.XPText(6502, 11400, 570) == "XP: 6502 / 11400 (+5%)", "experience text with the rested part, as ConsolePort writes it")
+check(L.XPText(10, 100, 0) == "XP: 10 / 100" and L.XPText(1, 0, 5) == "XP: 1 / 0", "no rested part, no division by zero")
+check(L.XPText(10, 100, 0, nil, "PX") == "PX: 10 / 100", "client's word for experience")
 local a = L.AnchorFromRect(1500, 20, 200, 300, 1663, 768)
 check(a.point == "BOTTOMRIGHT" and near(a.x, 1700 - 1663) and near(a.y, 20), "anchor bottom right")
 a = L.AnchorFromRect(10, 600, 100, 100, 1663, 768)
@@ -153,8 +159,9 @@ local KINDS = {
 KINDS.button = { "RegisterForClicks", "SetHighlightTexture", "SetPushedTexture", "GetHighlightTexture",
 	"GetPushedTexture", "GetNormalTexture", "Click" }
 KINDS.checkbutton = { "GetCheckedTexture" }
+KINDS.statusbar = { "SetStatusBarTexture", "SetStatusBarColor", "SetMinMaxValues", "SetValue" }
 local INHERITS = { texture = { "region" }, mask = { "region" }, font = { "region" }, cooldown = { "region", "frame" },
-	frame = { "region" }, button = { "region", "frame" }, checkbutton = { "region", "frame", "button" } }
+	frame = { "region" }, button = { "region", "frame" }, checkbutton = { "region", "frame", "button" }, statusbar = { "region", "frame" } }
 KINDS.region = REGION
 
 local protectedCalls = { SetPoint = true, ClearAllPoints = true, SetAllPoints = true, SetSize = true,
@@ -218,6 +225,9 @@ function impl:StartMoving() self._moving = true end
 function impl:StopMovingOrSizing() self._moving = false end
 function impl:SetUserPlaced(v) self._userPlaced = v end
 function impl:SetText(t) self._text = t end
+function impl:SetMinMaxValues(a, b) self._min, self._max = a, b end
+function impl:SetValue(v) self._value = v end
+function impl:SetStatusBarColor(r, g, b) self._color = { r, g, b } end
 function impl:RegisterEvent(e) self._ev = self._ev or {}; self._ev[e] = true end
 function impl:GetHighlightTexture() self._hl = self._hl or newObject("texture", nil, self); return self._hl end
 function impl:GetPushedTexture() self._pu = self._pu or newObject("texture", nil, self); return self._pu end
@@ -329,6 +339,28 @@ blizz("Frame", "BagsBar", env.UIParent, 200, 40)
 rawset(env.BagsBar, "Layout", function() end)
 blizz("Button", "MainMenuBarBackpackButton", env.BagsBar, 40, 40)
 blizz("Button", "CharacterBag0Slot", env.BagsBar, 30, 30)
+for _, bar in ipairs({ "MultiBarBottomLeft", "MultiBarBottomRight" }) do
+	blizz("Frame", bar, env.UIParent, 500, 40):RegisterEvent("ACTIONBAR_SHOWGRID")
+	for i = 1, 12 do blizz("CheckButton", bar .. "Button" .. i, env[bar], 45, 45, "SecureActionButtonTemplate"):RegisterEvent("ACTIONBAR_SLOT_CHANGED") end
+end
+blizz("Frame", "StatusTrackingBarManager", env.UIParent, 800, 14)
+-- Experience: level 26 of 60, 6502 of 11400 with 570 rested (the user's ConsolePort screenshot).
+local player = { level = 26, xp = 6502, xpMax = 11400, rested = 570 }
+env.UnitLevel = function() return player.level end
+env.GetMaxPlayerLevel = function() return 60 end
+env.UnitXP = function() return player.xp end
+env.UnitXPMax = function() return player.xpMax end
+env.GetXPExhaustion = function() return player.rested end
+env.GetRestState = function() return 1, "Rested", 2 end
+env.IsResting = function() return false end
+env.UnitClass = function() return "Rogue", "ROGUE" end
+env.RAID_CLASS_COLORS = { ROGUE = { r = 1, g = 0.96, b = 0.41 } }
+env.BreakUpLargeNumbers = function(n) local s = tostring(n); return (s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")) end
+env.XP_TEXT = "%s / %s (%d%%)"
+env.EXHAUST_TOOLTIP1 = "\n%s\n%d%% of normal experience gained from monsters."
+local tooltip = { shown = false }
+env.GameTooltip = { SetOwner = function(_, owner, anchor) tooltip.owner, tooltip.anchor = owner, anchor end, SetText = function(_, t) tooltip.text = t end, Show = function() tooltip.shown = true end,
+	Hide = function() tooltip.shown = false end }
 env.UpdateMicroButtons = function() end -- Blizzard calls it on many events
 env.UpdateMicroButtonsParent = function(parent)
 	for _, name in ipairs(microOrder) do env[name]:SetParent(parent) end
@@ -399,9 +431,22 @@ check(cp[4] == L.TOOLBAR_PAD and tp[4] == L.TOOLBAR_PAD + 32 + L.TOOLBAR_GAP, "m
 check(near(bp[4] * env.MainMenuBarBackpackButton._scale, L.TOOLBAR_PAD + 3 * (32 + L.TOOLBAR_GAP) + 36 + L.TOOLBAR_GAP), "backpack last, after the bag slot")
 local _, rowW, rowH = L.Row({ 32, 32, 32, 36, 36 }, { 40, 40, 40, 36, 36 })
 check(near(strip._w, rowW) and near(strip._h, rowH), "the row has its buttons' size")
-check(zone._w == L.TOOLBAR_HANDLE_W and zone._h == L.TOOLBAR_HANDLE_H and zone._w < rowW, "only a small handle takes taps")
+check(zone._w == L.XP_BAR_W and zone._h == L.TOOLBAR_HANDLE_H, "while levelling, the handle is as wide as the experience bar")
 local sp = strip._points[#strip._points]
-check(sp[1] == "BOTTOM" and sp[2] == zone and sp[3] == "BOTTOM", "the row opens over the handle, from its bottom edge")
+check(sp[1] == "BOTTOMRIGHT" and sp[2] == zone and sp[3] == "TOP", "the row opens right above the handle and ends at its centre")
+check(env.MultiBarBottomLeft._parent == hiddenP and env.MultiBarBottomRight._parent == hiddenP
+	and next(env.MultiBarBottomLeft._ev) == nil, "action bars 2 and 3 hidden and quiet")
+check(env.MultiBarBottomLeftButton1._attrs.statehidden == true and env.MultiBarBottomRightButton12._shown == false
+	and next(env.MultiBarBottomRightButton12._ev) == nil, "their buttons hidden and quiet")
+check(env.StatusTrackingBarManager._parent == hiddenP, "Blizzard's experience bar hidden")
+local xp = env.ForeverTouchXPBar
+check(xp._shown == true and xp._max == 11400 and xp._value == 6502, "own experience bar shows the character's experience")
+check(xp._color[1] == 1 and xp._color[2] == 0.96, "in the class colour (yellow for a rogue)")
+check(xp.rested._shown == true and near(xp.rested._w, L.XP_BAR_W * (6502 + 570) / 11400), "rested part behind it")
+check(xp.text._text == "XP: 6,502 / 11,400 (+5%)" and xp.text._shown == false, "numbers ready, hidden until the toolbar opens")
+check(zone.mark._shown == false, "the gold mark gives way to the experience bar")
+local xb = xp._points[1]
+check(xb[1] == "BOTTOMLEFT" and xb[2] == zone and xb[5] == 0, "experience bar on the bottom edge of the handle")
 local zp = zone._points[#zone._points]
 check(zp[1] == "BOTTOM" and zp[4] == L.DEFAULTS.toolbar.x and zp[5] == L.DEFAULTS.toolbar.y, "toolbar at its default place")
 check(strip._shown == false and zone._shown == true, "toolbar starts hidden, its touch zone is there")
@@ -411,6 +456,10 @@ check(env.ForeverTouchUtility._points[1][1] == "BOTTOMRIGHT" and env.ForeverTouc
 -- Touch or mouse over the zone opens it; a second away closes it.
 zone._scripts.OnEnter(zone)
 check(strip._shown == true and zone._scripts.OnUpdate ~= nil, "touching the zone opens the toolbar")
+check(xp.text._shown == true and tooltip.shown == true and tooltip.text:find("6,502 / 11,400 (58%)", 1, true)
+	and tooltip.text:find("Rested", 1, true), "open toolbar shows the numbers and the rest tooltip")
+check(tooltip.owner == strip and tooltip.anchor == "ANCHOR_TOP", "tooltip sits above the open row, not over the ring")
+check(zone.zone._shown == true, "faint band shows the whole touch zone while levelling")
 zone._mouseOver = true
 zone._scripts.OnUpdate(zone, 5)
 check(strip._shown == true, "stays open while the cursor is over it")
@@ -419,6 +468,7 @@ zone._scripts.OnUpdate(zone, 0.6)
 check(strip._shown == true, "still open half a second after leaving")
 zone._scripts.OnUpdate(zone, 0.6)
 check(strip._shown == false and zone._scripts.OnUpdate == nil, "closes a second after the cursor leaves")
+check(xp.text._shown == false and tooltip.shown == false, "numbers and tooltip hide with it")
 -- Using a button closes it, and it does not reopen until the cursor leaves or the zone is tapped.
 zone._scripts.OnEnter(zone)
 env.CharacterMicroButton._scripts.OnClick(env.CharacterMicroButton)
@@ -558,6 +608,15 @@ slash("camara girar")
 slash("escala 0,8")
 slash("reset")
 check(env.ForeverTouchDB.scale == 1.0 and env.ForeverTouchDB.camera == "turn" and env.ForeverTouchDB.enabled == true, "reset")
+-- Reaching the level cap: the handle goes back to the short gold mark (the toolbar stays usable).
+player.level = 60
+env.ForeverTouchXPBar._scripts.OnEvent(env.ForeverTouchXPBar, "PLAYER_LEVEL_UP")
+check(env.ForeverTouchXPBar._shown == false and env.ForeverTouchToolbar.mark._shown == true
+	and env.ForeverTouchToolbar._w == L.TOOLBAR_HANDLE_W, "at the level cap the handle is the gold mark again")
+check(env.ForeverTouchToolbar.zone._shown == false, "no grey band at the level cap")
+player.level = 26
+env.ForeverTouchXPBar._scripts.OnEvent(env.ForeverTouchXPBar, "PLAYER_XP_UPDATE")
+check(env.ForeverTouchXPBar._shown == true and env.ForeverTouchToolbar._w == L.XP_BAR_W, "experience bar back while levelling")
 slash("")
 check(#calls.chat > 5, "help prints")
 

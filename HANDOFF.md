@@ -12,6 +12,12 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
 - Nothing has been verified in game. Treat every claim about in-game behaviour as unverified.
 - 2026-12-16: PRs #1–#3 merged. PR 6 (hide Blizzard's main bar, menu and bags toolbar, new
   ring and utility places, settings version 2) is open and waits for the user's phone test.
+- 2026-12-17: first phone test of PR 6: bars 2 and 3 stayed on screen (only bar 1 was hidden).
+  The user asked to hide them and to show the experience like ConsolePort's thin yellow bar
+  (their screenshot). PR 6 now hides bars 2 and 3 and Blizzard's experience bar and makes the
+  toolbar's handle an experience bar; waits for a second phone test. Before updating, drag the
+  spells and items on bars 2 and 3 onto the ring: their slots are on no ring page and vanish
+  from the screen.
 
 ## Decisions
 
@@ -51,6 +57,11 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   `ConsolePort_Bar/View/Toolbar/Toolbar.lua`: the micro menu buttons and bag slots move into a
   toolbar at the bottom centre that opens on mouse over ("Hover", the default) and closes 1 s
   after the cursor leaves. ForeverTouch does the same with its own code (PR 6).
+  ConsolePort also hides action bars 2 and 3 by default (`Model/Database.lua` 164-172,
+  `Model/Utils.lua` 11-44) and Blizzard's `StatusTrackingBarManager` (`Mainline.lua` 88), and
+  draws its own watch bar at the bottom edge: XP in the class colour (`xpBarColor`), rested part
+  blue or purple, text "XP: cur / max (+rested%)" and Blizzard's rest tooltip on mouse over
+  (`Widget/Watch/Watch.lua` 123-298, 343-350; `View/Toolbar/Watchbar.lua`).
 - The bundled libraries in `ForeverTouch/Libs/` are byte-identical to `ConsolePort/Libs/External`
   in the ConsolePort 3.3.20 release. LibActionButton treats Forever (16001) as mainline.
 
