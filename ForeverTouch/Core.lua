@@ -17,6 +17,19 @@ local movers = {}
 
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local RING_COLOR = { 0.86, 0.70, 0.30, 0.95 }
+-- Blizzard art that Forever 1.60.1's own interface uses (Blizzard's UI source, tag 1.60.1), read
+-- from the game files, nothing shipped with the addon:
+-- - the gold ring of the loot and item frames (Blizzard_FrameXML/ItemDisplay.xml:84 and
+--   Blizzard_UIPanels_Game/Mainline/GroupLootFrame.xml:94, both loaded on Forever);
+-- - the round glow of the minimap's landing button (Blizzard_Minimap/Mainline/Minimap.xml:153).
+local RING_FILE = "Interface\\Minimap\\MiniMap-TrackingBorder"
+-- The ring sits in the texture's top-left part, centred about (19, 18) of 64 px, as Blizzard
+-- anchors it (ItemDisplay.xml:84-87); these coordinates cut a square centred on it.
+local RING_COORDS = { 0.017, 0.577, 0.001, 0.561 }
+local GLOW_ATLAS = "GarrLanding-CircleGlow"
+local GLOW_COLOR = { 1, 0.82, 0.35 }
+local EMPTY_COLOR = { 0.08, 0.08, 0.09, 0.92 } -- an empty slot: dark, the ring shows its edge
+local LBG = LibStub("LibButtonGlow-1.0", true) -- the proc glow LibActionButton uses
 
 BINDING_HEADER_FOREVERTOUCH = "ForeverTouch"
 BINDING_NAME_FOREVERTOUCH_CAMERA_UP = "Cámara arriba"
@@ -157,12 +170,100 @@ local function roundStates(button)
 	end
 end
 
+local function atlasExists(name)
+	return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(name) ~= nil
+end
+
+local RING_OUTSET = 1.5 -- how far the ring reaches past the button edge (neighbours are close)
+
+-- Art on top of a round button, on a plain frame without mouse so taps still reach the button:
+-- Blizzard's gold ring over the icon and the cooldown swipe (the charge numbers stay above it),
+-- and, with glow, a round Blizzard glow on a frame under the button for procs. A tap makes the
+-- ring shrink a little and spring back.
+local function buttonArt(button, outset, glow)
+	local art = CreateFrame("Frame", nil, button)
+	art:SetAllPoints()
+	art:SetFrameLevel(button:GetFrameLevel() + 2)
+	local ring = art:CreateTexture(nil, "ARTWORK")
+	if ring:SetTexture(RING_FILE) then
+		ring:SetTexCoord(unpack(RING_COORDS))
+		ring:SetPoint("TOPLEFT", -outset, outset)
+		ring:SetPoint("BOTTOMRIGHT", outset, -outset)
+		art.ring = ring
+	else -- texture missing: a thin flat gold rim under the dark slot instead
+		ring:Hide()
+		circle(button, "BACKGROUND", -8, outset + 1.5, unpack(RING_COLOR))
+	end
+
+	local press = art:CreateAnimationGroup()
+	local pop = press:CreateAnimation("Scale")
+	pop:SetScaleFrom(0.9, 0.9)
+	pop:SetScaleTo(1, 1)
+	pop:SetDuration(0.15)
+	pop:SetSmoothing("OUT")
+	art.press = press
+	button:HookScript("OnMouseDown", function() press:Stop(); press:Play() end)
+
+	if glow then
+		local halo = CreateFrame("Frame", nil, button)
+		halo:SetAllPoints()
+		halo:SetFrameLevel(math.max(0, button:GetFrameLevel() - 1))
+		local t = halo:CreateTexture(nil, "BACKGROUND")
+		if atlasExists(GLOW_ATLAS) then t:SetAtlas(GLOW_ATLAS) else t:SetTexture(CIRCLE) end
+		t:SetBlendMode("ADD")
+		t:SetVertexColor(unpack(GLOW_COLOR))
+		local out = button:GetWidth() * 0.32
+		t:SetPoint("TOPLEFT", -out, out)
+		t:SetPoint("BOTTOMRIGHT", out, -out)
+		t:Hide()
+		local pulse = t:CreateAnimationGroup()
+		pulse:SetLooping("BOUNCE")
+		local fade = pulse:CreateAnimation("Alpha")
+		fade:SetFromAlpha(0.45); fade:SetToAlpha(1); fade:SetDuration(0.5)
+		local grow = pulse:CreateAnimation("Scale")
+		grow:SetScaleFrom(0.92, 0.92); grow:SetScaleTo(1.06, 1.06); grow:SetDuration(0.5)
+		art.glow, art.pulse = t, pulse
+	end
+	button.ftArt = art
+	return art
+end
+
+local function showGlow(art)
+	if not art.glow then return end
+	art.glow:Show()
+	if not art.pulse:IsPlaying() then art.pulse:Play() end
+end
+
+local function hideGlow(art)
+	if not art.glow then return end
+	art.pulse:Stop()
+	art.glow:Hide()
+end
+
+-- LibActionButton shows a square glow (LibButtonGlow) on a proc. On our round buttons that glow
+-- is kept but made invisible and the round one shows instead. LibButtonGlow reuses its glow frames
+-- for every addon, so one we made invisible gets its alpha back when it goes to another button.
+if LBG and hooksecurefunc then
+	hooksecurefunc(LBG, "ShowOverlayGlow", function(frame)
+		local o = frame.__LBGoverlay
+		if frame.ftArt and frame.ftArt.glow then
+			if o then o:SetAlpha(0); o.ftMuted = true end
+			showGlow(frame.ftArt)
+		elseif o and o.ftMuted then
+			o:SetAlpha(1); o.ftMuted = nil
+		end
+	end)
+	hooksecurefunc(LBG, "HideOverlayGlow", function(frame)
+		if frame.ftArt then hideGlow(frame.ftArt) end
+	end)
+end
+
 local function skinRound(button)
 	button.MasqueSkinned = true -- tells LibActionButton not to restore its square art
 	hide(button.NormalTexture or (button.GetNormalTexture and button:GetNormalTexture()))
 	hide(button.SlotBackground); hide(button.SlotArt); hide(button.Border)
-	circle(button, "BACKGROUND", -8, 3, unpack(RING_COLOR))
-	circle(button, "BACKGROUND", -7, 0, 0, 0, 0, 0.65)
+	circle(button, "BACKGROUND", -7, 0, unpack(EMPTY_COLOR))
+	buttonArt(button, RING_OUTSET, true)
 	local icon = button.icon or button.Icon
 	if icon then
 		icon:ClearAllPoints(); icon:SetAllPoints()
@@ -193,6 +294,7 @@ local LAB_CONFIG = {
 	hideElements = { macro = true, hotkey = true, equipped = false, border = false, borderIfEmpty = false },
 	outOfRangeColoring = "button",
 	flyoutDirection = "LEFT",
+	text = { count = { font = { size = 20 } } }, -- charges and item counts, readable on a phone
 }
 
 local function updateButtonLock()
@@ -242,7 +344,8 @@ local function buildActions()
 	target:SetPushedTexture(CIRCLE)
 	if db.round then
 		pcall(function()
-			circle(target, "BACKGROUND", -8, 3, unpack(RING_COLOR))
+			circle(target, "BACKGROUND", -7, 0, unpack(EMPTY_COLOR))
+			buttonArt(target, RING_OUTSET)
 			roundIcon(target, icon)
 			roundStates(target)
 		end)
@@ -269,7 +372,8 @@ local function utilityButton(index, name, texture, setup)
 	button:SetPushedTexture(CIRCLE)
 	if db.round then
 		pcall(function()
-			circle(button, "BACKGROUND", -8, 2, unpack(RING_COLOR))
+			circle(button, "BACKGROUND", -7, 0, unpack(EMPTY_COLOR))
+			buttonArt(button, RING_OUTSET)
 			roundIcon(button, icon)
 			roundStates(button)
 		end)

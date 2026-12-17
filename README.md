@@ -22,6 +22,10 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
 - Bottom right: action bar 1 as a ring of large buttons (slot 1 is the big one). It follows
   forms, stealth and bar paging like the main bar. Drag spells from the spellbook onto them.
 - The button above the ring targets the nearest enemy. On top of the ring: bags, map and game menu.
+- Look (`/ft redondo off` turns it off after a /reload): round buttons with the gold ring Blizzard
+  uses on its loot and item frames, dark empty slots, a pulsing round gold glow when a spell
+  procs (instead of the square one) and bigger charge numbers. A tap makes the ring shrink a
+  little and spring back. The art comes from the game files; the addon ships none.
 - Blizzard's action bars 1, 2 and 3 and its experience bar are hidden, like with ConsolePort.
   Spells and items on bars 2 and 3 are not on any ring page: move them to the ring first.
   At the bottom edge, a thin experience bar in your class colour (rested part in blue) takes

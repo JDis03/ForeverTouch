@@ -140,10 +140,12 @@ local frames = {}
 -- addon may use). A misspelled or missing method is nil, so calling it fails the test the way it
 -- would fail in game. Plain fields (button.IconMask, button.Border...) are nil unless set.
 local REGION = { "SetPoint", "ClearAllPoints", "SetAllPoints", "SetSize", "GetSize", "GetWidth", "GetHeight",
-	"Show", "Hide", "SetShown", "IsShown", "SetAlpha", "GetRect", "GetParent" }
+	"Show", "Hide", "SetShown", "IsShown", "SetAlpha", "GetRect", "GetParent", "CreateAnimationGroup" }
 local KINDS = {
 	texture = { "SetTexture", "SetTexCoord", "SetVertexColor", "SetBlendMode", "SetColorTexture",
-		"AddMaskTexture", "RemoveMaskTexture" },
+		"AddMaskTexture", "RemoveMaskTexture", "SetAtlas" },
+	animgroup = { "CreateAnimation", "Play", "Stop", "IsPlaying", "SetLooping" },
+	animation = { "SetScaleFrom", "SetScaleTo", "SetFromAlpha", "SetToAlpha", "SetDuration", "SetSmoothing" },
 	mask = { "SetTexture" },
 	font = { "SetText" },
 	cooldown = { "SetSwipeTexture", "SetUseCircularEdge", "SetSwipeColor" },
@@ -151,13 +153,13 @@ local KINDS = {
 		"RegisterEvent", "UnregisterEvent", "CreateTexture", "CreateMaskTexture", "CreateFontString", "SetMovable",
 		"SetClampedToScreen", "StartMoving", "StopMovingOrSizing", "EnableMouse", "RegisterForDrag",
 		"SetFrameStrata", "SetUserPlaced", "SetDontSavePosition", "Execute", "IsProtected",
-		"HookScript", "IsMouseOver", "SetParent", "UnregisterAllEvents", "GetChildren" },
+		"HookScript", "IsMouseOver", "SetParent", "UnregisterAllEvents", "GetChildren", "SetFrameLevel", "GetFrameLevel" },
 }
 KINDS.button = { "RegisterForClicks", "SetHighlightTexture", "SetPushedTexture", "GetHighlightTexture",
 	"GetPushedTexture", "GetNormalTexture", "Click" }
 KINDS.checkbutton = { "GetCheckedTexture" }
 KINDS.statusbar = { "SetStatusBarTexture", "SetStatusBarColor", "SetMinMaxValues", "SetValue" }
-local INHERITS = { texture = { "region" }, mask = { "region" }, font = { "region" }, cooldown = { "region", "frame" },
+local INHERITS = { animgroup = {}, animation = {}, texture = { "region" }, mask = { "region" }, font = { "region" }, cooldown = { "region", "frame" },
 	frame = { "region" }, button = { "region", "frame" }, checkbutton = { "region", "frame", "button" }, statusbar = { "region", "frame" } }
 KINDS.region = REGION
 
@@ -222,6 +224,23 @@ function impl:StartMoving() self._moving = true end
 function impl:StopMovingOrSizing() self._moving = false end
 function impl:SetUserPlaced(v) self._userPlaced = v end
 function impl:SetText(t) self._text = t end
+local missingFiles = {} -- texture files the mock game does not have
+function impl:SetTexture(file) self._file = file; return not missingFiles[file] end
+function impl:SetTexCoord(...) self._coords = { ... } end
+function impl:SetAtlas(a) self._atlas = a end
+function impl:SetVertexColor(...) self._vertex = { ... } end
+function impl:SetBlendMode(m) self._blend = m end
+function impl:SetAlpha(a) self._alpha = a end
+function impl:SetFrameLevel(l) self._level = l end
+function impl:GetFrameLevel() return self._level or 1 end
+function impl:CreateAnimationGroup() local g = newObject("animgroup", nil, self); g._anims = {}; return g end
+function impl:CreateAnimation(kind) local a = newObject("animation", nil, self); a._type = kind; self._anims[#self._anims + 1] = a; return a end
+function impl:Play() self._playing = true end
+function impl:Stop() self._playing = false end
+function impl:IsPlaying() return self._playing == true end
+function impl:SetLooping(l) self._looping = l end
+function impl:SetScaleFrom(x, y) self._from = { x, y } end
+function impl:SetScaleTo(x, y) self._to = { x, y } end
 function impl:SetMinMaxValues(a, b) self._min, self._max = a, b end
 function impl:SetValue(v) self._value = v end
 function impl:SetStatusBarColor(r, g, b) self._color = { r, g, b } end
@@ -290,10 +309,25 @@ env.CreateFrame = function(kind, name, parent, template)
 	return o
 end
 local labButtons = {}
-env.LibStub = function(lib)
+-- LibButtonGlow: one shared pool of glow frames for every addon, as the real library does.
+local lbgPool = {}
+local LBG = {}
+function LBG.ShowOverlayGlow(frame)
+	if frame.__LBGoverlay then return end
+	local o = table.remove(lbgPool) or newObject("frame", nil, nil)
+	o._alpha = o._alpha or 1
+	frame.__LBGoverlay = o
+end
+function LBG.HideOverlayGlow(frame)
+	if frame.__LBGoverlay then lbgPool[#lbgPool + 1] = frame.__LBGoverlay; frame.__LBGoverlay = nil end
+end
+env.C_Texture = { GetAtlasInfo = function(name) if name == "GarrLanding-CircleGlow" then return { width = 64 } end end }
+env.LibStub = function(lib, silent)
+	if lib == "LibButtonGlow-1.0" then return LBG end
 	assert(lib == "LibActionButton-1.0", "unexpected library " .. tostring(lib))
-	return { CreateButton = function(_, id, name, header)
+	return { CreateButton = function(_, id, name, header, config)
 		local b = newObject("checkbutton", name, header)
+		b._config = config
 		b._protected = true
 		b._states = {}
 		function b:SetState(state, kind, action) self._states[tostring(state)] = { kind, action } end
@@ -406,6 +440,45 @@ check(env.ForeverTouchActions._attrs["_onstate-page"]:find("ChildUpdate"), "page
 check(calls.bindings.LEFT == "TURNLEFT" and calls.bindings.UP == "FOREVERTOUCH_CAMERA_UP", "camera bindings applied")
 check(labButtons[1]._scale > labButtons[2]._scale, "main button is bigger")
 check(labButtons[1].MasqueSkinned == true, "round skin applied")
+
+-- Look: Blizzard's gold ring over each button, dark empty slots, round proc glow, bigger charges.
+local RING = "Interface\\Minimap\\MiniMap-TrackingBorder"
+local function hasDarkSlot(b)
+	for _, c in ipairs(b._children) do
+		if c._kind == "texture" and c._vertex and c._vertex[1] < 0.1 and c._vertex[4] and c._vertex[4] > 0.9 then return true end
+	end
+end
+for _, b in ipairs({ labButtons[1], labButtons[7], env.ForeverTouchTarget, env.ForeverTouchBags }) do
+	local art = b.ftArt
+	check(art and art.ring and art.ring._file == RING and #art.ring._coords == 4, (b._name or "?") .. " has Blizzard's ring")
+	check(art._level == b:GetFrameLevel() + 2, (b._name or "?") .. " ring above icon and cooldown")
+	check(hasDarkSlot(b), (b._name or "?") .. " empty slot is dark")
+end
+local c = labButtons[1].ftArt.ring._coords
+check(math.abs((c[1] + c[2]) / 2 - 19 / 64) < 0.01 and math.abs((c[3] + c[4]) / 2 - 18 / 64) < 0.01
+	and math.abs((c[2] - c[1]) - (c[4] - c[3])) < 1e-9, "ring cut is square and centred on the ring")
+check(labButtons[1]._config.text.count.font.size == 20, "bigger charge numbers")
+local art2 = labButtons[2].ftArt
+check(art2.glow and art2.glow._atlas == "GarrLanding-CircleGlow" and art2.glow._blend == "ADD" and not art2.glow._shown,
+	"round Blizzard glow ready and hidden")
+check(env.ForeverTouchTarget.ftArt.glow == nil, "no proc glow on the target button")
+LBG.ShowOverlayGlow(labButtons[2])
+check(art2.glow._shown and art2.pulse:IsPlaying(), "proc shows the round glow")
+check(labButtons[2].__LBGoverlay._alpha == 0, "square glow made invisible on our button")
+LBG.HideOverlayGlow(labButtons[2])
+check(not art2.glow._shown and not art2.pulse:IsPlaying(), "proc end hides the round glow")
+local other = newObject("checkbutton", "OtherAddonButton", nil)
+LBG.ShowOverlayGlow(other)
+check(other.__LBGoverlay._alpha == 1, "pooled glow gets its alpha back on another addon's button")
+LBG.HideOverlayGlow(other)
+local press = labButtons[1].ftArt.press
+labButtons[1]._scripts.OnMouseDown(labButtons[1])
+check(press:IsPlaying() and press._anims[1]._type == "Scale" and press._anims[1]._from[1] < 1, "tap makes the ring shrink and spring back")
+inCombat = true
+LBG.ShowOverlayGlow(labButtons[3]); LBG.HideOverlayGlow(labButtons[3])
+labButtons[3]._scripts.OnMouseDown(labButtons[3])
+check(calls.protectedInCombat == 0, "glow and tap feedback change nothing protected in combat")
+inCombat = false
 check(labButtons[1]._attrs.buttonlock == true, "button lock follows lockActionBars")
 check(env.ForeverTouchTarget._attrs.type == "macro" and env.ForeverTouchTarget._attrs.macrotext == "/targetenemy", "target button")
 check(env.ForeverTouchMenu._attrs.type == "click" and env.ForeverTouchMenu._attrs.clickbutton == env.MainMenuMicroButton, "menu proxies the micro button")
