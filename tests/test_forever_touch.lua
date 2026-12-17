@@ -317,7 +317,12 @@ local lbgPool = {}
 local LBG = {}
 function LBG.ShowOverlayGlow(frame)
 	if frame.__LBGoverlay then return end
-	local o = table.remove(lbgPool) or newObject("frame", nil, nil)
+	local o = table.remove(lbgPool)
+	if not o then
+		o = newObject("frame", nil, nil)
+		-- Like LibButtonGlow's OverlayGlow_OnUpdate: sets the alpha back every frame.
+		o:SetScript("OnUpdate", function(self) self:SetAlpha(1) end)
+	end
 	o._alpha = o._alpha or 1
 	frame.__LBGoverlay = o
 end
@@ -467,12 +472,15 @@ check(art2.glow and art2.glow._atlas == "GarrLanding-CircleGlow" and art2.glow._
 check(env.ForeverTouchTarget.ftArt.glow == nil, "no proc glow on the target button")
 LBG.ShowOverlayGlow(labButtons[2])
 check(art2.glow._shown and art2.pulse:IsPlaying(), "proc shows the round glow")
-check(labButtons[2].__LBGoverlay._alpha == 0, "square glow made invisible on our button")
+local function nextFrame(o) local f = o:GetScript("OnUpdate"); if f then f(o, 0.016) end end
+nextFrame(labButtons[2].__LBGoverlay)
+check(labButtons[2].__LBGoverlay._alpha == 0, "square glow stays invisible on our button after its next frame")
 LBG.HideOverlayGlow(labButtons[2])
 check(not art2.glow._shown and not art2.pulse:IsPlaying(), "proc end hides the round glow")
 local other = newObject("checkbutton", "OtherAddonButton", nil)
 LBG.ShowOverlayGlow(other)
-check(other.__LBGoverlay._alpha == 1, "pooled glow gets its alpha back on another addon's button")
+check(other.__LBGoverlay._alpha == 1 and other.__LBGoverlay:GetScript("OnUpdate") ~= nil,
+	"pooled glow gets its alpha and its OnUpdate back on another addon's button")
 LBG.HideOverlayGlow(other)
 local press = labButtons[1].ftArt.press
 labButtons[1]._scripts.OnMouseDown(labButtons[1])

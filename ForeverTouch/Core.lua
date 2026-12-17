@@ -212,6 +212,7 @@ local function buttonArt(button, outset, glow)
 		if atlasExists(GLOW_ATLAS) then t:SetAtlas(GLOW_ATLAS) else t:SetTexture(CIRCLE) end
 		t:SetBlendMode("ADD")
 		t:SetVertexColor(unpack(GLOW_COLOR))
+		-- LibActionButton sets the button's size before trySkin runs, so this is the real size.
 		local out = button:GetWidth() * 0.32
 		t:SetPoint("TOPLEFT", -out, out)
 		t:SetPoint("BOTTOMRIGHT", out, -out)
@@ -241,16 +242,26 @@ local function hideGlow(art)
 end
 
 -- LibActionButton shows a square glow (LibButtonGlow) on a proc. On our round buttons that glow
--- is kept but made invisible and the round one shows instead. LibButtonGlow reuses its glow frames
--- for every addon, so one we made invisible gets its alpha back when it goes to another button.
+-- is kept but made invisible and the round one shows instead. Its OnUpdate sets the alpha back
+-- every frame (LibButtonGlow-1.0.lua:60-74), so that script is set aside while it is ours; the
+-- glow is not hidden, or its fade-out would never end and it would never return to the pool.
+-- LibButtonGlow reuses its glow frames for every addon, so one we muted gets its script and
+-- alpha back when it goes to another button.
 if LBG and hooksecurefunc then
 	hooksecurefunc(LBG, "ShowOverlayGlow", function(frame)
 		local o = frame.__LBGoverlay
 		if frame.ftArt and frame.ftArt.glow then
-			if o then o:SetAlpha(0); o.ftMuted = true end
+			if o then
+				if not o.ftMuted then o.ftOnUpdate = o:GetScript("OnUpdate") end
+				o:SetScript("OnUpdate", nil)
+				o:SetAlpha(0)
+				o.ftMuted = true
+			end
 			showGlow(frame.ftArt)
 		elseif o and o.ftMuted then
-			o:SetAlpha(1); o.ftMuted = nil
+			o:SetScript("OnUpdate", o.ftOnUpdate)
+			o:SetAlpha(1)
+			o.ftMuted = nil
 		end
 	end)
 	hooksecurefunc(LBG, "HideOverlayGlow", function(frame)
