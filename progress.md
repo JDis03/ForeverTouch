@@ -1,3 +1,13 @@
+## 2026-12-17 07:35 — ForeverTouch
+**Summary**: Re-reviewed PR #5 (5991787: tooltip above row, grey touch band, row ends at handle centre, localised XP label) and PR #6 (3e9ecd6: LibButtonGlow OnUpdate set aside while muted), merged both (9eacb4f, 1ba15ff) and deployed to the phone.
+**Verified**: ./init.sh OK on PR #5 head (Lua 151/151) and PR #6 head (Lua 173/173) in temp worktrees and on merged local main (173/173, files 68/68, deploy 10/10); read both fix diffs; gh pr view shows both MERGED; ./deploy.sh pushed 11 files and sha256 of Core.lua/Layout.lua on the phone match local. Not tested in game.
+**Completed**: none
+---
+## 2026-12-17 07:26 — ForeverTouch
+**Summary**: Reviewed new PRs #5 (hide action bars 2/3 and Blizzard XP bar, own XP bar as toolbar handle) and #6 (Blizzard gold ring art, round proc glow, bigger counts; stacked on #5). Posted review comments: #5 should-fix tooltip anchor and handle height; #6 must-fix square glow coming back via LibButtonGlow OnUpdate.
+**Verified**: Fetched pull/5 and pull/6 heads into temp worktrees: ./init.sh OK on both (#5 Lua 146/146, #6 Lua 168/168; files 68/68; deploy 10/10); confirmed #6 is stacked on #5; read LibActionButton lines 54-58 and 2390-2404 and LibButtonGlow lines 40-74 and 221-262 to confirm the SetAlpha-in-OnUpdate bug; computed row/ring positions with Layout.lua numbers. Comments posted (issuecomment-7802898758, -7802899368). Worktrees removed; local main in sync with origin. Nothing tested in game.
+**Completed**: none
+---
 ## 2026-12-16 07:32 — ForeverTouch
 **Summary**: Re-checked PR #4 (head 1d56fac: phone test body updated, AGENTS.md MaliBridge rule applied), merged it (4c2224e), synced local main, fixed CRLF working copies of Libs that broke the checksum test, and deployed the addon to the phone for the user's in-game test.
 **Verified**: ./init.sh OK on PR head in a temp worktree and on local main after re-checking out Libs (Lua 130/130, files 68/68, deploy 10/10); gh pr view: MERGED 4c2224e, GitGuardian SUCCESS; ./deploy.sh pushed 11 files; sha256 of Core.lua and Layout.lua on the phone match local. Not tested in game yet.
