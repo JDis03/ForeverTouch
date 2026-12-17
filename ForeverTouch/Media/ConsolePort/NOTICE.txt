@@ -1,0 +1,26 @@
+Art from ConsolePort
+====================
+
+The textures in this folder are unchanged copies of ConsolePort's art, version 3.3.20
+(commit aafe82856f2b9ff1b3c545ea94e057459ed66c9e of github.com/seblindfors/ConsolePort).
+
+ConsolePort: Copyright (c) 2022 Sebastian Lindfors.
+Distributed under the Artistic License 2.0; the full text is in LICENSE.md next to this file.
+
+ForeverTouch is not ConsolePort and does not replace it: it has a different name and both
+addons can be installed side by side. Under section 4 of the license, this is how this
+copy differs from ConsolePort's Standard Version: only the seven files below are included,
+none of them is modified, and the file names here are flat (ConsolePort's folders are dropped).
+ForeverTouch's own code (Core.lua) draws them in its own way; no ConsolePort code is included.
+
+File here          ConsolePort 3.3.20 path
+-----------------  ------------------------------------------------------------
+Main.blp           ConsolePort_Bar/Assets/Textures/Cluster/RoundGold/Main.blp
+MainHighlight.blp  ConsolePort_Bar/Assets/Textures/Cluster/RoundGold/MainHighlight.blp
+Mask.blp           ConsolePort/Assets/Textures/Button/Mask.blp
+EmptyIcon.blp      ConsolePort/Assets/Textures/Button/EmptyIcon.blp
+Round.blp          ConsolePort_Bar/Assets/Textures/Masks/Cooldowns/Round.blp
+RoundStart.blp     ConsolePort_Bar/Assets/Textures/Cluster/Glow/Flipbooks/RoundStart.blp
+RoundLoop.blp      ConsolePort_Bar/Assets/Textures/Cluster/Glow/Flipbooks/RoundLoop.blp
+
+The SHA-256 of each file is checked by tests/media.sha256.

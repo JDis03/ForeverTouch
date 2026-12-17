@@ -70,6 +70,28 @@ for rel, digest in sorted(sums.items()):
     f = ADDON / rel
     check(f.is_file() and hashlib.sha256(f.read_bytes()).hexdigest() == digest, f"unchanged library file {rel}")
 
+# ConsolePort's art stays byte-identical, with its notice and the Artistic License 2.0 text.
+media_sums = {}
+for line in (HERE / "media.sha256").read_text(encoding="utf-8").splitlines():
+    if line.strip() and not line.startswith("#"):
+        digest, rel = line.split(None, 1)
+        media_sums[rel.strip()] = digest
+media_dir = ADDON / "Media" / "ConsolePort"
+media_on_disk = {str(f.relative_to(ADDON)).replace("\\", "/") for f in media_dir.glob("*.blp")}
+check(media_on_disk == set(media_sums), f"Media/ConsolePort art matches media.sha256 (extra {sorted(media_on_disk - set(media_sums))}, missing {sorted(set(media_sums) - media_on_disk)})")
+for rel, digest in sorted(media_sums.items()):
+    f = ADDON / rel
+    check(f.is_file() and hashlib.sha256(f.read_bytes()).hexdigest() == digest, f"unchanged ConsolePort art {rel}")
+cp_license = (media_dir / "LICENSE.md").read_text(encoding="utf-8")
+check(cp_license.startswith("The Artistic License 2.0") and "Copyright (c) 2022 Sebastian Lindfors" in cp_license,
+      "ConsolePort's Artistic License 2.0 text ships with its art")
+notice = (media_dir / "NOTICE.txt").read_text(encoding="utf-8")
+check("Copyright (c) 2022 Sebastian Lindfors" in notice and all(Path(r).name in notice for r in media_sums),
+      "NOTICE.txt credits ConsolePort and lists every copied file")
+core_text = (ADDON / "Core.lua").read_text(encoding="utf-8")
+for rel in media_sums:
+    check(Path(rel).stem in core_text, f"Core.lua uses {rel}")
+
 libs = (ADDON / "Libs" / "Libs.xml").read_text(encoding="utf-8")
 for f in re.findall(r'file="([^"]+)"', libs):
     check((ADDON / "Libs" / f.replace("\\", "/")).is_file(), f"Libs.xml file exists: {f}")

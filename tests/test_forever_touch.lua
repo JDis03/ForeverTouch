@@ -152,17 +152,20 @@ local REGION = { "SetPoint", "ClearAllPoints", "SetAllPoints", "SetSize", "GetSi
 	"Show", "Hide", "SetShown", "IsShown", "SetAlpha", "GetRect", "GetParent", "CreateAnimationGroup" }
 local KINDS = {
 	texture = { "SetTexture", "SetTexCoord", "SetVertexColor", "SetBlendMode", "SetColorTexture",
-		"AddMaskTexture", "RemoveMaskTexture", "SetAtlas" },
-	animgroup = { "CreateAnimation", "Play", "Stop", "IsPlaying", "SetLooping" },
-	animation = { "SetScaleFrom", "SetScaleTo", "SetFromAlpha", "SetToAlpha", "SetDuration", "SetSmoothing" },
+		"AddMaskTexture", "RemoveMaskTexture", "SetAtlas", "SetDrawLayer", "SetDesaturated", "SetParent" },
+	animgroup = { "CreateAnimation", "Play", "Stop", "IsPlaying", "SetLooping", "SetScript", "GetScript" },
+	animation = { "SetScaleFrom", "SetScaleTo", "SetFromAlpha", "SetToAlpha", "SetDuration", "SetSmoothing",
+		"SetTarget", "SetOrder", "SetFlipBookRows", "SetFlipBookColumns", "SetFlipBookFrames",
+		"SetFlipBookFrameWidth", "SetFlipBookFrameHeight" },
 	mask = { "SetTexture" },
 	font = { "SetText" },
-	cooldown = { "SetSwipeTexture", "SetUseCircularEdge", "SetSwipeColor" },
+	cooldown = { "SetSwipeTexture", "SetUseCircularEdge", "SetSwipeColor", "SetDrawBling" },
 	frame = { "SetScale", "GetScale", "GetEffectiveScale", "SetAttribute", "GetAttribute", "SetScript", "GetScript",
 		"RegisterEvent", "UnregisterEvent", "CreateTexture", "CreateMaskTexture", "CreateFontString", "SetMovable",
 		"SetClampedToScreen", "StartMoving", "StopMovingOrSizing", "EnableMouse", "RegisterForDrag",
 		"SetFrameStrata", "SetUserPlaced", "SetDontSavePosition", "Execute", "IsProtected",
-		"HookScript", "IsMouseOver", "SetParent", "UnregisterAllEvents", "GetChildren", "SetFrameLevel", "GetFrameLevel" },
+		"HookScript", "IsMouseOver", "SetParent", "UnregisterAllEvents", "GetChildren", "SetFrameLevel", "GetFrameLevel",
+		"SetUsingParentLevel" },
 }
 KINDS.button = { "RegisterForClicks", "SetHighlightTexture", "SetPushedTexture", "GetHighlightTexture",
 	"GetPushedTexture", "GetNormalTexture", "Click" }
@@ -242,6 +245,17 @@ function impl:SetBlendMode(m) self._blend = m end
 function impl:SetAlpha(a) self._alpha = a end
 function impl:SetSwipeColor(...) self._swipe = { ... } end
 function impl:AddMaskTexture(m) self._masks = self._masks or {}; self._masks[#self._masks + 1] = m end
+function impl:RemoveMaskTexture(m)
+	for i, x in ipairs(self._masks or {}) do if x == m then table.remove(self._masks, i); return end end
+end
+function impl:SetDrawLayer(layer, sub) self._layer, self._sublevel = layer, sub end
+function impl:SetDesaturated(v) self._desaturated = v end
+function impl:SetTarget(t) self._target = t end
+function impl:SetUsingParentLevel(v) self._parentLevel = v end
+function impl:SetSwipeTexture(f) self._swipeFile = f end
+function impl:SetDrawBling(v) self._bling = v end
+function impl:SetUseCircularEdge(v) self._circular = v end
+function impl:SetFlipBookFrames(n) self._frames = n end
 function impl:SetFrameLevel(l) self._level = l end
 function impl:GetFrameLevel() return self._level or 1 end
 function impl:CreateAnimationGroup() local g = newObject("animgroup", nil, self); g._anims = {}; return g end
@@ -260,7 +274,7 @@ function impl:GetHighlightTexture() self._hl = self._hl or newObject("texture", 
 function impl:GetPushedTexture() self._pu = self._pu or newObject("texture", nil, self); return self._pu end
 function impl:GetCheckedTexture() self._ch = self._ch or newObject("texture", nil, self); return self._ch end
 function impl:GetNormalTexture() self._no = self._no or newObject("texture", nil, self); return self._no end
-function impl:CreateTexture() return newObject("texture", nil, self) end
+function impl:CreateTexture(_, layer, _, sublevel) local t = newObject("texture", nil, self); t._layer, t._sublevel = layer, sublevel; return t end
 function impl:CreateMaskTexture() return newObject("mask", nil, self) end
 function impl:CreateFontString() return newObject("font", nil, self) end
 
@@ -347,13 +361,34 @@ env.LibStub = function(lib, silent)
 		b._protected = true
 		b._states = {}
 		function b:SetState(state, kind, action) self._states[tostring(state)] = { kind, action } end
+		b._level = 3
+		-- The parts of Blizzard's ActionButtonTemplate (Blizzard_ActionBar/Mainline/
+		-- ActionButtonTemplate.xml) and ActionButtonSpellFXTemplate the round skin touches.
 		b.icon = newObject("texture", nil, b)
+		b.IconMask = newObject("mask", nil, b)
+		b.icon:AddMaskTexture(b.IconMask)
 		b.cooldown = newObject("cooldown", nil, b)
+		b.lossOfControlCooldown = newObject("cooldown", nil, b)
+		b.chargeCooldown = newObject("cooldown", nil, b)
 		b.NormalTexture = newObject("texture", nil, b)
+		b.HighlightTexture = b:GetHighlightTexture()
+		b.PushedTexture = b:GetPushedTexture()
+		b.CheckedTexture = b:GetCheckedTexture()
+		for _, k in ipairs({ "Border", "Flash", "NewActionTexture", "SpellHighlightTexture", "SlotBackground", "SlotArt" }) do
+			b[k] = newObject("texture", nil, b)
+		end
+		b.InterruptDisplay = newObject("frame", nil, b); b.InterruptDisplay._shown = false
+		b.TargetReticleAnimFrame = newObject("frame", nil, b); b.TargetReticleAnimFrame._shown = false
 		local anim = newObject("frame", nil, b)
 		anim.Fill = newObject("frame", nil, anim)
 		anim.Fill.InnerGlowTexture = newObject("texture", nil, anim.Fill)
 		anim.Fill.CastFill = newObject("texture", nil, anim.Fill)
+		anim.Fill.FillMask = newObject("mask", nil, anim.Fill)
+		anim.Fill.CastFill:AddMaskTexture(anim.Fill.FillMask)
+		anim.EndBurst = newObject("frame", nil, anim)
+		anim.EndBurst.GlowRing = newObject("texture", nil, anim.EndBurst)
+		anim.EndBurst.EndMask = newObject("mask", nil, anim.EndBurst)
+		anim.EndBurst.GlowRing:AddMaskTexture(anim.EndBurst.EndMask)
 		anim:SetScript("OnHide", function() b.cooldown:SetSwipeColor(0, 0, 0, 1) end)
 		b.SpellCastAnimFrame = anim
 		labButtons[#labButtons + 1] = b
@@ -463,57 +498,99 @@ check(calls.bindings.LEFT == "TURNLEFT" and calls.bindings.UP == "FOREVERTOUCH_C
 check(labButtons[1]._scale > labButtons[2]._scale, "main button is bigger")
 check(labButtons[1].MasqueSkinned == true, "round skin applied")
 
--- Look: Blizzard's gold ring over each button, dark empty slots, round proc glow, bigger charges.
-local RING = "Interface\\Minimap\\MiniMap-TrackingBorder"
-local CIRCLE_FILE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
-local function hasDarkSlot(b)
-	for _, c in ipairs(b._children) do
-		if c._kind == "texture" and c._vertex and c._vertex[1] < 0.1 and c._vertex[4] and c._vertex[4] > 0.9 then return true end
+-- Look: round buttons built like ConsolePort's (its art in Media/ConsolePort, our own code).
+local MEDIA = "Interface\\AddOns\\ForeverTouch\\Media\\ConsolePort\\"
+local function emptySlot(parent)
+	for _, c in ipairs(parent._children) do
+		if c._kind == "texture" and c._file == MEDIA .. "EmptyIcon" then return c end
 	end
 end
 for _, b in ipairs({ labButtons[1], labButtons[7], env.ForeverTouchTarget, env.ForeverTouchBags }) do
-	local art = b.ftArt
-	check(art and art.ring and art.ring._file == RING and #art.ring._coords == 4, (b._name or "?") .. " has Blizzard's ring")
-	check(art._level == b:GetFrameLevel() + 2, (b._name or "?") .. " ring above icon and cooldown")
-	check(hasDarkSlot(b), (b._name or "?") .. " empty slot is dark")
+	local name, art = b._name or "?", b.ftArt
+	local ring = art and art.ring
+	check(ring and ring._file == MEDIA .. "Main" and ring._layer == "OVERLAY" and ring._points[1][1] == "CENTER"
+		and ring._w == b:GetWidth() and ring._h == b:GetWidth(), name .. " has ConsolePort's gold ring, button-sized, on top")
+	local hl = b:GetHighlightTexture()
+	check(hl._file == MEDIA .. "MainHighlight" and hl._blend == "ADD" and b:GetPushedTexture()._file == MEDIA .. "Main",
+		name .. " hover and press use the ring textures, not a square")
+	local icon = b.icon
+	local mask = icon and icon._masks and icon._masks[1]
+	check(mask and mask._file == MEDIA .. "Mask" and #icon._masks == 1, name .. " icon cut once by ConsolePort's round mask")
+	local slotParent = (b == labButtons[1] or b == labButtons[7]) and icon:GetParent() or b
+	local empty = emptySlot(slotParent)
+	check(empty and empty._masks[1] == mask and empty._desaturated and empty._sublevel == -8, name .. " empty slot is ConsolePort's, round")
 end
-local c = labButtons[1].ftArt.ring._coords
-check(math.abs((c[1] + c[2]) / 2 - 19 / 64) < 0.01 and math.abs((c[3] + c[4]) / 2 - 18 / 64) < 0.01
-	and math.abs((c[2] - c[1]) - (c[4] - c[3])) < 1e-9, "ring cut is square and centred on the ring")
-check(labButtons[1]._config.text.count.font.size == 20, "bigger charge numbers")
-check(labButtons[1]._config.spellCastVFX == true, "Blizzard's casting effects on the buttons are on")
-local fill = labButtons[1].SpellCastAnimFrame.Fill
-local fm = fill.CastFill._masks and fill.CastFill._masks[1]
-check(fm and fm._file == CIRCLE_FILE and fm._allPoints == labButtons[1] and fill.InnerGlowTexture._masks[1] == fm,
-	"casting fill and glow cut round to the button")
-labButtons[1].SpellCastAnimFrame._scripts.OnHide(labButtons[1].SpellCastAnimFrame)
-check(labButtons[1].cooldown._swipe[4] == 0.75, "cooldown swipe keeps its lighter shade after a cast")
+
+local b1 = labButtons[1]
+check(b1._level == 5 and b1.icon:GetParent()._level == 3, "icon on its own frame below the button (ConsolePort's layers)")
+for _, k in ipairs({ "cooldown", "lossOfControlCooldown", "chargeCooldown" }) do
+	local cd = b1[k]
+	check(cd._allPoints == b1.IconMask and cd._level == 4 and cd._parentLevel == false and cd._bling == false and cd._circular,
+		k .. " between icon and ring, round edge, no bling")
+end
+check(b1.cooldown._swipeFile == MEDIA .. "Round" and b1.lossOfControlCooldown._swipeFile == MEDIA .. "Round",
+	"cooldown and loss-of-control swipes are ConsolePort's round one")
+check(b1.lossOfControlCooldown._swipe[1] == 0.17 and b1.lossOfControlCooldown._swipe[2] == 0, "loss of control stays red")
+check(b1.Border._file == MEDIA .. "MainHighlight" and b1.Border._desaturated, "equipped-item border is a round ring")
+for _, k in ipairs({ "Flash", "NewActionTexture", "SpellHighlightTexture", "CheckedTexture" }) do
+	check(b1[k]._file == MEDIA .. "MainHighlight" and b1[k]._w == 45, k .. " is the round lit ring, not Blizzard's square")
+end
+check(b1.SlotBackground._shown == false and b1.SlotArt._shown == false, "Blizzard's square slot art hidden")
+
+check(b1._config.text.count.font.size == 20, "bigger charge numbers")
+check(b1._config.spellCastVFX == true, "Blizzard's casting effects on the buttons are on")
+local anim = b1.SpellCastAnimFrame
+local fill = anim.Fill
+check(#fill.CastFill._masks == 1 and fill.CastFill._masks[1] == b1.IconMask, "casting fill: Blizzard's square mask off, round mask on")
+check(fill.InnerGlowTexture._masks[1] == b1.IconMask and fill.InnerGlowTexture._allPoints == b1.IconMask, "casting glow fills the round mask")
+check(#anim.EndBurst.GlowRing._masks == 1 and anim.EndBurst.GlowRing._masks[1] == b1.IconMask, "end-of-cast burst cut round")
+check(math.abs(anim._scale - 45 / 46) < 1e-9 and anim._level == 4, "casting animation sized to the button, under the ring")
+anim._scripts.OnHide(anim)
+check(b1.cooldown._swipe[4] == 0.75, "cooldown swipe keeps its lighter shade after a cast")
+
+b1.TargetReticleAnimFrame:Show()
+check(b1.TargetReticleAnimFrame._shown == false, "square targeting reticle stays hidden")
+b1.InterruptDisplay:Show()
+check(b1.InterruptDisplay._shown == false and b1.ftInterrupt._shown and b1.ftInterrupt._masks[1] == b1.IconMask,
+	"an interrupt flashes round instead of Blizzard's square border")
+
 local art2 = labButtons[2].ftArt
-check(art2.glow and art2.glow._atlas == "GarrLanding-CircleGlow" and art2.glow._blend == "ADD" and not art2.glow._shown,
-	"round Blizzard glow ready and hidden")
+check(art2.glow and art2.glow._file == MEDIA .. "RoundLoop" and art2.burst._file == MEDIA .. "RoundStart"
+	and art2.glow._blend == "ADD" and art2.glow._layer == "OVERLAY" and art2.glow._sublevel == 6
+	and art2.burst._sublevel == 7 and not art2.glow._shown, "ConsolePort's proc flipbooks ready and hidden")
+local gp = art2.glow._points
+check(gp[1][2] == art2.ring and gp[1][4] == -0.2 * 45 and art2.burst._points[1][4] == -0.6 * 45, "proc glow a fifth bigger than the ring, burst bigger")
+check(art2.loop._anims[1]._type == "FlipBook" and art2.loop._anims[1]._frames == 30 and art2.loop._looping == "REPEAT", "proc loop is a 30-frame flipbook")
 check(env.ForeverTouchTarget.ftArt.glow == nil, "no proc glow on the target button")
 LBG.ShowOverlayGlow(labButtons[2])
-check(art2.glow._shown and art2.pulse:IsPlaying(), "proc shows the round glow")
+check(art2.burst._shown and art2.intro:IsPlaying() and not art2.glow._shown, "proc starts with the burst")
+art2.intro:GetScript("OnFinished")(art2.intro)
+check(not art2.burst._shown and art2.glow._shown and art2.loop:IsPlaying(), "then loops")
 local function nextFrame(o) local f = o:GetScript("OnUpdate"); if f then f(o, 0.016) end end
 nextFrame(labButtons[2].__LBGoverlay)
 check(labButtons[2].__LBGoverlay._alpha == 0, "square glow stays invisible on our button after its next frame")
 LBG.HideOverlayGlow(labButtons[2])
-check(not art2.glow._shown and not art2.pulse:IsPlaying(), "proc end hides the round glow")
+check(not art2.glow._shown and not art2.burst._shown and not art2.loop:IsPlaying(), "proc end hides the round glow")
+art2.intro:GetScript("OnFinished")(art2.intro)
+check(not art2.glow._shown, "a burst ending after the proc ended does not start the loop")
 local other = newObject("checkbutton", "OtherAddonButton", nil)
 LBG.ShowOverlayGlow(other)
 check(other.__LBGoverlay._alpha == 1 and other.__LBGoverlay:GetScript("OnUpdate") ~= nil,
 	"pooled glow gets its alpha and its OnUpdate back on another addon's button")
 LBG.HideOverlayGlow(other)
-local press = labButtons[1].ftArt.press
-labButtons[1]._scripts.OnMouseDown(labButtons[1])
-check(press:IsPlaying() and press._anims[1]._type == "Scale" and press._anims[1]._from[1] < 1, "tap makes the ring shrink and spring back")
+local press = b1.ftArt.press
+b1._scripts.OnMouseDown(b1)
+check(press:IsPlaying() and press._anims[1]._type == "Scale" and press._anims[1]._from[1] < 1
+	and press._anims[1]._target == b1.ftArt.ring, "tap makes the ring shrink and spring back")
 press:Stop()
-labButtons[1]._scripts.PreClick(labButtons[1])
+b1._scripts.PreClick(b1)
 check(press:IsPlaying(), "a click without a touch-down plays it too")
+press:Stop()
 inCombat = true
 LBG.ShowOverlayGlow(labButtons[3]); LBG.HideOverlayGlow(labButtons[3])
 labButtons[3]._scripts.OnMouseDown(labButtons[3])
-check(calls.protectedInCombat == 0, "glow and tap feedback change nothing protected in combat")
+labButtons[3].InterruptDisplay:Show(); labButtons[3].TargetReticleAnimFrame:Show()
+check(calls.protectedInCombat == 0, "glow, tap and cast feedback change nothing protected in combat")
 inCombat = false
 check(labButtons[1]._attrs.buttonlock == true, "button lock follows lockActionBars")
 check(env.ForeverTouchTarget._attrs.type == "macro" and env.ForeverTouchTarget._attrs.macrotext == "/targetenemy", "target button")
@@ -659,6 +736,14 @@ slash("off")
 check(env.ForeverTouchDB.enabled == false and reloads == 1, "off reloads the UI to give Blizzard's bars back")
 slash("on")
 check(env.ForeverTouchDB.enabled == true and calls.drivers["ForeverTouchActions:visibility"], "on shows")
+slash("efectos")
+local a1 = labButtons[1].ftArt
+check(a1.burst._shown and a1.intro:IsPlaying() and a1.press:IsPlaying(), "/ft efectos shows the proc glow and the press")
+slash("efectos")
+check(not a1.burst._shown and not a1.glow._shown and not a1.loop:IsPlaying(), "/ft efectos again turns it off")
+slash("redondo off")
+check(env.ForeverTouchDB.round == false and calls.chat[#calls.chat]:find("/reload", 1, true), "/ft redondo off asks for a reload")
+slash("redondo on")
 slash("velocidad 2")
 env.ForeverTouch_Camera("UP", "down"); env.ForeverTouch_Camera("UP", "up")
 check(moves[1] == "UpStart:2" and moves[2] == "UpStop", "camera binding moves the view at the set speed")

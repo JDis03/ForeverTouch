@@ -11,9 +11,9 @@
     },
     {
       "id": "F1-look",
-      "name": "Round button look with Blizzard art from the game files: MiniMap-TrackingBorder gold ring over each button, dark empty slots, round GarrLanding-CircleGlow proc glow (LibButtonGlow's square glow made invisible on our buttons), charge numbers size 20, ring shrinks and springs back on tap or click, Blizzard's casting effects on (LibActionButton spellCastVFX) with the cast fill masked round, /ft efectos to show the glow on demand",
+      "name": "Round button look built like ConsolePort 3.3.20's (Skins.lua/Buttons.lua layer order, own code) with ConsolePort's art shipped unchanged under Artistic 2.0 (Media/ConsolePort): round icon mask and empty slot, round cooldown swipes, Blizzard's casting fill/glow/end burst masked round and scaled, gold ring and lit ring for every state texture, ConsolePort's proc flipbooks above the ring (LibButtonGlow's square glow made invisible), interrupt as a round flash, square reticle hidden, charge numbers size 20, ring shrinks on tap or click, /ft efectos to show the glow on demand",
       "status": "in_progress",
-      "verification": "Offline: init.sh (mock tests). Not tested in game: ring centring and sharpness at button size, glow look, tap feedback on touch, casting effects on round buttons (interrupt border and reticle are Blizzard's square art)."
+      "verification": "Offline: init.sh (mock tests, art checksums and licence files). Not tested in game: whole look on the phone (ring, glow, cast fill, cooldowns, interrupt flash), whether any square layer is left."
     },
     {
       "id": "F2-fit-malibridge-controller",

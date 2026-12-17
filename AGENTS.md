@@ -9,6 +9,10 @@ Touch addon for WoW Forever 1.60.1 (Interface 16001) played on Android through M
   (LibStub, CallbackHandler-1.0, LibButtonGlow-1.0, LibActionButton-1.0; BSD/public domain).
   Keep `LICENSES.txt` up to date. ConsolePort (Artistic 2.0) is the reference for APIs that work
   on Forever; Forever behaves like the mainline (retail) API.
+- `ForeverTouch/Media/ConsolePort/` holds seven of ConsolePort 3.3.20's textures, unchanged, for the
+  round buttons (the user chose ConsolePort's look on 2026-12-17). Keep them byte-identical
+  (`tests/media.sha256`), keep `LICENSE.md` and `NOTICE.txt` next to them, and list any file added
+  or changed there (Artistic License 2.0, section 4). Copy no ConsolePort code.
 - Public remote: `origin` = github.com/JDis03/ForeverTouch (created 2026-12-15 at the user's request).
   Everything pushed is public: no secrets, personal data or Imito material. Push only commits
   that passed `./init.sh`.
