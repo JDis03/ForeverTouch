@@ -588,6 +588,7 @@ local function updateXP()
 		outOfCombat("toolbarsize", function() toolbar:SetSize(width, Layout.TOOLBAR_HANDLE_H) end, true)
 	end
 	toolbar.mark:SetShown(not shown)
+	toolbar.zone:SetShown(shown)
 	xpBar:SetShown(shown)
 	if not shown then return end
 	local cur, max = UnitXP("player") or 0, UnitXPMax("player") or 0
@@ -608,7 +609,7 @@ local function updateXP()
 	else
 		xpBar.rested:Hide()
 	end
-	xpBar.text:SetText(Layout.XPText(cur, max, rested, bigNumber))
+	xpBar.text:SetText(Layout.XPText(cur, max, rested, bigNumber, type(XP) == "string" and XP or nil))
 end
 
 -- Experience and rest state in the tooltip while the toolbar is open, as ConsolePort shows it
@@ -633,7 +634,8 @@ function showXPTooltip()
 		return t
 	end)
 	if not ok then return end
-	if GameTooltip_SetDefaultAnchor then GameTooltip_SetDefaultAnchor(GameTooltip, UIParent) end
+	-- Above the open row: the default place (bottom right) is where the ring is.
+	GameTooltip:SetOwner(strip, "ANCHOR_TOP")
 	GameTooltip:SetText(text)
 	GameTooltip:Show()
 	xpBar.tooltip = true
@@ -695,11 +697,21 @@ local function buildToolbar()
 	mark:SetPoint("CENTER")
 	mark:SetColorTexture(RING_COLOR[1], RING_COLOR[2], RING_COLOR[3], 0.45)
 	toolbar.mark = mark
+	-- The whole handle takes taps (24 high, easier for a finger than the 10-high bar), so a faint
+	-- grey band shows that zone while the experience bar is there, like ConsolePort's backdrop
+	-- behind its watch bar (Database.lua: '26606060').
+	local zone = toolbar:CreateTexture(nil, "BACKGROUND")
+	zone:SetAllPoints()
+	zone:SetColorTexture(0.376, 0.376, 0.376, 0.15)
+	zone:Hide()
+	toolbar.zone = zone
 	buildXPBar()
-	-- The row opens right above the handle, so the experience bar and its numbers stay in view.
-	-- It takes no taps itself; only its buttons do.
+	-- The row opens right above the handle, so the experience bar and its numbers stay in view,
+	-- and ends at the handle's centre, so it stays left of the ring at any scale (the ring grows
+	-- to the left from its corner). It takes no taps itself; only its buttons do.
 	strip = CreateFrame("Frame", "ForeverTouchToolbarMenu", toolbar)
-	strip:SetPoint("BOTTOM", toolbar, "TOP", 0, 0)
+	strip:SetPoint("BOTTOMRIGHT", toolbar, "TOP", 0, 0)
+	strip:SetClampedToScreen(true)
 	strip:SetSize(Layout.TOOLBAR_HANDLE_W, Layout.TOOLBAR_HANDLE_H)
 	strip:SetFrameStrata("HIGH")
 	local bg = strip:CreateTexture(nil, "BACKGROUND")

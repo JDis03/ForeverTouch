@@ -15,7 +15,9 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
 - 2026-12-17: first phone test of PR 6: bars 2 and 3 stayed on screen (only bar 1 was hidden).
   The user asked to hide them and to show the experience like ConsolePort's thin yellow bar
   (their screenshot). PR 6 now hides bars 2 and 3 and Blizzard's experience bar and makes the
-  toolbar's handle an experience bar; waits for a second phone test.
+  toolbar's handle an experience bar; waits for a second phone test. Before updating, drag the
+  spells and items on bars 2 and 3 onto the ring: their slots are on no ring page and vanish
+  from the screen.
 
 ## Decisions
 

@@ -164,10 +164,11 @@ Layout.TOOLBAR_HANDLE_W, Layout.TOOLBAR_HANDLE_H = 120, 24
 Layout.XP_BAR_W, Layout.XP_BAR_H = 720, 10
 
 -- Experience text, as ConsolePort writes it (XP: current / needed, and the rested part as a
--- percentage of the level when there is one). fmt formats the numbers (thousands separators).
-function Layout.XPText(cur, max, rested, fmt)
+-- percentage of the level when there is one). fmt formats the numbers (thousands separators);
+-- label is the client's own word for experience (Blizzard's global XP), "XP" if missing.
+function Layout.XPText(cur, max, rested, fmt, label)
 	fmt = fmt or tostring
-	local text = ("XP: %s / %s"):format(fmt(cur), fmt(max))
+	local text = ("%s: %s / %s"):format(label or "XP", fmt(cur), fmt(max))
 	local pct = (max and max > 0) and math.ceil((rested or 0) * 100 / max) or 0
 	if pct > 0 then text = text .. (" (+%d%%)"):format(pct) end
 	return text
