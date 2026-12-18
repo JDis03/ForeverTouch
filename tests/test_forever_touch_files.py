@@ -77,7 +77,7 @@ for line in (HERE / "media.sha256").read_text(encoding="utf-8").splitlines():
         digest, rel = line.split(None, 1)
         media_sums[rel.strip()] = digest
 media_dir = ADDON / "Media" / "ConsolePort"
-media_on_disk = {str(f.relative_to(ADDON)).replace("\\", "/") for f in media_dir.glob("*.blp")}
+media_on_disk = {str(f.relative_to(ADDON)).replace("\\", "/") for pattern in ("*.blp", "*.png") for f in media_dir.glob(pattern)}
 check(media_on_disk == set(media_sums), f"Media/ConsolePort art matches media.sha256 (extra {sorted(media_on_disk - set(media_sums))}, missing {sorted(set(media_sums) - media_on_disk)})")
 for rel, digest in sorted(media_sums.items()):
     f = ADDON / rel

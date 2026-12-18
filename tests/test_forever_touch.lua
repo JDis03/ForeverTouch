@@ -152,7 +152,8 @@ local REGION = { "SetPoint", "ClearAllPoints", "SetAllPoints", "SetSize", "GetSi
 	"Show", "Hide", "SetShown", "IsShown", "SetAlpha", "GetRect", "GetParent", "CreateAnimationGroup" }
 local KINDS = {
 	texture = { "SetTexture", "SetTexCoord", "SetVertexColor", "SetBlendMode", "SetColorTexture",
-		"AddMaskTexture", "RemoveMaskTexture", "SetAtlas", "SetDrawLayer", "SetDesaturated", "SetParent" },
+		"AddMaskTexture", "RemoveMaskTexture", "SetAtlas", "SetDrawLayer", "SetDesaturated", "SetParent",
+		"SetTexelSnappingBias", "SetSnapToPixelGrid" },
 	animgroup = { "CreateAnimation", "Play", "Stop", "IsPlaying", "SetLooping", "SetScript", "GetScript" },
 	animation = { "SetScaleFrom", "SetScaleTo", "SetFromAlpha", "SetToAlpha", "SetDuration", "SetSmoothing",
 		"SetTarget", "SetOrder", "SetFlipBookRows", "SetFlipBookColumns", "SetFlipBookFrames",
@@ -165,10 +166,10 @@ local KINDS = {
 		"SetClampedToScreen", "StartMoving", "StopMovingOrSizing", "EnableMouse", "RegisterForDrag",
 		"SetFrameStrata", "SetUserPlaced", "SetDontSavePosition", "Execute", "IsProtected",
 		"HookScript", "IsMouseOver", "SetParent", "UnregisterAllEvents", "GetChildren", "SetFrameLevel", "GetFrameLevel",
-		"SetUsingParentLevel" },
+		"SetUsingParentLevel", "GetFrameStrata" },
 }
 KINDS.button = { "RegisterForClicks", "SetHighlightTexture", "SetPushedTexture", "GetHighlightTexture",
-	"GetPushedTexture", "GetNormalTexture", "Click" }
+	"GetPushedTexture", "GetNormalTexture", "Click", "IsEnabled" }
 KINDS.checkbutton = { "GetCheckedTexture" }
 KINDS.statusbar = { "SetStatusBarTexture", "SetStatusBarColor", "SetMinMaxValues", "SetValue" }
 local INHERITS = { animgroup = {}, animation = {}, texture = { "region" }, mask = { "region" }, font = { "region" }, cooldown = { "region", "frame" },
@@ -257,6 +258,12 @@ function impl:SetDrawBling(v) self._bling = v end
 function impl:SetUseCircularEdge(v) self._circular = v end
 function impl:SetFlipBookFrames(n) self._frames = n end
 function impl:SetFrameLevel(l) self._level = l end
+function impl:SetFrameStrata(s) self._strata = s end
+function impl:EnableMouse(v) self._mouse = v end
+function impl:GetFrameStrata() return self._strata or "MEDIUM" end
+function impl:SetTexelSnappingBias(v) self._snapBias = v end
+function impl:SetSnapToPixelGrid(v) self._snapGrid = v end
+function impl:IsEnabled() return self._disabled ~= true end
 function impl:GetFrameLevel() return self._level or 1 end
 function impl:CreateAnimationGroup() local g = newObject("animgroup", nil, self); g._anims = {}; return g end
 function impl:CreateAnimation(kind) local a = newObject("animation", nil, self); a._type = kind; self._anims[#self._anims + 1] = a; return a end
@@ -427,6 +434,9 @@ blizz("Frame", "BagsBar", env.UIParent, 200, 40)
 rawset(env.BagsBar, "Layout", function() end)
 blizz("Button", "MainMenuBarBackpackButton", env.BagsBar, 40, 40)
 blizz("Button", "CharacterBag0Slot", env.BagsBar, 30, 30)
+-- Forever hides and disables the key ring when the character has none.
+blizz("Button", "KeyRingButton", env.BagsBar, 30, 30)
+env.KeyRingButton._shown, env.KeyRingButton._disabled = false, true
 for _, bar in ipairs({ "MultiBarBottomLeft", "MultiBarBottomRight" }) do
 	blizz("Frame", bar, env.UIParent, 500, 40):RegisterEvent("ACTIONBAR_SHOWGRID")
 	for i = 1, 12 do blizz("CheckButton", bar .. "Button" .. i, env[bar], 45, 45, "SecureActionButtonTemplate"):RegisterEvent("ACTIONBAR_SLOT_CHANGED") end
@@ -519,7 +529,21 @@ for _, b in ipairs({ labButtons[1], labButtons[7], env.ForeverTouchTarget, env.F
 	local slotParent = (b == labButtons[1] or b == labButtons[7]) and icon:GetParent() or b
 	local empty = emptySlot(slotParent)
 	check(empty and empty._masks[1] == mask and empty._desaturated and empty._sublevel == -8, name .. " empty slot is ConsolePort's, round")
+	check(ring._snapBias == 0 and ring._snapGrid == false and hl._snapBias == 0 and hl._snapGrid == false,
+		name .. " ring drawn without pixel snapping (ConsolePort's sharpness)")
+	local w, shadow = b:GetWidth(), b.ftShadow
+	local sp = shadow and shadow._points[1]
+	check(shadow and shadow._file == MEDIA .. "Shadow" and shadow:GetParent() == b:GetParent() and shadow._layer == "BACKGROUND"
+		and shadow._sublevel == 7 and shadow._alpha == 0.3 and near(shadow._w, w * 82 / 64) and near(shadow._h, w * 82 / 64)
+		and sp[1] == "CENTER" and sp[2] == b and sp[3] == "CENTER" and sp[4] == 0 and near(sp[5], -w * 6 / 64),
+		name .. " has ConsolePort's soft shadow under it, on its parent")
+	b._scripts.OnHide(b)
+	local hidden = shadow and shadow._shown == false
+	b._scripts.OnShow(b)
+	check(hidden and shadow._shown == true, name .. " shadow hides and shows with the button")
 end
+check(env.ForeverTouchBags.icon._file == MEDIA .. "Bags.png" and env.ForeverTouchMap.icon._file == MEDIA .. "Map.png"
+	and env.ForeverTouchMenu.icon._file == MEDIA .. "Menu.png", "utility row uses ConsolePort's bag, map and menu icons")
 
 local b1 = labButtons[1]
 check(b1._level == 5 and b1.icon:GetParent()._level == 3, "icon on its own frame below the button (ConsolePort's layers)")
@@ -594,7 +618,19 @@ check(calls.protectedInCombat == 0, "glow, tap and cast feedback change nothing 
 inCombat = false
 check(labButtons[1]._attrs.buttonlock == true, "button lock follows lockActionBars")
 check(env.ForeverTouchTarget._attrs.type == "macro" and env.ForeverTouchTarget._attrs.macrotext == "/targetenemy", "target button")
-check(env.ForeverTouchMenu._attrs.type == "click" and env.ForeverTouchMenu._attrs.clickbutton == env.MainMenuMicroButton, "menu proxies the micro button")
+-- The gear: Blizzard's own game menu button sits invisible on top of it, so a tap is a click on it.
+local gear, mmb = env.ForeverTouchMenu, env.MainMenuMicroButton
+check(gear._attrs.type == nil and gear._mouse == false, "the gear itself takes no taps and is not a click proxy")
+check(mmb._parent == gear and mmb._allPoints == gear and mmb._alpha == 0 and mmb._level > gear:GetFrameLevel()
+	and mmb._strata == gear:GetFrameStrata(), "Blizzard's game menu button lies invisible on top of the gear")
+mmb:SetAlpha(1); mmb._scripts.OnEnable(mmb)
+check(mmb._alpha == 0, "stays invisible when Blizzard enables it again")
+mmb:SetAlpha(0.5); mmb._scripts.OnDisable(mmb)
+check(mmb._alpha == 0, "and when Blizzard disables it")
+gear.ftArt.press:Stop()
+mmb._scripts.OnMouseDown(mmb)
+check(gear.ftArt.press:IsPlaying(), "a tap on it makes the gear's ring spring")
+gear.ftArt.press:Stop()
 check(env.ForeverTouchBags._scripts.OnClick ~= nil and env.ForeverTouchMap._scripts.OnClick ~= nil, "bags and map buttons")
 
 -- Blizzard bars and the menu/bags toolbar.
@@ -604,15 +640,17 @@ check(hiddenP ~= env.UIParent and hiddenP._shown == false, "main bar moved into 
 check(env.MainActionBar._ev.PLAYER_REGEN_ENABLED == nil and env.MainActionBar._ev.ACTIONBAR_SHOWGRID == nil, "main bar no longer reacts to combat or dragging")
 check(env.ActionButton1._attrs.statehidden == true and env.ActionButton12._shown == false and next(env.ActionButton1._ev) == nil, "Blizzard action buttons hidden and quiet")
 check(env.GamepadMainActionBarFrame._parent == hiddenP and env.MicroMenu._parent == hiddenP and env.BagsBar._parent == hiddenP, "gamepad bar, micro menu and bag bar hidden")
-check(env.CharacterMicroButton._parent == strip and env.MainMenuMicroButton._parent == strip and env.CharacterBag0Slot._parent == strip
+check(env.CharacterMicroButton._parent == strip and env.CharacterBag0Slot._parent == strip
 	and env.MainMenuBarBackpackButton._parent == strip, "micro menu and bag slots moved into the toolbar")
+check(env.MainMenuMicroButton._parent == env.ForeverTouchMenu, "the game menu button stays on the gear, not in the row")
+check(env.KeyRingButton._shown == false, "a key ring Blizzard hid stays hidden")
 check(near(env.MainMenuBarBackpackButton._scale, L.TOOLBAR_BAG_SIZE / 40) and near(env.CharacterBag0Slot._scale, L.TOOLBAR_BAG_SIZE / 30), "bag slots sized for the toolbar")
 local cp = env.CharacterMicroButton._points[#env.CharacterMicroButton._points]
 local tp = env.TalentMicroButton._points[#env.TalentMicroButton._points]
 local bp = env.MainMenuBarBackpackButton._points[#env.MainMenuBarBackpackButton._points]
 check(cp[4] == L.TOOLBAR_PAD and tp[4] == L.TOOLBAR_PAD + 32 + L.TOOLBAR_GAP, "menu buttons in Blizzard's order")
-check(near(bp[4] * env.MainMenuBarBackpackButton._scale, L.TOOLBAR_PAD + 3 * (32 + L.TOOLBAR_GAP) + 36 + L.TOOLBAR_GAP), "backpack last, after the bag slot")
-local _, rowW, rowH = L.Row({ 32, 32, 32, 36, 36 }, { 40, 40, 40, 36, 36 })
+check(near(bp[4] * env.MainMenuBarBackpackButton._scale, L.TOOLBAR_PAD + 2 * (32 + L.TOOLBAR_GAP) + 36 + L.TOOLBAR_GAP), "backpack last, after the bag slot")
+local _, rowW, rowH = L.Row({ 32, 32, 36, 36 }, { 40, 40, 36, 36 })
 check(near(strip._w, rowW) and near(strip._h, rowH), "the row has its buttons' size")
 check(zone._w == L.XP_BAR_W and zone._h == L.TOOLBAR_HANDLE_H, "while levelling, the handle is as wide as the experience bar")
 local sp = strip._points[#strip._points]
@@ -693,10 +731,17 @@ env.CharacterMicroButton._points = { "MARK" }
 env.UpdateMicroButtons(); env.UpdateMicroButtons()
 check(env.ActionButton1._ev.MARK == true, "Blizzard action buttons are hidden only once")
 check(env.CharacterMicroButton._points[1] == "MARK", "the row is not laid out again when nothing changed")
+-- Blizzard's bag bar layout anchors the bag slots to its hidden bar: the row is laid out again.
+env.CharacterBag0Slot._points = { "MARK" }
+env.BagsBar:Layout()
+local bagP = env.CharacterBag0Slot._points[#env.CharacterBag0Slot._points]
+check(bagP and bagP[1] == "BOTTOMLEFT" and bagP[2] == strip, "bag slots laid out again after Blizzard's bag bar layout")
+check(env.KeyRingButton._shown == false, "the hidden key ring stays hidden after it")
 
 -- Blizzard moves the micro buttons back (vehicle, its own layout) or shows its bars again.
 env.UpdateMicroButtonsParent(env.MicroMenu)
 check(env.CharacterMicroButton._parent == strip and env.TalentMicroButton._parent == strip, "micro buttons taken back")
+check(env.MainMenuMicroButton._parent == env.ForeverTouchMenu and env.MainMenuMicroButton._alpha == 0, "game menu button back on the gear, invisible")
 local cp2 = env.CharacterMicroButton._points[#env.CharacterMicroButton._points]
 check(cp2 and cp2[1] == "BOTTOMLEFT" and cp2[4] == L.TOOLBAR_PAD, "buttons taken back are laid out again")
 env.MainActionBar:Show()
@@ -706,7 +751,8 @@ env.GamepadMainActionBarFrame:SetParent(env.UIParent) -- Blizzard put it back (o
 inCombat = true
 local chatN, protN = #calls.chat, calls.protectedInCombat
 env.UpdateMicroButtonsParent(env.MicroMenu)
-check(env.CharacterMicroButton._parent == strip and calls.protectedInCombat == protN, "micro buttons taken back in combat without protected calls")
+check(env.CharacterMicroButton._parent == strip and env.MainMenuMicroButton._parent == env.ForeverTouchMenu
+	and calls.protectedInCombat == protN, "micro buttons taken back in combat without protected calls")
 env.GamepadMainActionBarFrame:Show() -- Blizzard's own Show counts once; ours must add nothing
 check(env.GamepadMainActionBarFrame._parent == env.UIParent and calls.protectedInCombat == protN + 1, "protected bar waits for the end of combat")
 check(#calls.chat == chatN, "Blizzard's own changes in combat print nothing")
