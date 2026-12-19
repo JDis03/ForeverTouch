@@ -3,6 +3,11 @@
 **Verified**: ./init.sh OK (Lua 230/230, files 93/93, deploy 10/10); the test now compares with width × scale and fails on the old code (ForeverTouchButton1 and 7); buildActions sets the scale before trySkin (Core.lua:518-525). Not tested in game.
 **Completed**: none
 ---
+## 2026-12-19 07:57 — ForeverTouch
+**Summary**: Re-reviewed PR #9 fix b053128 (shadow sized with GetScale), deployed PR #9 head to the phone unmerged for the requested phone test, and found the cause of the 'too many AddOn errors' warning: 75 taint errors (SetCooldown secret values) in Blizzard action/gamepad buttons in Logs/General.log; posted analysis on PR #9.
+**Verified**: ./init.sh OK on b053128 worktree (230/230, 93/93, 10/10); read fix diff; merge-tree shows only progress.md conflicts; adb pulled Logs and WTF read-only: 75 [E][Lua] lines with stacks, AddOns.txt shows only ForeverTouch loadable; read Forever 1.60.1 source ActionButton.lua 230-233/534-560/870-912, EditMode HideOverride, GamepadActionBars ActionBarButton.lua; Bartender4 HideBlizzard.lua. deploy.sh pushed 24 files, phone sha256 of Core.lua/Shadow.blp/Menu.png match PR head. Taint line not confirmed (no taint.log yet). Not tested in game.
+**Completed**: none
+---
 ## 2026-12-19 07:42 — ForeverTouch
 **Summary**: Reviewed PR #9 (gear is Blizzard's MainMenuMicroButton laid invisible on our button, ConsolePort bag/map/menu icons and shadow, sharp rings, bag row fixes). Posted review: should-fix shadow sized from unscaled LAB width (hidden on ring buttons); minors: gear tooltip on touch, dead _G hooks. Not merged.
 **Verified**: ./init.sh OK on pull/9/head 6332fcb in a temp worktree (Lua 230/230, files 93/93, deploy 10/10); 4 new ConsolePort files sha256 match seblindfors/ConsolePort aafe828; ConsolePort Bindings.lua uses .png names; sparse-cloned Gethe/wow-ui-source 1.60.1 and read MainMenuBarMicroButtons.lua (OnClick IsMouseOver, OnEnable/OnDisable alpha), GameMenuFrame.lua OnShow->InitButtons, MicroMenuContainer.lua (AddButton only in OnLoad), ActionButtonTemplate.xml Size 45. Review comment posted (issuecomment-7865563933). Nothing deployed or tested in game.
