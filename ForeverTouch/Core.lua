@@ -422,12 +422,13 @@ end
 -- ConsolePort's soft shadow under a round button (Database.lua:455, Cluster.lua:201-231 and
 -- 341-345): a texture on the button's parent, so it lies under every button, 82/64 of the
 -- button's size, at 0.3 alpha, a little lower (6 px for ConsolePort's 64 px button, scaled here
--- to each button's size), and shown and hidden with the button.
+-- to each button's size), and shown and hidden with the button. The ring buttons are scaled
+-- (buildActions), so the size is taken in the parent's units.
 local SHADOW_SIZE, SHADOW_ALPHA, SHADOW_DROP = 82 / 64, 0.3, 6 / 64
 local function dropShadow(button)
 	local parent = button:GetParent()
 	if not parent or button.ftShadow then return end
-	local size = button:GetWidth()
+	local size = button:GetWidth() * button:GetScale()
 	local shadow = parent:CreateTexture(nil, "BACKGROUND", nil, 7)
 	shadow:SetTexture(CP_ART.shadow)
 	sharp(shadow)
@@ -622,7 +623,9 @@ local function buildMenuButton()
 		local art = slot.ftArt
 		if art and not art.press:IsPlaying() then art.press:Play() end
 	end)
-	-- Blizzard moves the micro buttons back to its menu (vehicles, pet battles, its layout).
+	-- Safety net: in Forever 1.60.1 neither is a global (OverrideMicroMenuPosition is a MicroMenu
+	-- method that moves the whole menu) and the micro menu adds its buttons only once, on load
+	-- (MicroMenuContainer.lua:60-108), so the button stays here. Kept for clients that have them.
 	for _, fn in ipairs({ "UpdateMicroButtonsParent", "OverrideMicroMenuPosition" }) do
 		if type(_G[fn]) == "function" then hooksecurefunc(fn, placeMenuButton) end
 	end
@@ -837,8 +840,8 @@ local function take(button, kind)
 	if kind == "bag" then
 		local h = button:GetHeight()
 		if h and h > 0 then button:SetScale(Layout.TOOLBAR_BAG_SIZE / h) end
-		-- Blizzard hides and disables the key ring when the character has none
-		-- (Camelot MainMenuBarBagButtons.lua:117-120): leave it hidden then.
+		-- A slot Blizzard disabled should not show, like the key ring when the character has
+		-- none (Camelot MainMenuBarBagButtons.lua:117-120): leave it hidden then.
 		if not button.IsEnabled or button:IsEnabled() then button:Show() end
 	end
 	if not hooked[button] then

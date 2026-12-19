@@ -531,7 +531,7 @@ for _, b in ipairs({ labButtons[1], labButtons[7], env.ForeverTouchTarget, env.F
 	check(empty and empty._masks[1] == mask and empty._desaturated and empty._sublevel == -8, name .. " empty slot is ConsolePort's, round")
 	check(ring._snapBias == 0 and ring._snapGrid == false and hl._snapBias == 0 and hl._snapGrid == false,
 		name .. " ring drawn without pixel snapping (ConsolePort's sharpness)")
-	local w, shadow = b:GetWidth(), b.ftShadow
+	local w, shadow = b:GetWidth() * b:GetScale(), b.ftShadow -- the ring buttons are scaled
 	local sp = shadow and shadow._points[1]
 	check(shadow and shadow._file == MEDIA .. "Shadow" and shadow:GetParent() == b:GetParent() and shadow._layer == "BACKGROUND"
 		and shadow._sublevel == 7 and shadow._alpha == 0.3 and near(shadow._w, w * 82 / 64) and near(shadow._h, w * 82 / 64)
