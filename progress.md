@@ -1,3 +1,8 @@
+## 2026-12-19 08:12 — ForeverTouch
+**Summary**: Read the phone logs after the PR #9 test: 64 Lua errors (58 SetCooldown secret-value taint, 3 StatusTrackingManager:228 nil from reparented status containers, 3 Edit Mode secret compares) and taint.log blaming ForeverTouch (ClearTarget blocked in Edit Mode; origins Show hook and ClearFrameSnap). Posted causes and fixes on PR #9 for a separate PR.
+**Verified**: adb pull (read-only) of _forever_/Logs: General.log 64 [E] lines with stacks counted by type and time; taint.log 226 lines read in full; checked Forever 1.60.1 source StatusTrackingManager.lua:215-235 and EditModeSystemTemplates.lua:708-735 against Core.lua hideFrame/STATUS_BARS/hookBlizzard. No Logout/Quit block in taint.log. SetCooldown origin not confirmed. No code changed.
+**Completed**: none
+---
 ## 2026-12-19 07:57 — ForeverTouch
 **Summary**: Re-reviewed PR #9 fix b053128 (shadow sized with GetScale), deployed PR #9 head to the phone unmerged for the requested phone test, and found the cause of the 'too many AddOn errors' warning: 75 taint errors (SetCooldown secret values) in Blizzard action/gamepad buttons in Logs/General.log; posted analysis on PR #9.
 **Verified**: ./init.sh OK on b053128 worktree (230/230, 93/93, 10/10); read fix diff; merge-tree shows only progress.md conflicts; adb pulled Logs and WTF read-only: 75 [E][Lua] lines with stacks, AddOns.txt shows only ForeverTouch loadable; read Forever 1.60.1 source ActionButton.lua 230-233/534-560/870-912, EditMode HideOverride, GamepadActionBars ActionBarButton.lua; Bartender4 HideBlizzard.lua. deploy.sh pushed 24 files, phone sha256 of Core.lua/Shadow.blp/Menu.png match PR head. Taint line not confirmed (no taint.log yet). Not tested in game.
