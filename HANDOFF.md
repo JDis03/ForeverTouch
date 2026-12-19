@@ -18,6 +18,13 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   toolbar's handle an experience bar; waits for a second phone test. Before updating, drag the
   spells and items on bars 2 and 3 onto the ring: their slots are on no ring page and vanish
   from the screen.
+- 2026-12-18: the user tested main after PR 8 ("ya se ve mejor y funciona") but the game showed
+  Blizzard's "too many AddOn errors" warning, the gear did nothing and the utility icons looked
+  like Imito's. A new PR (branch claude/rosca-iconos-sombra) makes the gear Blizzard's own game
+  menu button, uses ConsolePort's bag, map and menu icons, turns off pixel snapping on the ring,
+  adds ConsolePort's soft shadow and fixes two toolbar bugs (bag slots after Blizzard's bag bar
+  layout, a hidden key ring shown). The Lua error text is still unknown: ask for a screenshot with
+  `/console scriptErrors 1` and `/reload`.
 
 ## Decisions
 
@@ -25,6 +32,10 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   health check (`init.sh`), deploy script and feature list.
 - The repo is public (the user's choice). Push only commits that passed `./init.sh`.
 - `progress.md` (session log written by the memory server) is committed with each session's work.
+- The game menu is never opened from addon code (ShowUIPanel, ToggleGameMenu or a secure click
+  proxy): opened by an addon, GameMenuFrame builds its buttons in addon code and the game then
+  blocks Log Out and Exit Game. The gear is Blizzard's MainMenuMicroButton, moved invisible on
+  top of our round button (2026-12-18).
 
 ## Learnings
 
