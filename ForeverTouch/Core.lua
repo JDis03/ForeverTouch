@@ -660,17 +660,48 @@ local function blocked(frame)
 	return InCombatLockdown() and frame.IsProtected and frame:IsProtected()
 end
 
+-- Hiding Blizzard's bars the way ConsolePort 3.3.20 does on Forever without errors
+-- (ConsolePort_Bar/Controller/Blizzard/Mainline.lua:1-116; own code). Edit Mode replaces Hide on
+-- its bars (EditModeActionBarMixin:HideOverride, ActionBar.lua:280 and 326-336), and that runs
+-- Edit Mode code from the addon: every field it writes becomes tainted, and Blizzard's buttons
+-- then fail with secret values (SetCooldown) or block actions. So the frame type's own methods
+-- are called instead of the frame's fields, the shown state Blizzard keeps is cleared, and the
+-- hidden buttons' attribute is set without running their handler.
+local frameMethods = GetFrameMetatable and GetFrameMetatable().__index
+local function base(frame, method, ...)
+	local fn = frameMethods and frameMethods[method] or frame[method]
+	return fn(frame, ...)
+end
+
+-- Clears a key that addon code may have written on a Blizzard table, as ConsolePort does
+-- (CPAPI.Purge, ConsolePort/Utils/Utils.lua:255-266): set it to nil, then touch numeric keys
+-- until the game reports the key as secure again.
+local PURGE_PROBE, PURGE_LIMIT = "__ftPurge", 100000
+local function purge(t, key)
+	if type(t) ~= "table" then return end
+	t[key] = nil
+	if not issecurevariable then return end
+	local probe = type(key) == "string" and key or PURGE_PROBE
+	if probe ~= key then t[probe] = nil end
+	local i = 42
+	repeat
+		if t[i] == nil then t[i] = nil end
+		i = i + 1
+	until issecurevariable(t, probe) or i > PURGE_LIMIT
+end
+
 -- events: a list of events to stop, or true to stop them all.
 local function hideFrame(frame, events)
 	if not frame or frame:GetParent() == hiddenParent then return true end
 	if blocked(frame) then return false end
 	if events == true then
-		frame:UnregisterAllEvents()
+		base(frame, "UnregisterAllEvents")
 	elseif events then
-		for _, e in ipairs(events) do frame:UnregisterEvent(e) end
+		for _, e in ipairs(events) do base(frame, "UnregisterEvent", e) end
 	end
-	frame:Hide()
-	frame:SetParent(hiddenParent)
+	purge(frame, "isShownExternal")
+	base(frame, "Hide")
+	base(frame, "SetParent", hiddenParent)
 	return true
 end
 
@@ -680,27 +711,52 @@ local MAIN_BAR_EVENTS = { "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "ACTI
 -- Action bars 2 and 3 (bottom left and bottom right): ConsolePort hides them by default too.
 local MULTI_BARS = { "MultiBarBottomLeft", "MultiBarBottomRight" }
 -- Blizzard's experience and reputation bars; the toolbar's handle shows the experience instead.
--- StatusTrackingBarManager is the frame ConsolePort hides; newer mainline clients keep the bars
--- in the two containers (nothing happens where a frame does not exist).
-local STATUS_BARS = { "StatusTrackingBarManager", "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" }
+-- Only their manager is hidden, as ConsolePort does: the two containers inside it ask their
+-- parent to lay them out (StatusTrackingManager.lua:222-228), so they must stay in it.
+local STATUS_BARS = { "StatusTrackingBarManager" }
 
 -- Blizzard's buttons of a hidden bar: hidden once and without events, so nothing shows them.
+-- statehidden is set without the button's handler, which would update the action from addon
+-- code (ActionButton.lua:534-560); the button leaves Blizzard's event and update lists.
+local hiddenButtons = {}
 local function hideButtons(prefix)
 	local ok = true
 	for i = 1, 12 do
 		local b = _G[prefix .. i]
-		if b and not b.ftHidden then
+		if b and not hiddenButtons[b] then
 			if blocked(b) then
 				ok = false
 			else
-				b:Hide()
-				b:UnregisterAllEvents()
-				b:SetAttribute("statehidden", true)
-				b.ftHidden = true
+				base(b, "Hide")
+				base(b, "UnregisterAllEvents")
+				if frameMethods and frameMethods.SetAttributeNoHandler then
+					frameMethods.SetAttributeNoHandler(b, "statehidden", true)
+				else
+					b:SetAttribute("statehidden", true)
+				end
+				for _, dispatcher in ipairs({ _G.ActionBarActionEventsFrame, _G.ActionBarButtonUpdateFrame }) do
+					if dispatcher then purge(dispatcher.frames, b) end
+				end
+				hiddenButtons[b] = true
 			end
 		end
 	end
 	return ok
+end
+
+-- Forever's own gamepad bar: hidden in place, not moved, and hidden again when Blizzard shows it
+-- (interface style changes, its binding editor), after combat when it is protected
+-- (ConsolePort Mainline.lua:118-146).
+local hideGamepadBar
+function hideGamepadBar()
+	local frame = _G.GamepadMainActionBarFrame
+	if not frame or not frame:IsShown() then return true end
+	if blocked(frame) then
+		outOfCombat("gamepadBar", hideGamepadBar, true)
+		return true
+	end
+	base(frame, "Hide")
+	return true
 end
 
 local function hideBlizzardBars()
@@ -711,9 +767,10 @@ local function hideBlizzardBars()
 		ok = hideButtons(name .. "Button") and ok
 	end
 	for _, name in ipairs(STATUS_BARS) do ok = hideFrame(_G[name]) and ok end
-	ok = hideFrame(_G.GamepadMainActionBarFrame) and ok
-	ok = hideFrame(_G.MicroMenu) and ok
-	ok = hideFrame(_G.BagsBar) and ok
+	hideGamepadBar()
+	-- On Forever ConsolePort also stops the micro menu's and bag bar's events (Mainline.lua:80-92).
+	ok = hideFrame(_G.MicroMenu, true) and ok
+	ok = hideFrame(_G.BagsBar, true) and ok
 	ok = hideFrame(_G.BagBarExpandToggle) and ok
 	return ok
 end
@@ -882,7 +939,6 @@ local function retake() if hudApplied then takeButtons() end end
 -- Blizzard's bag bar layout anchors the bag slots to its own (hidden) bar again without changing
 -- their parent, so the row must be laid out again even when the same buttons are shown.
 local function relayout() lastRow = nil; retake() end
-local function rehide(frame) if hudApplied and frame:GetParent() ~= hiddenParent then outOfCombat("hud", takeButtons, true) end end
 
 local function hookBlizzard()
 	for _, fn in ipairs({ "UpdateMicroButtonsParent", "OverrideMicroMenuPosition", "UpdateMicroButtons" }) do
@@ -891,14 +947,10 @@ local function hookBlizzard()
 	if _G.BagsBar and _G.BagsBar.Layout then hooksecurefunc(_G.BagsBar, "Layout", relayout) end
 	local manager = _G.MainMenuBarBagManager
 	if manager and manager.OnExpandBarChanged then hooksecurefunc(manager, "OnExpandBarChanged", relayout) end
-	local names = { "MainActionBar", "MainMenuBar", "GamepadMainActionBarFrame", "MicroMenu", "BagsBar" }
-	for _, list in ipairs({ MULTI_BARS, STATUS_BARS }) do
-		for _, name in ipairs(list) do names[#names + 1] = name end
-	end
-	for _, name in ipairs(names) do
-		local frame = _G[name]
-		if frame and frame.Show then hooksecurefunc(frame, "Show", rehide) end
-	end
+	-- The hidden bars stay inside the hidden frame whatever Blizzard shows (Edit Mode shows its
+	-- bars when it opens), so nothing runs then. ConsolePort hooks only the gamepad bar's Show.
+	local pad = _G.GamepadMainActionBarFrame
+	if pad and pad.Show then hooksecurefunc(pad, "Show", function() if hudApplied then hideGamepadBar() end end) end
 end
 
 -- Experience bar ---------------------------------------------------------------------

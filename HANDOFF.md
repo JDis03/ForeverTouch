@@ -36,6 +36,12 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   proxy): opened by an addon, GameMenuFrame builds its buttons in addon code and the game then
   blocks Log Out and Exit Game. The gear is Blizzard's MainMenuMicroButton, moved invisible on
   top of our round button (2026-12-18).
+- Blizzard's bars are hidden the way ConsolePort 3.3.20 hides them on Forever, where the user saw
+  no errors (ConsolePort_Bar/Controller/Blizzard/Mainline.lua): the frame type's own methods
+  (GetFrameMetatable().__index) instead of Edit Mode's Hide override, isShownExternal purged,
+  statehidden set with SetAttributeNoHandler, the buttons purged from Blizzard's dispatchers, only
+  StatusTrackingBarManager hidden, the gamepad bar hidden in place, and no Show hooks except the
+  gamepad bar's (2026-12-19, after the phone's taint.log blamed ForeverTouch).
 
 ## Learnings
 

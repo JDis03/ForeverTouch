@@ -166,7 +166,7 @@ local KINDS = {
 		"SetClampedToScreen", "StartMoving", "StopMovingOrSizing", "EnableMouse", "RegisterForDrag",
 		"SetFrameStrata", "SetUserPlaced", "SetDontSavePosition", "Execute", "IsProtected",
 		"HookScript", "IsMouseOver", "SetParent", "UnregisterAllEvents", "GetChildren", "SetFrameLevel", "GetFrameLevel",
-		"SetUsingParentLevel", "GetFrameStrata" },
+		"SetUsingParentLevel", "GetFrameStrata", "SetAttributeNoHandler" },
 }
 KINDS.button = { "RegisterForClicks", "SetHighlightTexture", "SetPushedTexture", "GetHighlightTexture",
 	"GetPushedTexture", "GetNormalTexture", "Click", "IsEnabled" }
@@ -189,7 +189,8 @@ end
 
 local newObject -- defined below; impl methods create child regions
 local impl = {}
-function impl:SetAttribute(k, v) self._attrs[k] = v end
+function impl:SetAttribute(k, v) self._attrs[k] = v; self._handled = (self._handled or 0) + 1 end
+function impl:SetAttributeNoHandler(k, v) self._attrs[k] = v end
 function impl:GetAttribute(k) return self._attrs[k] end
 function impl:SetScript(k, f) self._scripts[k] = f end
 function impl:GetScript(k) return self._scripts[k] end
@@ -315,6 +316,15 @@ end
 
 local env = setmetatable({}, { __index = _G })
 env._G = env
+-- The frame type's own methods, past any method a frame has as a field (Edit Mode's Hide
+-- override): GetFrameMetatable().__index, as in game.
+env.GetFrameMetatable = function()
+	return { __index = setmetatable({}, { __index = function(_, k)
+		return function(self, ...) return getmetatable(self).__index(self, k)(self, ...) end
+	end }) }
+end
+local secureChecks = 0
+env.issecurevariable = function() secureChecks = secureChecks + 1; return secureChecks % 3 == 0 end
 env.UIParent = newObject("frame", "UIParent")
 env.UIParent._w, env.UIParent._h = 1663, 768
 env.DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) calls.chat[#calls.chat + 1] = m end }
@@ -421,12 +431,20 @@ local function blizz(kind, name, parent, w, h, template)
 	return o
 end
 blizz("Frame", "MainActionBar", env.UIParent, 500, 40)
+-- Edit Mode replaces Hide on its bars (EditModeActionBarMixin:HideOverride) and keeps their
+-- shown state in isShownExternal; neither may run or stay from addon code.
+local editModeHides = 0
+for _, name in ipairs({ "MainActionBar" }) do
+	rawset(env[name], "Hide", function(self) editModeHides = editModeHides + 1; self.isShownExternal = false; self._shown = false end)
+	env[name].isShownExternal = true
+end
 env.MainActionBar:RegisterEvent("PLAYER_REGEN_ENABLED"); env.MainActionBar:RegisterEvent("ACTIONBAR_SHOWGRID")
 for i = 1, 12 do
 	local b = blizz("CheckButton", "ActionButton" .. i, env.MainActionBar, 45, 45, "SecureActionButtonTemplate")
 	b:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
 end
 blizz("Frame", "GamepadMainActionBarFrame", env.UIParent, 300, 80)
+rawset(env.GamepadMainActionBarFrame, "Hide", function(self) editModeHides = editModeHides + 1; self._shown = false end)
 blizz("Frame", "MicroMenu", env.UIParent, 300, 40)
 local microOrder = { "CharacterMicroButton", "TalentMicroButton", "MainMenuMicroButton" }
 for i, name in ipairs(microOrder) do blizz("Button", name, env.MicroMenu, 32, 40).layoutIndex = i end
@@ -442,6 +460,12 @@ for _, bar in ipairs({ "MultiBarBottomLeft", "MultiBarBottomRight" }) do
 	for i = 1, 12 do blizz("CheckButton", bar .. "Button" .. i, env[bar], 45, 45, "SecureActionButtonTemplate"):RegisterEvent("ACTIONBAR_SLOT_CHANGED") end
 end
 blizz("Frame", "StatusTrackingBarManager", env.UIParent, 800, 14)
+blizz("Frame", "MainStatusTrackingBarContainer", env.StatusTrackingBarManager, 800, 14)
+blizz("Frame", "SecondaryStatusTrackingBarContainer", env.StatusTrackingBarManager, 800, 14)
+env.MicroMenu:RegisterEvent("PLAYER_LEVEL_CHANGED"); env.BagsBar:RegisterEvent("BAG_UPDATE")
+-- Blizzard's dispatchers that drive its action buttons (ActionButton.lua:253-375).
+env.ActionBarActionEventsFrame = { frames = { [env.ActionButton1] = env.ActionButton1 } }
+env.ActionBarButtonUpdateFrame = { frames = { [env.ActionButton2] = env.ActionButton2 } }
 -- Experience: level 26 of 60, 6502 of 11400 with 570 rested (the user's ConsolePort screenshot).
 local player = { level = 26, xp = 6502, xpMax = 11400, rested = 570 }
 env.UnitLevel = function() return player.level end
@@ -639,7 +663,16 @@ local hiddenP = env.MainActionBar._parent
 check(hiddenP ~= env.UIParent and hiddenP._shown == false, "main bar moved into a hidden frame")
 check(env.MainActionBar._ev.PLAYER_REGEN_ENABLED == nil and env.MainActionBar._ev.ACTIONBAR_SHOWGRID == nil, "main bar no longer reacts to combat or dragging")
 check(env.ActionButton1._attrs.statehidden == true and env.ActionButton12._shown == false and next(env.ActionButton1._ev) == nil, "Blizzard action buttons hidden and quiet")
-check(env.GamepadMainActionBarFrame._parent == hiddenP and env.MicroMenu._parent == hiddenP and env.BagsBar._parent == hiddenP, "gamepad bar, micro menu and bag bar hidden")
+check(env.ActionButton1._handled == nil and env.MultiBarBottomLeftButton3._handled == nil, "statehidden set without the button's handler (no action update from addon code)")
+check(env.ActionBarActionEventsFrame.frames[env.ActionButton1] == nil and env.ActionBarButtonUpdateFrame.frames[env.ActionButton2] == nil,
+	"hidden buttons left Blizzard's event and update lists")
+check(editModeHides == 0, "Edit Mode's Hide override never runs from addon code (the frame type's Hide is used)")
+check(env.MainActionBar.isShownExternal == nil, "Edit Mode's shown state cleared")
+check(env.GamepadMainActionBarFrame._parent == env.UIParent and env.GamepadMainActionBarFrame._shown == false, "gamepad bar hidden in place, like ConsolePort")
+check(env.MicroMenu._parent == hiddenP and env.BagsBar._parent == hiddenP and next(env.MicroMenu._ev) == nil and next(env.BagsBar._ev) == nil,
+	"micro menu and bag bar hidden without their events")
+check(env.StatusTrackingBarManager._parent == hiddenP and env.MainStatusTrackingBarContainer._parent == env.StatusTrackingBarManager
+	and env.SecondaryStatusTrackingBarContainer._parent == env.StatusTrackingBarManager, "only the status bar manager is hidden; its bars stay in it")
 check(env.CharacterMicroButton._parent == strip and env.CharacterBag0Slot._parent == strip
 	and env.MainMenuBarBackpackButton._parent == strip, "micro menu and bag slots moved into the toolbar")
 check(env.MainMenuMicroButton._parent == env.ForeverTouchMenu, "the game menu button stays on the gear, not in the row")
@@ -746,19 +779,26 @@ local cp2 = env.CharacterMicroButton._points[#env.CharacterMicroButton._points]
 check(cp2 and cp2[1] == "BOTTOMLEFT" and cp2[4] == L.TOOLBAR_PAD, "buttons taken back are laid out again")
 env.MainActionBar:Show()
 check(env.MainActionBar._parent == hiddenP, "main bar shown by Blizzard stays inside the hidden frame")
+-- Edit Mode shows its bars when it opens: nothing of ours runs then.
+local takenBefore = env.CharacterMicroButton._points
+env.MainStatusTrackingBarContainer:Show(); env.MultiBarBottomLeft:Show(); env.MainActionBar:Show()
+check(env.CharacterMicroButton._points == takenBefore and editModeHides == 0 and rawget(env.MainActionBar, "Show") == nil
+	and rawget(env.MainStatusTrackingBarContainer, "Show") == nil and rawget(env.MultiBarBottomLeft, "Show") == nil,
+	"Blizzard showing its hidden bars runs none of our code")
+env.GamepadMainActionBarFrame:Show()
+check(env.GamepadMainActionBarFrame._shown == false and editModeHides == 0, "gamepad bar hidden again when Blizzard shows it")
 env.GamepadMainActionBarFrame._protected = true
-env.GamepadMainActionBarFrame:SetParent(env.UIParent) -- Blizzard put it back (out of combat)
 inCombat = true
 local chatN, protN = #calls.chat, calls.protectedInCombat
 env.UpdateMicroButtonsParent(env.MicroMenu)
 check(env.CharacterMicroButton._parent == strip and env.MainMenuMicroButton._parent == env.ForeverTouchMenu
 	and calls.protectedInCombat == protN, "micro buttons taken back in combat without protected calls")
 env.GamepadMainActionBarFrame:Show() -- Blizzard's own Show counts once; ours must add nothing
-check(env.GamepadMainActionBarFrame._parent == env.UIParent and calls.protectedInCombat == protN + 1, "protected bar waits for the end of combat")
+check(env.GamepadMainActionBarFrame._shown == true and calls.protectedInCombat == protN + 1, "protected bar waits for the end of combat")
 check(#calls.chat == chatN, "Blizzard's own changes in combat print nothing")
 inCombat = false
 fire("PLAYER_REGEN_ENABLED")
-check(env.GamepadMainActionBarFrame._parent == hiddenP, "protected bar hidden again after combat")
+check(env.GamepadMainActionBarFrame._shown == false and env.GamepadMainActionBarFrame._parent == env.UIParent, "protected bar hidden again after combat")
 
 local ap = env.ForeverTouchActions._points[#env.ForeverTouchActions._points]
 check(ap[1] == "TOPLEFT" and ap[3] == "TOPLEFT", "saved anchor applied")
