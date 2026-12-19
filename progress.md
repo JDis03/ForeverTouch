@@ -1,3 +1,13 @@
+## 2026-12-19 07:42 — ForeverTouch
+**Summary**: Reviewed PR #9 (gear is Blizzard's MainMenuMicroButton laid invisible on our button, ConsolePort bag/map/menu icons and shadow, sharp rings, bag row fixes). Posted review: should-fix shadow sized from unscaled LAB width (hidden on ring buttons); minors: gear tooltip on touch, dead _G hooks. Not merged.
+**Verified**: ./init.sh OK on pull/9/head 6332fcb in a temp worktree (Lua 230/230, files 93/93, deploy 10/10); 4 new ConsolePort files sha256 match seblindfors/ConsolePort aafe828; ConsolePort Bindings.lua uses .png names; sparse-cloned Gethe/wow-ui-source 1.60.1 and read MainMenuBarMicroButtons.lua (OnClick IsMouseOver, OnEnable/OnDisable alpha), GameMenuFrame.lua OnShow->InitButtons, MicroMenuContainer.lua (AddButton only in OnLoad), ActionButtonTemplate.xml Size 45. Review comment posted (issuecomment-7865563933). Nothing deployed or tested in game.
+**Completed**: none
+---
+## 2026-12-17 12:51 — ForeverTouch
+**Summary**: Deployed merged PR #8 (64b0f30, ConsolePort-style round buttons with bundled ConsolePort textures) to the phone after the user reconnected the ADB tunnel.
+**Verified**: adb connect 127.0.0.1:15555 OK; ./deploy.sh ran init.sh OK and pushed 20 files; sha256 of Core.lua, Layout.lua, Media/ConsolePort/Main.blp and RoundLoop.blp on the phone match local. Not tested in game.
+**Completed**: none
+---
 ## 2026-12-17 12:49 — ForeverTouch
 **Summary**: Reviewed PR #8 (ConsolePort-style round buttons with 7 bundled ConsolePort textures), verified art/licence against upstream and APIs against Forever 1.60.1 source, posted review, merged (64b0f30). Deploy failed: ADB tunnel refused.
 **Verified**: ./init.sh OK on PR head and merged main (Lua 208/208, files 85/85, deploy 10/10); cloned seblindfors/ConsolePort: aafe828 is tag 3.3.20, all 7 .blp sha256 match, LICENSE.md diff identical; sparse-cloned Gethe/wow-ui-source 1.60.1: FlipBook, SetDrawBling, SetUsingParentLevel, SetDesaturated, RemoveMaskTexture, template keys and reticle Setup->Show confirmed; LAB Feat_CooldownDurationObject branch confirmed. gh: MERGED 64b0f30. deploy.sh: init OK but adb connect 127.0.0.1:15555 refused, nothing pushed to the phone. Not tested in game.
