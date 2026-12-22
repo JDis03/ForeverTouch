@@ -4,12 +4,35 @@ The project's memory (decisions, learnings, todos) lives in a local memory serve
 in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
 `feature_list.json` and `progress.md`.
 
-## State (2026-12-15)
+## State (2026-12-22)
 
-- F1 (base addon v0.1) is `in_progress`: code and offline tests pass (`./init.sh`), but it has
-  **not** been deployed or tested in game on the phone yet. F2 (fit to the MaliBridge controller)
-  and F3 (DroidDeck .icp) are pending.
-- Nothing has been verified in game. Treat every claim about in-game behaviour as unverified.
+- PRs #1–#10 are merged; none is open. The phone runs the same addon files as `main`
+  (all 24 checked by SHA-256 on 2026-12-22).
+- 2026-12-22 phone test of PR #9 and #10: the user reported that it works. With
+  `/console taintLog 2` on, the logs had no `SetCooldown` or Edit Mode errors (64 Lua errors on
+  12-19) and no blocked actions; Log Out worked from the game. Not confirmed one by one: the look
+  (icons, rings, shadow) and whether the gear's tooltip (ping and FPS) stays on screen after a tap.
+- F1 stays `in_progress` until its items are confirmed in game. F2 (fit to the MaliBridge
+  controller) needs a full-screen screenshot with the controls visible. F3 (DroidDeck .icp) is
+  pending.
+
+### Next: one Lua error in the micro menu (new branch and PR from `main`)
+
+- Seen once, right after a `/reload` (2026-12-22 14:23):
+  `Blizzard_MicroMenu/Shared/MicroMenuContainer.lua:137: attempt to compare nil with number`,
+  from `take` (`button:SetParent(strip)` in Core.lua) called by `takeButtons`.
+- Cause: `take` moves the micro buttons one by one while `MicroMenu` is still inside
+  `MicroMenuContainer`. Each move fires the button's `OnHide`, which lays the menu out again with
+  the buttons left, and `GetCenter()` returned nil for one of them.
+- Suggested fix, not tested: in `takeButtons`, move `MicroMenu` to `hiddenParent` before taking its
+  buttons. `MicroMenuContainerMixin:Layout` returns early when the menu's parent is not the
+  container (lines 45-49). Use `SetParent` before `Hide`: hiding first fires the same handlers with
+  the old parent. `hideFrame` hides first today. Collect `microButtons()` as now (it reads the
+  menu's children). Add a test that fails on the old order.
+- Details: the last comment on PR #10.
+
+### Earlier
+
 - 2026-12-16: PRs #1–#3 merged. PR 6 (hide Blizzard's main bar, menu and bags toolbar, new
   ring and utility places, settings version 2) is open and waits for the user's phone test.
 - 2026-12-17: first phone test of PR 6: bars 2 and 3 stayed on screen (only bar 1 was hidden).
@@ -23,8 +46,8 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   like Imito's. A new PR (branch claude/rosca-iconos-sombra) makes the gear Blizzard's own game
   menu button, uses ConsolePort's bag, map and menu icons, turns off pixel snapping on the ring,
   adds ConsolePort's soft shadow and fixes two toolbar bugs (bag slots after Blizzard's bag bar
-  layout, a hidden key ring shown). The Lua error text is still unknown: ask for a screenshot with
-  `/console scriptErrors 1` and `/reload`.
+  layout, a hidden key ring shown). The Lua errors were taint from how the bars were hidden; fixed
+  in PR #10.
 
 ## Decisions
 
@@ -88,6 +111,12 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   a runtime fallback (`SetTexture` returns false, `C_Texture.GetAtlasInfo` returns nil).
 - The bundled libraries in `ForeverTouch/Libs/` are byte-identical to `ConsolePort/Libs/External`
   in the ConsolePort 3.3.20 release. LibActionButton treats Forever (16001) as mainline.
+- Phone logs: Forever writes Lua errors with stacks to `_forever_/Logs/General.log` (`[E][Lua]`
+  lines) and taint to `Logs/taint.log` after `/console taintLog 1` or `2` and `/reload`. The files
+  stay at 0 bytes while the game runs and are written when it closes, so ask the user to exit the
+  game first. An empty `taint.log` with an old date means the log was not on. Read with adb only.
+- ADB: when the tunnel 127.0.0.1:15555 refuses the connection, the phone may still be listed by
+  `adb devices` through wireless debugging; `./deploy.sh <serial>` accepts that serial.
 
 ## Known findings from a first review (2026-12-15, not fixed yet)
 
