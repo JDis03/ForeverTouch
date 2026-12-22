@@ -1,6 +1,11 @@
 ## 2026-12-22 17:55 — ForeverTouch
 **Summary**: New branch claude/menu-antes-de-botones: Blizzard's micro menu is moved into the hidden frame (parent first, then Hide) before its buttons are taken, so the OnHide of each button taken no longer lays out a half-emptied menu (the one Lua error left in the 12/22 phone log, MicroMenuContainer.lua:137). The purge comment now credits the technique to foxlit / Bartender4 Util:PurgeKey, with ConsolePort as where we read it.
 **Verified**: ./init.sh OK (Lua 239/239, files 93/93, deploy 10/10); the new test fails when the menu is not hidden first; read MainMenuBarMicroButtons.lua:505-509 (OnHide -> MicroMenuContainer:Layout), MicroMenuContainer.lua:41-55 and 112-137, ConsolePort_Bar/Model/Utils.lua:21-24 (HideBlizzard before OnEnvLoaded). Not tested in game.
+## 2026-12-22 20:55 — ForeverTouch
+**Summary**: Investigated 'edits are not saved': the save works (11 moved buttons written at 20:32), but the next session was closed from the launcher, so WoW never wrote its settings. Reviewed the PR #12 fixes, requested a save button and individual bags/map/menu buttons, and deployed the updated PR #11 + #12 to the phone.
+**Verified**: adb read-only: SavedVariables of Xjdx written 20:32 with 11 buttons, not after; General.log without shutdown lines; usagestats shows SessionActivity left for the launcher at 20:50. Loaded the real saved file in the mock with d555364: 12 buttons and the row at the saved places. ./init.sh OK on f84de53 + a8cca6c (279/279, 95/95, 10/10); 24 phone files match by sha256. Not tested in game.
+**Completed**: none
+---
 ## 2026-12-22 18:22 — ForeverTouch
 **Summary**: Reviewed PR #11 (no blockers) and PR #12 (editor window: two fixes suggested before merge, overlapping grab areas and a possible protected call in combat). Deployed both combined to the phone, unmerged, for one phone test.
 **Verified**: ./init.sh OK on 4ad5d6f (239/239), d555364 (269/269) and a local merge of both (270/270); read both diffs; checked Forever 1.60.1 source (StopMovingOrSizing IsProtectedFunction, Camelot/Mainline AddonCompartment.lua, MicroMenuContainer.lua); simulated wrong grabs for the default layout (up to 23%); sha256 of all 24 files on the phone match the local merge. Reviews posted on both PRs. Not tested in game.
