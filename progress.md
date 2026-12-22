@@ -1,3 +1,8 @@
+## 2026-12-22 14:30 — ForeverTouch
+**Summary**: Merged PR #9 (f6234a3) and PR #10 (02304d3) into main at the user's request, resolving progress.md conflicts by keeping both sides' entries. The phone already runs the same files as main. Next: follow-up PR for the MicroMenuContainer.lua:137 error, then F2.
+**Verified**: ./init.sh OK on main after both merges (Lua 238/238, files 93/93, deploy 10/10); main differs from the phone-tested head 850edf0 only in progress.md; sha256 of all 24 addon files on the phone identical to main (no deploy needed). User reported the build works; look items and gear tooltip not confirmed one by one.
+**Completed**: none
+---
 ## 2026-12-22 14:27 — ForeverTouch
 **Summary**: Phone test of PR #10 (includes #9) passed: the SetCooldown/Edit Mode taint errors are gone and nothing was blocked with taintLog on. One unrelated MicroMenuContainer.lua:137 error after /reload, cause posted on PR #10 for a follow-up. #9 and #10 wait for the user's 'fusiona'; #9 conflicts with main only in progress.md.
 **Verified**: adb pull (read-only) of Logs after game exit 12/22 14:26: General.log 1 [E] line, taint.log 128 lines with 8 entries, all BINDING_NAME reads, 0 blocked; earlier 14:05-14:12 session 0 errors; phone Core.lua sha256 6d4ae59027ff = PR #10 head; read Forever 1.60.1 MicroMenuContainer.lua and MainMenuBarMicroButtons.lua; merge-tree of #9 vs main: only progress.md conflicts; ./init.sh OK on main. User reported it works; gear tooltip and looks not confirmed in detail. No code changed.
