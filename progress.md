@@ -3,6 +3,11 @@
 **Verified**: adb pull (read-only) of Logs after game exit 12/22 14:26: General.log 1 [E] line, taint.log 128 lines with 8 entries, all BINDING_NAME reads, 0 blocked; earlier 14:05-14:12 session 0 errors; phone Core.lua sha256 6d4ae59027ff = PR #10 head; read Forever 1.60.1 MicroMenuContainer.lua and MainMenuBarMicroButtons.lua; merge-tree of #9 vs main: only progress.md conflicts; ./init.sh OK on main. User reported it works; gear tooltip and looks not confirmed in detail. No code changed.
 **Completed**: none
 ---
+## 2026-12-19 11:45 — ForeverTouch
+**Summary**: New branch claude/barras-como-consoleport (stacked on PR #9): Blizzard's bars hidden as ConsolePort 3.3.20 does on Forever, to stop the taint the phone's taint.log and General.log blamed on ForeverTouch (SetCooldown secret values, Edit Mode errors, blocked ClearTarget). Frame type methods instead of Edit Mode's Hide override, isShownExternal purged, statehidden without handler, buttons out of Blizzard's dispatchers, only StatusTrackingBarManager hidden, gamepad bar hidden in place, Show hooks removed except the gamepad bar's.
+**Verified**: ./init.sh OK (Lua 238/238, files 93/93, deploy 10/10); read ConsolePort_Bar/Controller/Blizzard/Mainline.lua (all 164 lines), Model/Utils.lua:1-45, ConsolePort/Utils/Utils.lua:255-266; Blizzard ActionButton.lua:211-375 and 534-560, ActionBar.lua:280 and 326-336, StatusTrackingManager.lua:222-228, StatusTrackingBar.xml:35-49, GamepadActionBars MainActionBarFrame.lua:187-193. Each new test fails when its fix is taken out. Not tested in game; the cooldown errors' exact line still needs /console taintLog 2.
+**Completed**: none
+---
 ## 2026-12-19 10:50 — ForeverTouch
 **Summary**: PR #9 review fix: the shadow is sized in the parent's units (button width × its scale), so the scaled ring buttons (88 and 58 px drawn from a 45 px template) get ConsolePort's full shadow instead of one hidden under them. Comments corrected: the micro button hooks are a safety net (not globals in 1.60.1), and take() leaves any disabled bag slot hidden.
 **Verified**: ./init.sh OK (Lua 230/230, files 93/93, deploy 10/10); the test now compares with width × scale and fails on the old code (ForeverTouchButton1 and 7); buildActions sets the scale before trySkin (Core.lua:518-525). Not tested in game.
