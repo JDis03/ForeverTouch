@@ -29,6 +29,7 @@ Layout.DEFAULTS = {
 	actions = { point = "BOTTOMRIGHT", x = -285, y = 60 },
 	utility = "auto",     -- "auto": on top of the ring; an anchor table once the player moves it
 	toolbar = { point = "BOTTOM", x = -120, y = 4 },
+	buttons = {},         -- ring buttons the player moved: slot (1-12) or "target" -> { x, y } from the main button
 }
 
 -- Version 1 defaults: saved settings still holding them were never moved by the player, so they
@@ -94,6 +95,15 @@ function Layout.Normalize(db)
 		out.utility = validAnchor(db.utility, nil) or "auto"
 	end
 	out.toolbar = validAnchor(db.toolbar, d.toolbar)
+	if type(db.buttons) == "table" then
+		for key, v in pairs(db.buttons) do
+			local known = key == "target" or (type(key) == "number" and key >= 1 and key <= 12 and key % 1 == 0)
+			if known and type(v) == "table" and type(v.x) == "number" and type(v.y) == "number"
+				and v.x == v.x and v.y == v.y then
+				out.buttons[key] = { x = clamp(v.x, -2000, 2000), y = clamp(v.y, -2000, 2000) }
+			end
+		end
+	end
 	return out
 end
 
@@ -128,6 +138,29 @@ end
 function Layout.TargetOffset()
 	local angle = math.rad(Layout.TARGET_ANGLE)
 	return Layout.TARGET_RADIUS * math.cos(angle), Layout.TARGET_RADIUS * math.sin(angle)
+end
+
+-- Where a ring button sits, from the main button centre: the place the player gave it in the
+-- editor (buttons[key]) or its place on the arc. key is a slot (1-12) or "target".
+function Layout.ButtonOffset(buttons, key)
+	local saved = type(buttons) == "table" and buttons[key]
+	if saved then return saved.x, saved.y end
+	if key == "target" then return Layout.TargetOffset() end
+	for _, p in ipairs(Layout.Arc()) do
+		if p.slot == key then return p.x, p.y end
+	end
+	return 0, 0
+end
+
+-- The editor: positions snap to this grid when a drag ends, and the area a finger can grab is
+-- larger than the button it moves (ConsolePort snaps its moved frames to a grid too).
+Layout.EDIT_SNAP = 8
+Layout.EDIT_GRAB = 1.4
+Layout.EDITOR_W, Layout.EDITOR_H = 360, 96
+
+function Layout.Snap(v, step)
+	step = step or Layout.EDIT_SNAP
+	return math.floor(v / step + 0.5) * step
 end
 
 -- Bounding box of the arc (left, bottom, right, top) relative to the main button centre.
@@ -248,7 +281,7 @@ end
 local COMMANDS = {
 	[""] = "help", help = "help", ayuda = "help",
 	on = "on", off = "off", show = "on", hide = "off",
-	unlock = "unlock", lock = "lock", mover = "unlock", fijar = "lock",
+	unlock = "unlock", lock = "lock", mover = "unlock", fijar = "lock", editar = "unlock", edit = "unlock",
 	scale = "scale", escala = "scale",
 	camera = "camera", camara = "camera", ["cámara"] = "camera",
 	speed = "speed", velocidad = "speed",

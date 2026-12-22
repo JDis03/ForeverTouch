@@ -1,3 +1,8 @@
+## 2026-12-22 18:50 — ForeverTouch
+**Summary**: New branch claude/editor-posiciones (PR 1 of the editor the user asked for, "como console port"): a ForeverTouch window (Deshacer, Restablecer, Listo) opened from Blizzard's AddOn button by the minimap (.toc AddonCompartmentFunc + IconTexture) or /ft mover; every ring button and the target button can be dragged by touch through a grab circle 1.4x the button, plus the ring, menu row and toolbar movers; moves snap to an 8 px grid and are saved per slot (db.buttons, from the main button centre); Deshacer takes moves back one by one; combat closes the editor and puts back only the move in progress. Bags are left to Bagnon (user's choice).
+**Verified**: ./init.sh OK (Lua 260/260, files 95/95, deploy 10/10); read Blizzard_Minimap Mainline/AddonCompartment.lua (all), Camelot/AddonCompartment.xml, Blizzard_SharedXML toc :193 (UIPanelButtonTemplate is a Family template, Mainline/SharedUIPanelTemplates.xml:315), ConsolePort Mover.lua and Config.lua for the editor's behaviour (no code copied). Not tested in game.
+**Completed**: none
+---
 ## 2026-12-22 14:33 — ForeverTouch
 **Summary**: Updated HANDOFF.md for the next agent: current state after merging PR #9 and #10, the 12/22 phone test, how to read the phone logs, and the next task (MicroMenuContainer.lua:137 error, cause and suggested fix).
 **Verified**: ./init.sh OK on main; git fetch showed main equal to origin/main before this change and no open PRs; local branch pr4 is already in main. Documentation only, no addon code changed.

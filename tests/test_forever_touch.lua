@@ -47,6 +47,19 @@ local v2 = L.Normalize({ version = 2, actions = { point = "BOTTOMRIGHT", x = -40
 	toolbar = { point = "BOTTOMLEFT", x = 300, y = 10 } })
 check(v2.actions.x == -40 and v2.utility == "auto" and v2.toolbar.point == "BOTTOMLEFT", "v2 settings are kept as they are")
 
+-- Ring buttons the player moved in the editor.
+local nb = L.Normalize({ buttons = { [1] = { x = 10, y = -20 }, target = { x = 5000, y = 0 }, [13] = { x = 1, y = 1 },
+	[2] = { x = 0 / 0, y = 1 }, junk = { x = 1, y = 1 }, [3] = "x" } }).buttons
+check(nb[1].x == 10 and nb[1].y == -20 and nb.target.x == 2000 and nb[13] == nil and nb[2] == nil and nb.junk == nil and nb[3] == nil,
+	"moved buttons kept, clamped; unknown slots, NaN and junk dropped")
+check(next(L.Normalize(nil).buttons) == nil and L.Normalize(nil).buttons ~= L.DEFAULTS.buttons, "no moved buttons by default, table copied")
+local ax, ay = L.ButtonOffset({}, 7)
+check(ax == L.Arc()[7].x and ay == L.Arc()[7].y, "a button not moved sits on the arc")
+local tx0, ty0 = L.TargetOffset()
+local tx1, ty1 = L.ButtonOffset(nil, "target")
+check(tx1 == tx0 and ty1 == ty0 and select(1, L.ButtonOffset({ [7] = { x = 3, y = 4 } }, 7)) == 3, "target default and saved offsets")
+check(L.Snap(11) == 8 and L.Snap(12) == 16 and L.Snap(-13) == -16 and L.Snap(5, 10) == 10, "editor grid snap")
+
 -- Toolbar row: buttons left to right with padding and gaps.
 local xs, rw, rh = L.Row({ 32, 32, 36 }, { 40, 40, 36 })
 check(xs[1] == L.TOOLBAR_PAD and xs[2] == L.TOOLBAR_PAD + 32 + L.TOOLBAR_GAP and xs[3] == xs[2] + 32 + L.TOOLBAR_GAP, "row x positions")
@@ -169,7 +182,7 @@ local KINDS = {
 		"SetUsingParentLevel", "GetFrameStrata", "SetAttributeNoHandler" },
 }
 KINDS.button = { "RegisterForClicks", "SetHighlightTexture", "SetPushedTexture", "GetHighlightTexture",
-	"GetPushedTexture", "GetNormalTexture", "Click", "IsEnabled" }
+	"GetPushedTexture", "GetNormalTexture", "Click", "IsEnabled", "SetText" }
 KINDS.checkbutton = { "GetCheckedTexture" }
 KINDS.statusbar = { "SetStatusBarTexture", "SetStatusBarColor", "SetMinMaxValues", "SetValue" }
 local INHERITS = { animgroup = {}, animation = {}, texture = { "region" }, mask = { "region" }, font = { "region" }, cooldown = { "region", "frame" },
@@ -329,6 +342,9 @@ env.UIParent = newObject("frame", "UIParent")
 env.UIParent._w, env.UIParent._h = 1663, 768
 env.DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) calls.chat[#calls.chat + 1] = m end }
 env.InCombatLockdown = function() return inCombat end
+-- Cursor position in screen pixels, as GetCursorPosition returns it (the editor's drags read it).
+local cursor = { x = 0, y = 0 }
+env.GetCursorPosition = function() return cursor.x, cursor.y end
 env.GetCVarBool = function() return true end
 env.SlashCmdList = {}
 env.ClearOverrideBindings = function() calls.bindings = {} end
@@ -836,32 +852,97 @@ check(moves[1] == "UpStart:2" and moves[2] == "UpStop", "camera binding moves th
 slash("mover")
 local movers = 0
 for _, f in ipairs(frames) do if f._scripts.OnDragStart and f._shown then movers = movers + 1 end end
-check(movers == 3, "three movers shown (ring, utility row, toolbar)")
+check(movers == 3 + 13, "editor shows the three group movers and a handle on each of the 13 ring buttons")
+check(env.ForeverTouchEditor._shown == true, "editor window shown")
 -- Drag the action ring: the new position is saved as a corner anchor in UIParent units.
 local actionMover
 for _, f in ipairs(frames) do if f._scripts.OnDragStart and f._allPoints == env.ForeverTouchActions then actionMover = f end end
 check(actionMover ~= nil, "mover covers the action ring")
 local A = env.ForeverTouchActions
+local ringBefore = L.Copy(env.ForeverTouchDB.actions)
 actionMover._scripts.OnDragStart(actionMover)
 check(A._moving == true, "drag starts moving the ring")
 A._rect = { 1100, 40, A._w, A._h }
 actionMover._scripts.OnDragStop(actionMover)
 local s = A._scale
 local want = L.AnchorFromRect(1100 * s, 40 * s, A._w * s, A._h * s, 1663, 768)
-check(A._moving == false and env.ForeverTouchDB.actions.point == want.point and near(env.ForeverTouchDB.actions.x, want.x)
-	and near(env.ForeverTouchDB.actions.y, want.y), "drag stop saves the anchor")
+check(A._moving == false and env.ForeverTouchDB.actions.point == want.point and env.ForeverTouchDB.actions.x == L.Snap(want.x)
+	and env.ForeverTouchDB.actions.y == L.Snap(want.y), "drag stop saves the anchor, snapped to the grid")
 A._rect = nil
+env.ForeverTouchEditorUndo._scripts.OnClick(env.ForeverTouchEditorUndo)
+check(env.ForeverTouchDB.actions.x == ringBefore.x and env.ForeverTouchDB.actions.y == ringBefore.y
+	and env.ForeverTouchDB.actions.point == ringBefore.point, "Deshacer puts the ring back")
+
+-- Editor: drag one ring button by its handle, larger than the button, above the ring's mover.
+local function handleOf(button)
+	for _, f in ipairs(frames) do
+		if f._scripts.OnDragStart and f._points[1] and f._points[1][2] == button then return f end
+	end
+end
+local b1h, k = handleOf(labButtons[1]), A:GetEffectiveScale() / env.UIParent:GetEffectiveScale()
+check(b1h and near(b1h._w, 88 * k * L.EDIT_GRAB) and b1h._level > actionMover._level and b1h._strata == "DIALOG",
+	"main button handle: bigger than the button, on top of the ring mover")
+local function center(b) local p = b._points[#b._points]; return p[4] * b._scale, p[5] * b._scale end
+local x0, y0 = center(labButtons[1])
+cursor.x, cursor.y = 100, 100
+b1h._scripts.OnDragStart(b1h)
+cursor.x, cursor.y = 100 + 50 * A:GetEffectiveScale(), 100 + 21 * A:GetEffectiveScale()
+b1h._scripts.OnUpdate(b1h, 0.1)
+local x1, y1 = center(labButtons[1])
+check(near(x1 - x0, 50) and near(y1 - y0, 21), "the button follows the finger")
+b1h._scripts.OnDragStop(b1h)
+x1, y1 = center(labButtons[1])
+check(env.ForeverTouchDB.buttons[1].x == 48 and env.ForeverTouchDB.buttons[1].y == 24 and near(x1 - x0, 48) and near(y1 - y0, 24),
+	"on release it snaps to the grid and is saved")
+local th = handleOf(env.ForeverTouchTarget)
+check(th and near(th._w, L.SMALL_SIZE * k * L.EDIT_GRAB), "the target button has a handle too")
+env.ForeverTouchEditorUndo._scripts.OnClick(env.ForeverTouchEditorUndo)
+x1, y1 = center(labButtons[1])
+check(env.ForeverTouchDB.buttons[1] == nil and near(x1, x0) and near(y1, y0), "Deshacer puts the button back on the arc")
+env.ForeverTouchEditorUndo._scripts.OnClick(env.ForeverTouchEditorUndo)
+check(calls.chat[#calls.chat]:find("nada que deshacer", 1, true) ~= nil, "nothing left to undo")
+-- Restablecer: every place back to the default, and Deshacer brings the moves back.
+env.ForeverTouchDB.buttons[5] = { x = -300, y = 40 }
+env.ForeverTouchDB.toolbar = { point = "BOTTOMLEFT", x = 16, y = 8 }
+env.ForeverTouchEditorReset._scripts.OnClick(env.ForeverTouchEditorReset)
+check(next(env.ForeverTouchDB.buttons) == nil and env.ForeverTouchDB.toolbar.point == L.DEFAULTS.toolbar.point, "Restablecer: default places")
+env.ForeverTouchEditorUndo._scripts.OnClick(env.ForeverTouchEditorUndo)
+check(env.ForeverTouchDB.buttons[5].x == -300 and env.ForeverTouchDB.toolbar.point == "BOTTOMLEFT", "Deshacer after Restablecer")
+env.ForeverTouchDB.buttons[5] = nil; env.ForeverTouchDB.toolbar = L.Copy(L.DEFAULTS.toolbar)
+-- Listo closes it; Blizzard's AddOn button by the minimap opens and closes it.
+env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
+check(env.ForeverTouchEditor._shown == false and b1h._shown == false and actionMover._shown == false, "Listo closes the editor")
+env.ForeverTouch_OnAddonCompartmentClick("ForeverTouch", "LeftButton")
+check(env.ForeverTouchEditor._shown == true and b1h._shown == true, "the AddOn button by the minimap opens the editor")
+env.ForeverTouch_OnAddonCompartmentClick("ForeverTouch", "LeftButton")
+check(env.ForeverTouchEditor._shown == false, "and closes it")
+inCombat = true
+env.ForeverTouch_OnAddonCompartmentClick("ForeverTouch", "LeftButton")
+check(env.ForeverTouchEditor._shown == false and calls.chat[#calls.chat]:find("combate", 1, true) ~= nil, "no editor in combat")
+inCombat = false
+-- Combat starts in the middle of a move: the editor closes, that move goes back after combat.
+slash("mover")
+local b7h = handleOf(labButtons[7])
+local x7, y7 = center(labButtons[7])
+cursor.x, cursor.y = 0, 0
+b7h._scripts.OnDragStart(b7h)
+cursor.x, cursor.y = 80, 80
+b7h._scripts.OnUpdate(b7h, 0.1)
+check(env.ForeverTouchDB.buttons[7] ~= nil, "a move in progress")
 inCombat = true
 fire("PLAYER_REGEN_DISABLED")
 movers = 0
 for _, f in ipairs(frames) do if f._scripts.OnDragStart and f._shown then movers = movers + 1 end end
-check(movers == 0, "movers hidden when combat starts")
+check(movers == 0 and env.ForeverTouchEditor._shown == false, "editor, movers and handles hidden when combat starts")
+check(calls.chat[#calls.chat]:find("combate", 1, true) ~= nil, "says the editor closed for combat")
 local before = calls.protectedInCombat
 slash("escala 0,8")
 check(calls.protectedInCombat == before, "scale waits for the end of combat")
 inCombat = false
 fire("PLAYER_REGEN_ENABLED")
 check(near(env.ForeverTouchActions._scale, 0.8), "deferred scale applied after combat")
+local x7b, y7b = center(labButtons[7])
+check(env.ForeverTouchDB.buttons[7] == nil and near(x7b, x7) and near(y7b, y7), "the move combat cut short went back after combat")
 
 -- NaN from "/ft escala nan" (tonumber accepts it) must not reach SetScale or the saved settings.
 slash("escala nan")

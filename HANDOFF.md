@@ -65,6 +65,11 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   statehidden set with SetAttributeNoHandler, the buttons purged from Blizzard's dispatchers, only
   StatusTrackingBarManager hidden, the gamepad bar hidden in place, and no Show hooks except the
   gamepad bar's (2026-12-19, after the phone's taint.log blamed ForeverTouch).
+- Placing buttons is done in ForeverTouch's own editor window, like ConsolePort's layout editor
+  (user, 2026-12-22: "hay que crear interfaz como console port"). It opens from Blizzard's AddOn
+  button by the minimap through the .toc (AddonCompartmentFunc), not LibDBIcon and not
+  AddonCompartmentFrame:RegisterAddon, which writes into Blizzard's table. Bag windows are left to
+  Bagnon (user's choice); the addon does not move them.
 
 ## Learnings
 
