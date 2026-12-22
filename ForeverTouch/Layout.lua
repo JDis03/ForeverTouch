@@ -30,6 +30,7 @@ Layout.DEFAULTS = {
 	utility = "auto",     -- "auto": on top of the ring; an anchor table once the player moves it
 	toolbar = { point = "BOTTOM", x = -120, y = 4 },
 	buttons = {},         -- ring buttons the player moved: slot (1-12) or "target" -> { x, y } from the main button
+	minimap = { angle = 200, hide = false }, -- the round button on the minimap's edge (degrees, 0 = right)
 }
 
 -- Version 1 defaults: saved settings still holding them were never moved by the player, so they
@@ -95,6 +96,11 @@ function Layout.Normalize(db)
 		out.utility = validAnchor(db.utility, nil) or "auto"
 	end
 	out.toolbar = validAnchor(db.toolbar, d.toolbar)
+	if type(db.minimap) == "table" then
+		local a = db.minimap.angle
+		if type(a) == "number" and a == a and a > -1e6 and a < 1e6 then out.minimap.angle = a % 360 end
+		if type(db.minimap.hide) == "boolean" then out.minimap.hide = db.minimap.hide end
+	end
 	if type(db.buttons) == "table" then
 		for key, v in pairs(db.buttons) do
 			local known = key == "target" or (type(key) == "number" and key >= 1 and key <= 12 and key % 1 == 0)
@@ -157,6 +163,21 @@ end
 Layout.EDIT_SNAP = 8
 Layout.EDIT_GRAB = 1.4
 Layout.EDITOR_W, Layout.EDITOR_H = 360, 96
+
+-- The minimap button: its size (easy to tap, a little bigger than Blizzard's 31 px minimap
+-- buttons), and where its centre sits for an angle on a minimap of the given width.
+Layout.MINIMAP_BUTTON_SIZE = 36
+Layout.MINIMAP_BUTTON_GAP = 6
+function Layout.MinimapButtonOffset(angle, minimapWidth)
+	local r = minimapWidth / 2 + Layout.MINIMAP_BUTTON_GAP
+	local a = math.rad(angle)
+	return r * math.cos(a), r * math.sin(a)
+end
+
+-- The angle (degrees, 0-360) of a point from the minimap's centre.
+function Layout.AngleFrom(dx, dy)
+	return math.deg(math.atan2(dy, dx)) % 360
+end
 
 function Layout.Snap(v, step)
 	step = step or Layout.EDIT_SNAP
@@ -287,6 +308,7 @@ local COMMANDS = {
 	speed = "speed", velocidad = "speed",
 	round = "round", redondo = "round",
 	effects = "effects", efectos = "effects",
+	minimap = "minimap", minimapa = "minimap",
 	reset = "reset",
 }
 

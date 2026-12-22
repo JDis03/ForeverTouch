@@ -59,6 +59,11 @@ local tx0, ty0 = L.TargetOffset()
 local tx1, ty1 = L.ButtonOffset(nil, "target")
 check(tx1 == tx0 and ty1 == ty0 and select(1, L.ButtonOffset({ [7] = { x = 3, y = 4 } }, 7)) == 3, "target default and saved offsets")
 check(L.Snap(11) == 8 and L.Snap(12) == 16 and L.Snap(-13) == -16 and L.Snap(5, 10) == 10, "editor grid snap")
+local mm = L.Normalize({ minimap = { angle = 370, hide = true } }).minimap
+check(mm.angle == 10 and mm.hide == true, "minimap button angle wraps, hide kept")
+check(L.Normalize({ minimap = { angle = 0 / 0, hide = "x" } }).minimap.angle == L.DEFAULTS.minimap.angle
+	and L.Normalize(nil).minimap.hide == false, "broken minimap settings fall back")
+check(near(L.AngleFrom(0, 5), 90) and near(L.AngleFrom(-1, 0), 180) and near(L.AngleFrom(0, -2), 270), "angle from the minimap centre")
 
 -- Toolbar row: buttons left to right with padding and gaps.
 local xs, rw, rh = L.Row({ 32, 32, 36 }, { 40, 40, 36 })
@@ -162,7 +167,7 @@ local frames = {}
 -- addon may use). A misspelled or missing method is nil, so calling it fails the test the way it
 -- would fail in game. Plain fields (button.IconMask, button.Border...) are nil unless set.
 local REGION = { "SetPoint", "ClearAllPoints", "SetAllPoints", "SetSize", "GetSize", "GetWidth", "GetHeight",
-	"Show", "Hide", "SetShown", "IsShown", "SetAlpha", "GetRect", "GetParent", "CreateAnimationGroup" }
+	"Show", "Hide", "SetShown", "IsShown", "SetAlpha", "GetRect", "GetParent", "CreateAnimationGroup", "GetCenter" }
 local KINDS = {
 	texture = { "SetTexture", "SetTexCoord", "SetVertexColor", "SetBlendMode", "SetColorTexture",
 		"AddMaskTexture", "RemoveMaskTexture", "SetAtlas", "SetDrawLayer", "SetDesaturated", "SetParent",
@@ -241,6 +246,10 @@ function impl:SetAllPoints(rel) self._allPoints = rel or self._parent end
 function impl:GetRect()
 	if self._rect then return unpack(self._rect) end
 	return 1400, 30, self._w, self._h
+end
+function impl:GetCenter()
+	local l, b, w, h = self:GetRect()
+	return l + w / 2, b + h / 2
 end
 function impl:Show() self._shown = true end
 function impl:Hide() self._shown = false end
@@ -476,6 +485,8 @@ for _, bar in ipairs({ "MultiBarBottomLeft", "MultiBarBottomRight" }) do
 	for i = 1, 12 do blizz("CheckButton", bar .. "Button" .. i, env[bar], 45, 45, "SecureActionButtonTemplate"):RegisterEvent("ACTIONBAR_SLOT_CHANGED") end
 end
 blizz("Frame", "StatusTrackingBarManager", env.UIParent, 800, 14)
+blizz("Frame", "Minimap", env.UIParent, 140, 140)
+env.Minimap._rect = { 1500, 600, 140, 140 }
 blizz("Frame", "MainStatusTrackingBarContainer", env.StatusTrackingBarManager, 800, 14)
 blizz("Frame", "SecondaryStatusTrackingBarContainer", env.StatusTrackingBarManager, 800, 14)
 env.MicroMenu:RegisterEvent("PLAYER_LEVEL_CHANGED"); env.BagsBar:RegisterEvent("BAG_UPDATE")
@@ -851,7 +862,7 @@ env.ForeverTouch_Camera("UP", "down"); env.ForeverTouch_Camera("UP", "up")
 check(moves[1] == "UpStart:2" and moves[2] == "UpStop", "camera binding moves the view at the set speed")
 slash("mover")
 local movers = 0
-for _, f in ipairs(frames) do if f._scripts.OnDragStart and f._shown then movers = movers + 1 end end
+for _, f in ipairs(frames) do if f._scripts.OnDragStart and f._shown and f ~= env.ForeverTouchMinimapButton then movers = movers + 1 end end
 check(movers == 3 + 13, "editor shows the three group movers and a handle on each of the 13 ring buttons")
 check(env.ForeverTouchEditor._shown == true, "editor window shown")
 -- Drag the action ring: the new position is saved as a corner anchor in UIParent units.
@@ -920,6 +931,32 @@ inCombat = true
 env.ForeverTouch_OnAddonCompartmentClick("ForeverTouch", "LeftButton")
 check(env.ForeverTouchEditor._shown == false and calls.chat[#calls.chat]:find("combate", 1, true) ~= nil, "no editor in combat")
 inCombat = false
+-- ForeverTouch's own round button on the minimap's edge: easy to tap, opens the editor, slides
+-- around the edge with a drag and keeps its angle.
+local mb = env.ForeverTouchMinimapButton
+local function mbOffset() local p = mb._points[#mb._points]; return p[4], p[5] end
+local r = 70 + L.MINIMAP_BUTTON_GAP
+local ox, oy = mbOffset()
+check(mb and mb._parent == env.Minimap and mb._w == L.MINIMAP_BUTTON_SIZE and mb._w >= 36 and mb._shown
+	and mb._points[#mb._points][2] == env.Minimap and near(ox, r * math.cos(math.rad(200))) and near(oy, r * math.sin(math.rad(200))),
+	"minimap button on the minimap's edge at its default angle, big enough to tap")
+mb._scripts.OnClick(mb, "LeftButton")
+check(env.ForeverTouchEditor._shown == true, "a tap on the minimap button opens the editor")
+mb._scripts.OnClick(mb, "LeftButton")
+check(env.ForeverTouchEditor._shown == false, "another tap closes it")
+local mx, my = env.Minimap:GetCenter()
+local ms = env.Minimap:GetEffectiveScale()
+mb._scripts.OnDragStart(mb)
+cursor.x, cursor.y = mx * ms, (my + 100) * ms
+mb._scripts.OnUpdate(mb, 0.1)
+mb._scripts.OnDragStop(mb)
+ox, oy = mbOffset()
+check(env.ForeverTouchDB.minimap.angle == 90 and near(ox, 0) and near(oy, r) and mb._scripts.OnUpdate == nil,
+	"dragging slides it around the edge and saves the angle")
+slash("minimapa")
+check(mb._shown == false and env.ForeverTouchDB.minimap.hide == true, "/ft minimapa hides it")
+slash("minimapa")
+check(mb._shown == true and env.ForeverTouchDB.minimap.hide == false, "and shows it again")
 -- Combat starts in the middle of a move: the editor closes, that move goes back after combat.
 slash("mover")
 local b7h = handleOf(labButtons[7])
@@ -932,7 +969,7 @@ check(env.ForeverTouchDB.buttons[7] ~= nil, "a move in progress")
 inCombat = true
 fire("PLAYER_REGEN_DISABLED")
 movers = 0
-for _, f in ipairs(frames) do if f._scripts.OnDragStart and f._shown then movers = movers + 1 end end
+for _, f in ipairs(frames) do if f._scripts.OnDragStart and f._shown and f ~= env.ForeverTouchMinimapButton then movers = movers + 1 end end
 check(movers == 0 and env.ForeverTouchEditor._shown == false, "editor, movers and handles hidden when combat starts")
 check(calls.chat[#calls.chat]:find("combate", 1, true) ~= nil, "says the editor closed for combat")
 local before = calls.protectedInCombat

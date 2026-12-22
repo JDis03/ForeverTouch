@@ -70,6 +70,11 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   button by the minimap through the .toc (AddonCompartmentFunc), not LibDBIcon and not
   AddonCompartmentFrame:RegisterAddon, which writes into Blizzard's table. Bag windows are left to
   Bagnon (user's choice); the addon does not move them.
+- ForeverTouch also has its own round button on the minimap's edge, like Bartender4 (user,
+  2026-12-22: "ps obvio debe tener su propio boton"). It is our own code (ForeverTouchMinimapButton,
+  Core.lua), not LibDBIcon/LibDataBroker: their licence could not be confirmed. A tap opens or
+  closes the editor, a drag slides it around the edge, db.minimap.angle keeps the place, and
+  /ft minimapa hides or shows it. The AddOn compartment entry and /ft mover stay.
 
 ## Learnings
 

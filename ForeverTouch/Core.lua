@@ -1362,6 +1362,70 @@ function ForeverTouch_OnAddonCompartmentClick()
 	toggleEditor()
 end
 
+-- Minimap button -----------------------------------------------------------------
+-- Own code (no LibDBIcon): a round button on the minimap's edge, like the ones Bartender4 and
+-- other addons put there. A tap opens the editor; a drag slides it around the edge and the angle
+-- is saved. /ft minimapa hides or shows it.
+local minimapButton
+
+local function placeMinimapButton()
+	if not minimapButton then return end
+	local x, y = Layout.MinimapButtonOffset(db.minimap.angle, Minimap:GetWidth())
+	minimapButton:ClearAllPoints()
+	minimapButton:SetPoint("CENTER", Minimap, "CENTER", x, y)
+	minimapButton:SetShown(not db.minimap.hide)
+end
+
+local function onMinimapDrag(self)
+	local cx, cy = GetCursorPosition()
+	local s = Minimap:GetEffectiveScale()
+	local mx, my = Minimap:GetCenter()
+	if not mx then return end
+	db.minimap.angle = Layout.AngleFrom(cx / s - mx, cy / s - my)
+	placeMinimapButton()
+end
+
+local function buildMinimapButton()
+	if not Minimap then return end
+	local size = Layout.MINIMAP_BUTTON_SIZE
+	local b = CreateFrame("Button", "ForeverTouchMinimapButton", Minimap)
+	b:SetSize(size, size)
+	b:SetFrameStrata("MEDIUM")
+	b:SetFrameLevel(Minimap:GetFrameLevel() + 8)
+	b:RegisterForClicks("AnyUp")
+	b:RegisterForDrag("LeftButton")
+	local bg = b:CreateTexture(nil, "BACKGROUND")
+	bg:SetPoint("CENTER")
+	bg:SetSize(size * 0.8, size * 0.8)
+	bg:SetTexture(CIRCLE)
+	bg:SetVertexColor(0, 0, 0, 0.75)
+	local ring = b:CreateTexture(nil, "ARTWORK")
+	ring:SetPoint("CENTER")
+	ring:SetSize(size * 0.8, size * 0.8)
+	ring:SetTexture(CP_ART.ring) -- ForeverTouch's gold ring, as on its buttons
+	b.icon = ring
+	-- Blizzard's round border (Interface\Minimap\MiniMap-TrackingBorder, a 64 px file), placed
+	-- around the icon as Forever's loot frame places it around a 24 px icon: top-left corner 8 px
+	-- left and 7 px above the icon's (GroupLootFrame.xml:85-97), scaled to this icon.
+	local f = size * 0.8 / 24
+	local border = b:CreateTexture(nil, "OVERLAY")
+	border:SetSize(64 * f, 64 * f)
+	border:SetPoint("TOPLEFT", ring, "TOPLEFT", -8 * f, 7 * f)
+	border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+	b:SetHighlightTexture(CIRCLE)
+	b:GetHighlightTexture():SetVertexColor(1, 0.85, 0.4, 0.3)
+	b:SetScript("OnClick", function() toggleEditor() end)
+	b:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", onMinimapDrag) end)
+	b:SetScript("OnDragStop", function(self)
+		self:SetScript("OnUpdate", nil)
+		onMinimapDrag(self)
+		db.minimap.angle = math.floor(db.minimap.angle + 0.5) % 360
+		placeMinimapButton()
+	end)
+	minimapButton = b
+	placeMinimapButton()
+end
+
 -- Setup ------------------------------------------------------------------------
 
 local function build()
@@ -1374,6 +1438,7 @@ local function build()
 	makeMover(utility, "utility", "Menú")
 	makeMover(toolbar, "toolbar", "Menú y bolsas")
 	buildEditor()
+	buildMinimapButton()
 	applyHud()
 	applyLayout()
 	applyVisibility()
@@ -1383,7 +1448,8 @@ end
 local HELP = {
 	"|cffffff00/ft on|r o |cffffff00/ft off|r: mostrar u ocultar los botones táctiles (off recarga la interfaz y devuelve las barras de Blizzard).",
 	"Abajo: toca la barra de experiencia (la barrita dorada al nivel máximo) para ver el menú y las bolsas; se esconden un segundo después de tocar fuera.",
-	"|cffffff00/ft mover|r (o ForeverTouch en el botón de AddOns del minimapa): abre el editor para arrastrar cada botón; |cffffff00/ft fijar|r lo cierra.",
+	"|cffffff00/ft mover|r (o el botón redondo de ForeverTouch en el minimapa, o su entrada en el botón de AddOns): abre el editor para arrastrar cada botón; |cffffff00/ft fijar|r lo cierra.",
+	"|cffffff00/ft minimapa|r: oculta o muestra el botón del minimapa (se arrastra por el borde para cambiarlo de sitio).",
 	"|cffffff00/ft escala 1.2|r: tamaño (%.1f a %.1f).",
 	"|cffffff00/ft camara girar|r, |cffffff00orbitar|r u |cffffff00off|r: qué hace el stick de cámara.",
 	"|cffffff00/ft velocidad 1.5|r: velocidad de la cámara.",
@@ -1475,17 +1541,22 @@ local function slash(msg)
 		if n == 0 then say("los botones no son redondos (/ft redondo on y /reload).") return end
 		say(effectsShown and "brillo de proc encendido en los botones; /ft efectos otra vez lo apaga."
 			or "brillo de prueba apagado.")
+	elseif cmd == "minimap" then
+		db.minimap.hide = not db.minimap.hide
+		placeMinimapButton()
+		say(db.minimap.hide and "botón del minimapa oculto; /ft minimapa lo vuelve a mostrar." or "botón del minimapa visible.")
 	elseif cmd == "reset" then
 		local enabled = db.enabled
 		for k in pairs(db) do db[k] = nil end
 		for k, v in pairs(Layout.Normalize(nil)) do db[k] = v end
 		db.enabled = enabled
 		outOfCombat("ring", placeRing, true)
+		placeMinimapButton()
 		applyLayout(); applyBindings()
 		say("valores de fábrica restaurados.")
 	else
 		for i, line in ipairs(HELP) do
-			say(i == 4 and line:format(Layout.SCALE_MIN, Layout.SCALE_MAX) or line)
+			say(line:find("%.1f", 1, true) and line:format(Layout.SCALE_MIN, Layout.SCALE_MAX) or line)
 		end
 	end
 end
