@@ -673,9 +673,10 @@ local function base(frame, method, ...)
 	return fn(frame, ...)
 end
 
--- Clears a key that addon code may have written on a Blizzard table, as ConsolePort does
--- (CPAPI.Purge, ConsolePort/Utils/Utils.lua:255-266): set it to nil, then touch numeric keys
--- until the game reports the key as secure again.
+-- Clears a key that addon code may have written on a Blizzard table: set it to nil, then touch
+-- numeric keys until the game reports the key as secure again. A known community technique
+-- (credited to foxlit; also Bartender4's Util:PurgeKey); we read it in ConsolePort's CPAPI.Purge
+-- (ConsolePort/Utils/Utils.lua:255-266).
 local PURGE_PROBE, PURGE_LIMIT = "__ftPurge", 100000
 local function purge(t, key)
 	if type(t) ~= "table" then return end
@@ -759,6 +760,23 @@ function hideGamepadBar()
 	return true
 end
 
+-- Blizzard's micro menu goes into the hidden frame before its buttons are taken. Each button
+-- taken fires its OnHide, which lays the menu out again (MainMenuBarMicroButtons.lua:505-509) and
+-- failed once on a half-emptied menu (GetEdgeButton, MicroMenuContainer.lua:128-137). Parented
+-- away, the container skips that layout (MicroMenuContainer.lua:45-49), so the parent changes
+-- before Hide. ConsolePort also hides the menu before its toolbar takes the buttons
+-- (ConsolePort_Bar/Model/Utils.lua:22-24).
+local function hideMicroMenu()
+	local menu = _G.MicroMenu
+	if not menu or menu:GetParent() == hiddenParent then return true end
+	if blocked(menu) then return false end
+	base(menu, "UnregisterAllEvents") -- as ConsolePort does on Forever (Mainline.lua:80-92)
+	base(menu, "SetParent", hiddenParent)
+	purge(menu, "isShownExternal")
+	base(menu, "Hide")
+	return true
+end
+
 local function hideBlizzardBars()
 	local ok = hideFrame(_G.MainActionBar or _G.MainMenuBar, MAIN_BAR_EVENTS)
 	ok = hideButtons("ActionButton") and ok
@@ -769,7 +787,7 @@ local function hideBlizzardBars()
 	for _, name in ipairs(STATUS_BARS) do ok = hideFrame(_G[name]) and ok end
 	hideGamepadBar()
 	-- On Forever ConsolePort also stops the micro menu's and bag bar's events (Mainline.lua:80-92).
-	ok = hideFrame(_G.MicroMenu, true) and ok
+	ok = hideMicroMenu() and ok
 	ok = hideFrame(_G.BagsBar, true) and ok
 	ok = hideFrame(_G.BagBarExpandToggle) and ok
 	return ok
@@ -918,7 +936,8 @@ local taking = false
 function takeButtons()
 	if not hudApplied or taking then return end
 	taking = true
-	local list, ok = {}, true
+	local ok = hideMicroMenu()
+	local list = {}
 	for _, b in ipairs(microButtons()) do list[#list + 1] = { b, "micro" } end
 	for _, name in ipairs(BAG_NAMES) do
 		if _G[name] then list[#list + 1] = { _G[name], "bag" } end

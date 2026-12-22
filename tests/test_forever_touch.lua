@@ -463,6 +463,13 @@ blizz("Frame", "StatusTrackingBarManager", env.UIParent, 800, 14)
 blizz("Frame", "MainStatusTrackingBarContainer", env.StatusTrackingBarManager, 800, 14)
 blizz("Frame", "SecondaryStatusTrackingBarContainer", env.StatusTrackingBarManager, 800, 14)
 env.MicroMenu:RegisterEvent("PLAYER_LEVEL_CHANGED"); env.BagsBar:RegisterEvent("BAG_UPDATE")
+-- Taking a micro button fires its OnHide, which lays the micro menu out again unless the menu has
+-- left its container (MicroMenuContainer.lua:45-49): record where the menu was then.
+local menuParentWhenTaken
+rawset(env.CharacterMicroButton, "SetParent", function(self, p)
+	if menuParentWhenTaken == nil then menuParentWhenTaken = env.MicroMenu._parent end
+	impl.SetParent(self, p)
+end)
 -- Blizzard's dispatchers that drive its action buttons (ActionButton.lua:253-375).
 env.ActionBarActionEventsFrame = { frames = { [env.ActionButton1] = env.ActionButton1 } }
 env.ActionBarButtonUpdateFrame = { frames = { [env.ActionButton2] = env.ActionButton2 } }
@@ -673,6 +680,7 @@ check(env.MicroMenu._parent == hiddenP and env.BagsBar._parent == hiddenP and ne
 	"micro menu and bag bar hidden without their events")
 check(env.StatusTrackingBarManager._parent == hiddenP and env.MainStatusTrackingBarContainer._parent == env.StatusTrackingBarManager
 	and env.SecondaryStatusTrackingBarContainer._parent == env.StatusTrackingBarManager, "only the status bar manager is hidden; its bars stay in it")
+check(menuParentWhenTaken == hiddenP, "Blizzard's micro menu is hidden before its first button is taken")
 check(env.CharacterMicroButton._parent == strip and env.CharacterBag0Slot._parent == strip
 	and env.MainMenuBarBackpackButton._parent == strip, "micro menu and bag slots moved into the toolbar")
 check(env.MainMenuMicroButton._parent == env.ForeverTouchMenu, "the game menu button stays on the gear, not in the row")
