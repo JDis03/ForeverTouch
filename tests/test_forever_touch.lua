@@ -195,7 +195,8 @@ local INHERITS = { animgroup = {}, animation = {}, texture = { "region" }, mask 
 KINDS.region = REGION
 
 local protectedCalls = { SetPoint = true, ClearAllPoints = true, SetAllPoints = true, SetSize = true,
-	SetScale = true, Show = true, Hide = true, SetShown = true, SetAttribute = true, SetParent = true }
+	SetScale = true, Show = true, Hide = true, SetShown = true, SetAttribute = true, SetParent = true,
+	StartMoving = true, StopMovingOrSizing = true }
 
 -- Protected: created from a secure template, or the parent of a protected frame (moving or
 -- hiding the parent would move or hide the secure child).
@@ -248,6 +249,13 @@ function impl:GetRect()
 	return 1400, 30, self._w, self._h
 end
 function impl:GetCenter()
+	-- A frame placed by its centre on another frame's bottom-left corner (the ring buttons).
+	local p = self._points[#self._points]
+	if not self._rect and p and p[1] == "CENTER" and type(p[2]) == "table" and p[3] == "BOTTOMLEFT" then
+		local l, b = p[2]:GetRect()
+		local k = p[2]:GetEffectiveScale() / self:GetEffectiveScale()
+		return l * k + p[4], b * k + p[5]
+	end
 	local l, b, w, h = self:GetRect()
 	return l + w / 2, b + h / 2
 end
@@ -895,9 +903,12 @@ check(b1h and near(b1h._w, 88 * k * L.EDIT_GRAB) and b1h._level > actionMover._l
 	"main button handle: bigger than the button, on top of the ring mover")
 local function center(b) local p = b._points[#b._points]; return p[4] * b._scale, p[5] * b._scale end
 local x0, y0 = center(labButtons[1])
-cursor.x, cursor.y = 100, 100
+-- A finger on a button's centre, in screen pixels.
+local function touch(b) local x, y = b:GetCenter(); local s = b:GetEffectiveScale(); return x * s, y * s end
+local t1x, t1y = touch(labButtons[1])
+cursor.x, cursor.y = t1x, t1y
 b1h._scripts.OnDragStart(b1h)
-cursor.x, cursor.y = 100 + 50 * A:GetEffectiveScale(), 100 + 21 * A:GetEffectiveScale()
+cursor.x, cursor.y = t1x + 50 * A:GetEffectiveScale(), t1y + 21 * A:GetEffectiveScale()
 b1h._scripts.OnUpdate(b1h, 0.1)
 local x1, y1 = center(labButtons[1])
 check(near(x1 - x0, 50) and near(y1 - y0, 21), "the button follows the finger")
@@ -905,6 +916,23 @@ b1h._scripts.OnDragStop(b1h)
 x1, y1 = center(labButtons[1])
 check(env.ForeverTouchDB.buttons[1].x == 48 and env.ForeverTouchDB.buttons[1].y == 24 and near(x1 - x0, 48) and near(y1 - y0, 24),
 	"on release it snaps to the grid and is saved")
+-- Grab circles overlap: a finger on button 4 that lands in button 3's circle still moves button 4.
+local b3h, b4h = handleOf(labButtons[3]), handleOf(labButtons[4])
+local x3, y3 = center(labButtons[3])
+local x4, y4 = center(labButtons[4])
+local t4x, t4y = touch(labButtons[4])
+cursor.x, cursor.y = t4x, t4y
+b3h._scripts.OnDragStart(b3h)
+cursor.x, cursor.y = t4x + 40, t4y
+check(b3h._scripts.OnUpdate == nil and b4h._scripts.OnUpdate ~= nil, "a drag in an overlap goes to the button nearest the finger")
+b4h._scripts.OnUpdate(b4h, 0.1)
+b3h._scripts.OnDragStop(b3h)
+local x3b, y3b = center(labButtons[3])
+local x4b = center(labButtons[4])
+check(near(x3b, x3) and near(y3b, y3) and not near(x4b, x4) and env.ForeverTouchDB.buttons[3] == nil
+	and env.ForeverTouchDB.buttons[4] ~= nil and b4h._scripts.OnUpdate == nil, "button 4 moved and button 3 stayed")
+env.ForeverTouchEditorUndo._scripts.OnClick(env.ForeverTouchEditorUndo)
+check(env.ForeverTouchDB.buttons[4] == nil, "Deshacer puts button 4 back")
 local th = handleOf(env.ForeverTouchTarget)
 check(th and near(th._w, L.SMALL_SIZE * k * L.EDIT_GRAB), "the target button has a handle too")
 env.ForeverTouchEditorUndo._scripts.OnClick(env.ForeverTouchEditorUndo)
@@ -961,9 +989,10 @@ check(mb._shown == true and env.ForeverTouchDB.minimap.hide == false, "and shows
 slash("mover")
 local b7h = handleOf(labButtons[7])
 local x7, y7 = center(labButtons[7])
-cursor.x, cursor.y = 0, 0
+local t7x, t7y = touch(labButtons[7])
+cursor.x, cursor.y = t7x, t7y
 b7h._scripts.OnDragStart(b7h)
-cursor.x, cursor.y = 80, 80
+cursor.x, cursor.y = t7x + 80, t7y + 80
 b7h._scripts.OnUpdate(b7h, 0.1)
 check(env.ForeverTouchDB.buttons[7] ~= nil, "a move in progress")
 inCombat = true
@@ -980,6 +1009,33 @@ fire("PLAYER_REGEN_ENABLED")
 check(near(env.ForeverTouchActions._scale, 0.8), "deferred scale applied after combat")
 local x7b, y7b = center(labButtons[7])
 check(env.ForeverTouchDB.buttons[7] == nil and near(x7b, x7) and near(y7b, y7), "the move combat cut short went back after combat")
+-- The ring's group mover: combat starts mid-drag, then the finger lifts while still in combat.
+slash("mover")
+local anchorBefore = L.Copy(env.ForeverTouchDB.actions)
+actionMover._scripts.OnDragStart(actionMover)
+check(A._moving == true, "the ring moves with its mover")
+inCombat = true
+fire("PLAYER_REGEN_DISABLED")
+before = calls.protectedInCombat
+actionMover._scripts.OnDragStop(actionMover)
+check(calls.protectedInCombat == before, "a drag stop after the combat close makes no protected call")
+inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+actionMover._scripts.OnDragStop(actionMover)
+check(A._moving == false and env.ForeverTouchDB.actions.x == anchorBefore.x and env.ForeverTouchDB.actions.y == anchorBefore.y
+	and env.ForeverTouchDB.actions.point == anchorBefore.point, "the ring went back and a late drag stop saves nothing")
+-- The editor needs the addon on, and follows /ft escala while open.
+env.ForeverTouchDB.enabled = false
+slash("mover")
+check(env.ForeverTouchEditor._shown == false and calls.chat[#calls.chat]:find("/ft on", 1, true) ~= nil, "no editor while the addon is off")
+env.ForeverTouchDB.enabled = true
+slash("mover")
+local w1 = b1h._w
+slash("escala 1,6")
+check(near(b1h._w / w1, 1.6 / 0.8), "/ft escala resizes the grab circles while the editor is open")
+slash("escala 0,8")
+slash("fijar")
+check(env.ForeverTouchEditor._shown == false, "editor closed again")
 
 -- NaN from "/ft escala nan" (tonumber accepts it) must not reach SetScale or the saved settings.
 slash("escala nan")

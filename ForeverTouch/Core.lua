@@ -1179,11 +1179,14 @@ local function makeMover(frame, key, label)
 			db[key] = Layout.Copy(prev)
 			applyLayout()
 		end
-		dragging = { restore = function() frame:StopMovingOrSizing(); restore() end }
+		dragging = { mover = m, restore = function() frame:StopMovingOrSizing(); restore() end }
 		frame:StartMoving()
 		m.restore = restore
 	end)
 	m:SetScript("OnDragStop", function()
+		-- Combat may already have ended this move (closeEditor stops it); StopMovingOrSizing is
+		-- protected, so it is only called for a move that is still ours.
+		if not dragging or dragging.mover ~= m then return end
 		frame:StopMovingOrSizing()
 		dragging = nil
 		if InCombatLockdown() then return end
@@ -1212,6 +1215,60 @@ local function onHandleUpdate(h)
 	placeRingButton(h.entry)
 end
 
+-- Neighbouring grab circles overlap (they are 1.4 times the button), and the frame that gets the
+-- touch is a square. So a drag moves the button whose centre is nearest the finger, whichever
+-- handle the game handed it to.
+local function nearestHandle(fallback)
+	local cx, cy = GetCursorPosition()
+	local best, bestD = fallback, math.huge
+	for _, h in ipairs(handles) do
+		local b = h.entry.button
+		local x, y = b:GetCenter()
+		if x then
+			local s = b:GetEffectiveScale()
+			local d = (x * s - cx) ^ 2 + (y * s - cy) ^ 2
+			if d < bestD then best, bestD = h, d end
+		end
+	end
+	return best
+end
+
+local activeHandle -- the handle whose button is being dragged
+
+local function startHandleDrag(grabbed)
+	if InCombatLockdown() then return end
+	local h = nearestHandle(grabbed)
+	local entry = h.entry
+	local key = entry.key
+	local x, y = Layout.ButtonOffset(db.buttons, key)
+	local cx, cy = GetCursorPosition()
+	local prev = Layout.Copy(db.buttons[key])
+	local function restore()
+		db.buttons[key] = Layout.Copy(prev)
+		placeRingButton(entry)
+	end
+	h.drag = { x = x, y = y, cx = cx, cy = cy, restore = restore }
+	activeHandle = h
+	dragging = { restore = function() h.drag = nil; h:SetScript("OnUpdate", nil); activeHandle = nil; restore() end }
+	h:SetScript("OnUpdate", onHandleUpdate)
+end
+
+local function stopHandleDrag()
+	local h = activeHandle
+	if not h then return end
+	activeHandle = nil
+	local d, entry = h.drag, h.entry
+	h:SetScript("OnUpdate", nil)
+	dragging = nil
+	h.drag = nil
+	if not d or InCombatLockdown() then return end
+	onHandleUpdate({ drag = d, entry = entry })
+	local pos = db.buttons[entry.key]
+	pos.x, pos.y = Layout.Snap(pos.x), Layout.Snap(pos.y)
+	placeRingButton(entry)
+	pushUndo(d.restore)
+end
+
 local function makeHandle(entry)
 	local h = CreateFrame("Button", nil, UIParent)
 	h:SetFrameStrata("DIALOG")
@@ -1225,32 +1282,8 @@ local function makeHandle(entry)
 	mark:SetVertexColor(0.3, 0.8, 1, 0.45)
 	h.mark = mark
 	h.entry = entry
-	h:SetScript("OnDragStart", function()
-		if InCombatLockdown() then return end
-		local key = entry.key
-		local x, y = Layout.ButtonOffset(db.buttons, key)
-		local cx, cy = GetCursorPosition()
-		local prev = Layout.Copy(db.buttons[key])
-		local function restore()
-			db.buttons[key] = Layout.Copy(prev)
-			placeRingButton(entry)
-		end
-		h.drag = { x = x, y = y, cx = cx, cy = cy, restore = restore }
-		dragging = { restore = function() h.drag = nil; h:SetScript("OnUpdate", nil); restore() end }
-		h:SetScript("OnUpdate", onHandleUpdate)
-	end)
-	h:SetScript("OnDragStop", function()
-		local d = h.drag
-		h:SetScript("OnUpdate", nil)
-		dragging = nil
-		h.drag = nil
-		if not d or InCombatLockdown() then return end
-		onHandleUpdate({ drag = d, entry = entry })
-		local pos = db.buttons[entry.key]
-		pos.x, pos.y = Layout.Snap(pos.x), Layout.Snap(pos.y)
-		placeRingButton(entry)
-		pushUndo(d.restore)
-	end)
+	h:SetScript("OnDragStart", startHandleDrag)
+	h:SetScript("OnDragStop", stopHandleDrag)
 	h:Hide()
 	handles[#handles + 1] = h
 	return h
@@ -1322,6 +1355,7 @@ end
 
 local function openEditor()
 	if InCombatLockdown() then say("no se puede mover en combate.") return end
+	if not db.enabled then say("el addon está desactivado; usa /ft on para mover los botones.") return end
 	if unlocked then return end
 	unlocked = true
 	undo = {}
@@ -1500,7 +1534,7 @@ local function slash(msg)
 			ReloadUI()
 			return
 		end
-		if db.enabled then outOfCombat("hud", applyHud) end
+		if db.enabled then outOfCombat("hud", applyHud) else closeEditor() end
 		applyVisibility(); applyBindings()
 		say(db.enabled and "activado." or "desactivado.")
 	elseif cmd == "unlock" then
@@ -1512,6 +1546,7 @@ local function slash(msg)
 		if not v then say(("escala actual %.2f."):format(db.scale)); return end
 		db.scale = Layout.Clamp(v, Layout.SCALE_MIN, Layout.SCALE_MAX)
 		applyLayout()
+		if unlocked then sizeHandles() end
 		say(("escala %.2f."):format(db.scale))
 	elseif cmd == "camera" then
 		local mode = CAMERA_WORDS[arg]
