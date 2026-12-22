@@ -1,3 +1,8 @@
+## 2026-12-22 14:27 — ForeverTouch
+**Summary**: Phone test of PR #10 (includes #9) passed: the SetCooldown/Edit Mode taint errors are gone and nothing was blocked with taintLog on. One unrelated MicroMenuContainer.lua:137 error after /reload, cause posted on PR #10 for a follow-up. #9 and #10 wait for the user's 'fusiona'; #9 conflicts with main only in progress.md.
+**Verified**: adb pull (read-only) of Logs after game exit 12/22 14:26: General.log 1 [E] line, taint.log 128 lines with 8 entries, all BINDING_NAME reads, 0 blocked; earlier 14:05-14:12 session 0 errors; phone Core.lua sha256 6d4ae59027ff = PR #10 head; read Forever 1.60.1 MicroMenuContainer.lua and MainMenuBarMicroButtons.lua; merge-tree of #9 vs main: only progress.md conflicts; ./init.sh OK on main. User reported it works; gear tooltip and looks not confirmed in detail. No code changed.
+**Completed**: none
+---
 ## 2026-12-19 11:45 — ForeverTouch
 **Summary**: New branch claude/barras-como-consoleport (stacked on PR #9): Blizzard's bars hidden as ConsolePort 3.3.20 does on Forever, to stop the taint the phone's taint.log and General.log blamed on ForeverTouch (SetCooldown secret values, Edit Mode errors, blocked ClearTarget). Frame type methods instead of Edit Mode's Hide override, isShownExternal purged, statehidden without handler, buttons out of Blizzard's dispatchers, only StatusTrackingBarManager hidden, gamepad bar hidden in place, Show hooks removed except the gamepad bar's.
 **Verified**: ./init.sh OK (Lua 238/238, files 93/93, deploy 10/10); read ConsolePort_Bar/Controller/Blizzard/Mainline.lua (all 164 lines), Model/Utils.lua:1-45, ConsolePort/Utils/Utils.lua:255-266; Blizzard ActionButton.lua:211-375 and 534-560, ActionBar.lua:280 and 326-336, StatusTrackingManager.lua:222-228, StatusTrackingBar.xml:35-49, GamepadActionBars MainActionBarFrame.lua:187-193. Each new test fails when its fix is taken out. Not tested in game; the cooldown errors' exact line still needs /console taintLog 2.
@@ -6,6 +11,16 @@
 ## 2026-12-19 10:50 — ForeverTouch
 **Summary**: PR #9 review fix: the shadow is sized in the parent's units (button width × its scale), so the scaled ring buttons (88 and 58 px drawn from a 45 px template) get ConsolePort's full shadow instead of one hidden under them. Comments corrected: the micro button hooks are a safety net (not globals in 1.60.1), and take() leaves any disabled bag slot hidden.
 **Verified**: ./init.sh OK (Lua 230/230, files 93/93, deploy 10/10); the test now compares with width × scale and fails on the old code (ForeverTouchButton1 and 7); buildActions sets the scale before trySkin (Core.lua:518-525). Not tested in game.
+**Completed**: none
+---
+## 2026-12-19 08:41 — ForeverTouch
+**Summary**: Reviewed PR #10 (stacked on #9): hides Blizzard bars the ConsolePort-on-Forever way to stop the taint errors. No blockers; noted residual OnHide taint to watch and that purge/hide code closely follows ConsolePort (suggest crediting foxlit/Bartender4). Deployed #10 head (includes #9) to the phone unmerged.
+**Verified**: ./init.sh OK on pull/10/head 850edf0 in a temp worktree (Lua 238/238, files 93/93, deploy 10/10); read diff vs #9 head; compared with ConsolePort aafe828 Mainline.lua and CPAPI.Purge; Forever 1.60.1 source: SetAttributeNoHandler documented, MainStatusTrackingBarContainer is child of StatusTrackingBarManager (StatusTrackingBar.xml:35-41), RangeCheck UnregisterFrame writes; GetFrameMetatable/issecurevariable not in generated docs (guarded). Review posted (issuecomment-7866348575). deploy.sh pushed 24 files; phone Core.lua sha256 matches PR head. Not tested in game.
+**Completed**: none
+---
+## 2026-12-19 08:12 — ForeverTouch
+**Summary**: Read the phone logs after the PR #9 test: 64 Lua errors (58 SetCooldown secret-value taint, 3 StatusTrackingManager:228 nil from reparented status containers, 3 Edit Mode secret compares) and taint.log blaming ForeverTouch (ClearTarget blocked in Edit Mode; origins Show hook and ClearFrameSnap). Posted causes and fixes on PR #9 for a separate PR.
+**Verified**: adb pull (read-only) of _forever_/Logs: General.log 64 [E] lines with stacks counted by type and time; taint.log 226 lines read in full; checked Forever 1.60.1 source StatusTrackingManager.lua:215-235 and EditModeSystemTemplates.lua:708-735 against Core.lua hideFrame/STATUS_BARS/hookBlizzard. No Logout/Quit block in taint.log. SetCooldown origin not confirmed. No code changed.
 **Completed**: none
 ---
 ## 2026-12-19 07:57 — ForeverTouch
