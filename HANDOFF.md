@@ -75,6 +75,12 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   Core.lua), not LibDBIcon/LibDataBroker: their licence could not be confirmed. A tap opens or
   closes the editor, a drag slides it around the edge, db.minimap.angle keeps the place, and
   /ft minimapa hides or shows it. The AddOn compartment entry and /ft mover stay.
+- The editor's "Guardar" closes it and reloads the UI (out of combat), because the game writes
+  SavedVariables only on logout, exit or /reload, and closing it from the launcher loses the edits
+  (phone, 2026-12-22). "Listo" closes without saving to disk and says so.
+- Bags, map and game menu move one by one in the editor (user: "podrían ser individual"), saved
+  in db.utilityButtons as offsets from their place in the row; the row's mover still moves all
+  three. The menu handle moves the slot; Blizzard's MainMenuMicroButton follows by SetAllPoints.
 
 ## Learnings
 

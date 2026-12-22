@@ -59,6 +59,20 @@ local tx0, ty0 = L.TargetOffset()
 local tx1, ty1 = L.ButtonOffset(nil, "target")
 check(tx1 == tx0 and ty1 == ty0 and select(1, L.ButtonOffset({ [7] = { x = 3, y = 4 } }, 7)) == 3, "target default and saved offsets")
 check(L.Snap(11) == 8 and L.Snap(12) == 16 and L.Snap(-13) == -16 and L.Snap(5, 10) == 10, "editor grid snap")
+do
+local ub = L.Normalize({ utilityButtons = { bags = { x = 16, y = 8 }, map = { x = 0 / 0, y = 1 }, gear = { x = 1, y = 1 },
+	menu = { x = 9999, y = -24 } } }).utilityButtons
+check(ub.bags.x == 16 and ub.bags.y == 8 and ub.map == nil and ub.gear == nil and ub.menu.x == 2000 and ub.menu.y == -24,
+	"utility buttons: known keys kept, broken and unknown dropped, far values clamped")
+-- Settings saved before this update (11 moved ring buttons, a moved utility row) come through.
+local old = { version = 2, utility = { point = "TOPLEFT", x = 32, y = -48 }, buttons = {} }
+for i = 2, 12 do old.buttons[i] = { x = -8 * i, y = 8 * i } end
+local up = L.Normalize(old)
+local kept = 0
+for i = 2, 12 do if up.buttons[i] and up.buttons[i].x == -8 * i and up.buttons[i].y == 8 * i then kept = kept + 1 end end
+check(kept == 11 and up.utility.point == "TOPLEFT" and up.utility.x == 32 and up.utility.y == -48 and next(up.utilityButtons) == nil,
+	"places saved before the update survive it")
+end
 local mm = L.Normalize({ minimap = { angle = 370, hide = true } }).minimap
 check(mm.angle == 10 and mm.hide == true, "minimap button angle wraps, hide kept")
 check(L.Normalize({ minimap = { angle = 0 / 0, hide = "x" } }).minimap.angle == L.DEFAULTS.minimap.angle
@@ -255,6 +269,12 @@ function impl:GetCenter()
 		local l, b = p[2]:GetRect()
 		local k = p[2]:GetEffectiveScale() / self:GetEffectiveScale()
 		return l * k + p[4], b * k + p[5]
+	end
+	-- A frame placed by its left edge on another frame's left edge (the utility row's buttons).
+	if not self._rect and p and p[1] == "LEFT" and type(p[2]) == "table" and p[3] == "LEFT" then
+		local l, b, _, h = p[2]:GetRect()
+		local k = p[2]:GetEffectiveScale() / self:GetEffectiveScale()
+		return l * k + p[4] + self._w / 2, (b + h / 2) * k + p[5]
 	end
 	local l, b, w, h = self:GetRect()
 	return l + w / 2, b + h / 2
@@ -871,7 +891,7 @@ check(moves[1] == "UpStart:2" and moves[2] == "UpStop", "camera binding moves th
 slash("mover")
 local movers = 0
 for _, f in ipairs(frames) do if f._scripts.OnDragStart and f._shown and f ~= env.ForeverTouchMinimapButton then movers = movers + 1 end end
-check(movers == 3 + 13, "editor shows the three group movers and a handle on each of the 13 ring buttons")
+check(movers == 3 + 13 + 3, "editor shows the three group movers and a handle on each ring button and each utility button")
 check(env.ForeverTouchEditor._shown == true, "editor window shown")
 -- Drag the action ring: the new position is saved as a corner anchor in UIParent units.
 local actionMover
@@ -948,9 +968,64 @@ check(next(env.ForeverTouchDB.buttons) == nil and env.ForeverTouchDB.toolbar.poi
 env.ForeverTouchEditorUndo._scripts.OnClick(env.ForeverTouchEditorUndo)
 check(env.ForeverTouchDB.buttons[5].x == -300 and env.ForeverTouchDB.toolbar.point == "BOTTOMLEFT", "Deshacer after Restablecer")
 env.ForeverTouchDB.buttons[5] = nil; env.ForeverTouchDB.toolbar = L.Copy(L.DEFAULTS.toolbar)
--- Listo closes it; Blizzard's AddOn button by the minimap opens and closes it.
+-- Bags, map and game menu move one by one; the row's mover still moves all three.
+do
+local bagsH, mapH, menuH = handleOf(env.ForeverTouchBags), handleOf(env.ForeverTouchMap), handleOf(env.ForeverTouchMenu)
+local function ucenter(b) local x, y = b:GetCenter(); return x, y end
+check(bagsH and mapH and menuH and menuH._strata == "DIALOG" and env.MainMenuMicroButton._strata ~= "DIALOG"
+	and near(mapH._w, L.UTILITY_SIZE * env.ForeverTouchUtility:GetEffectiveScale() / env.UIParent:GetEffectiveScale() * L.EDIT_GRAB),
+	"bags, map and menu have their own handles, above Blizzard's game menu button")
+local bx0, by0 = ucenter(env.ForeverTouchBags)
+local mx0, my0 = ucenter(env.ForeverTouchMap)
+local gx0, gy0 = ucenter(env.ForeverTouchMenu)
+local tmx, tmy = touch(env.ForeverTouchMap)
+local us = env.ForeverTouchUtility:GetEffectiveScale()
+cursor.x, cursor.y = tmx, tmy
+mapH._scripts.OnDragStart(mapH)
+cursor.x, cursor.y = tmx + 13 * us, tmy - 30 * us
+mapH._scripts.OnUpdate(mapH, 0.1)
+mapH._scripts.OnDragStop(mapH)
+local mx1, my1 = ucenter(env.ForeverTouchMap)
+local bx1, by1 = ucenter(env.ForeverTouchBags)
+local gx1, gy1 = ucenter(env.ForeverTouchMenu)
+check(env.ForeverTouchDB.utilityButtons.map.x == 16 and env.ForeverTouchDB.utilityButtons.map.y == -32
+	and near(mx1 - mx0, 16) and near(my1 - my0, -32), "the map button moves alone, snapped and saved")
+check(near(bx1, bx0) and near(by1, by0) and near(gx1, gx0) and near(gy1, gy0)
+	and env.ForeverTouchDB.utilityButtons.bags == nil and env.ForeverTouchDB.utilityButtons.menu == nil, "bags and menu stay")
+local tgx, tgy = touch(env.ForeverTouchMenu)
+cursor.x, cursor.y = tgx, tgy
+menuH._scripts.OnDragStart(menuH)
+cursor.x, cursor.y = tgx - 40 * us, tgy + 24 * us
+menuH._scripts.OnUpdate(menuH, 0.1)
+menuH._scripts.OnDragStop(menuH)
+check(env.ForeverTouchDB.utilityButtons.menu.x == -40 and env.ForeverTouchDB.utilityButtons.menu.y == 24
+	and env.MainMenuMicroButton._parent == env.ForeverTouchMenu and env.MainMenuMicroButton._allPoints == env.ForeverTouchMenu,
+	"the game menu slot moves and Blizzard's button stays on it")
+env.ForeverTouchEditorUndo._scripts.OnClick(env.ForeverTouchEditorUndo)
+check(env.ForeverTouchDB.utilityButtons.menu == nil and env.ForeverTouchDB.utilityButtons.map ~= nil, "Deshacer puts the menu back")
+env.ForeverTouchEditorReset._scripts.OnClick(env.ForeverTouchEditorReset)
+mx1, my1 = ucenter(env.ForeverTouchMap)
+check(next(env.ForeverTouchDB.utilityButtons) == nil and near(mx1, mx0) and near(my1, my0), "Restablecer puts the map back")
+env.ForeverTouchEditorUndo._scripts.OnClick(env.ForeverTouchEditorUndo)
+check(env.ForeverTouchDB.utilityButtons.map.x == 16, "Deshacer after Restablecer brings the map move back")
+env.ForeverTouchEditorReset._scripts.OnClick(env.ForeverTouchEditorReset)
+end
+-- Listo closes it and says how the places are kept; Blizzard's AddOn button opens and closes it.
 env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
 check(env.ForeverTouchEditor._shown == false and b1h._shown == false and actionMover._shown == false, "Listo closes the editor")
+check(calls.chat[#calls.chat]:find("Guardar", 1, true) ~= nil and calls.chat[#calls.chat]:find("/reload", 1, true) ~= nil,
+	"Listo says the places are kept with Guardar, /reload or leaving through the game menu")
+-- Guardar closes the editor and reloads, so the game writes the places; not in combat.
+do
+local reloadsBefore = reloads
+slash("mover")
+inCombat = true
+env.ForeverTouchEditorSave._scripts.OnClick(env.ForeverTouchEditorSave)
+check(reloads == reloadsBefore, "Guardar does nothing in combat")
+inCombat = false
+env.ForeverTouchEditorSave._scripts.OnClick(env.ForeverTouchEditorSave)
+check(reloads == reloadsBefore + 1 and env.ForeverTouchEditor._shown == false, "Guardar closes the editor and reloads")
+end
 env.ForeverTouch_OnAddonCompartmentClick("ForeverTouch", "LeftButton")
 check(env.ForeverTouchEditor._shown == true and b1h._shown == true, "the AddOn button by the minimap opens the editor")
 env.ForeverTouch_OnAddonCompartmentClick("ForeverTouch", "LeftButton")
