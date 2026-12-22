@@ -3,6 +3,11 @@
 **Verified**: adb pull (read-only) of Logs after game exit 12/22 14:26: General.log 1 [E] line, taint.log 128 lines with 8 entries, all BINDING_NAME reads, 0 blocked; earlier 14:05-14:12 session 0 errors; phone Core.lua sha256 6d4ae59027ff = PR #10 head; read Forever 1.60.1 MicroMenuContainer.lua and MainMenuBarMicroButtons.lua; merge-tree of #9 vs main: only progress.md conflicts; ./init.sh OK on main. User reported it works; gear tooltip and looks not confirmed in detail. No code changed.
 **Completed**: none
 ---
+## 2026-12-19 10:50 — ForeverTouch
+**Summary**: PR #9 review fix: the shadow is sized in the parent's units (button width × its scale), so the scaled ring buttons (88 and 58 px drawn from a 45 px template) get ConsolePort's full shadow instead of one hidden under them. Comments corrected: the micro button hooks are a safety net (not globals in 1.60.1), and take() leaves any disabled bag slot hidden.
+**Verified**: ./init.sh OK (Lua 230/230, files 93/93, deploy 10/10); the test now compares with width × scale and fails on the old code (ForeverTouchButton1 and 7); buildActions sets the scale before trySkin (Core.lua:518-525). Not tested in game.
+**Completed**: none
+---
 ## 2026-12-19 08:41 — ForeverTouch
 **Summary**: Reviewed PR #10 (stacked on #9): hides Blizzard bars the ConsolePort-on-Forever way to stop the taint errors. No blockers; noted residual OnHide taint to watch and that purge/hide code closely follows ConsolePort (suggest crediting foxlit/Bartender4). Deployed #10 head (includes #9) to the phone unmerged.
 **Verified**: ./init.sh OK on pull/10/head 850edf0 in a temp worktree (Lua 238/238, files 93/93, deploy 10/10); read diff vs #9 head; compared with ConsolePort aafe828 Mainline.lua and CPAPI.Purge; Forever 1.60.1 source: SetAttributeNoHandler documented, MainStatusTrackingBarContainer is child of StatusTrackingBarManager (StatusTrackingBar.xml:35-41), RangeCheck UnregisterFrame writes; GetFrameMetatable/issecurevariable not in generated docs (guarded). Review posted (issuecomment-7866348575). deploy.sh pushed 24 files; phone Core.lua sha256 matches PR head. Not tested in game.
@@ -21,6 +26,11 @@
 ## 2026-12-19 07:42 — ForeverTouch
 **Summary**: Reviewed PR #9 (gear is Blizzard's MainMenuMicroButton laid invisible on our button, ConsolePort bag/map/menu icons and shadow, sharp rings, bag row fixes). Posted review: should-fix shadow sized from unscaled LAB width (hidden on ring buttons); minors: gear tooltip on touch, dead _G hooks. Not merged.
 **Verified**: ./init.sh OK on pull/9/head 6332fcb in a temp worktree (Lua 230/230, files 93/93, deploy 10/10); 4 new ConsolePort files sha256 match seblindfors/ConsolePort aafe828; ConsolePort Bindings.lua uses .png names; sparse-cloned Gethe/wow-ui-source 1.60.1 and read MainMenuBarMicroButtons.lua (OnClick IsMouseOver, OnEnable/OnDisable alpha), GameMenuFrame.lua OnShow->InitButtons, MicroMenuContainer.lua (AddButton only in OnLoad), ActionButtonTemplate.xml Size 45. Review comment posted (issuecomment-7865563933). Nothing deployed or tested in game.
+**Completed**: none
+---
+## 2026-12-18 10:10 — ForeverTouch
+**Summary**: New branch claude/rosca-iconos-sombra for the user's 2026-12-18 phone test: the gear is Blizzard's own game menu button laid invisible on our round button (a tap is a real click, so the menu opens from Blizzard's code and Log Out/Exit are not blocked); ConsolePort's Bags.png, Map.png and Menu.png replace the Blizzard icons; ring and shadow textures drawn without pixel snapping (CP Skins.lua:25-35); ConsolePort's soft shadow under every round button (CP Database.lua:455, Cluster.lua:201-231 and 341-345); the bag row is laid out again after BagsBar:Layout and a key ring Blizzard hid stays hidden.
+**Verified**: ./init.sh OK (Lua 230/230, files 93/93, deploy 10/10); the 4 new files are byte-identical to ConsolePort 3.3.20 (cmp); read MainMenuBarMicroButtons.lua:2041-2057 (OnClick needs IsMouseOver), :523-536 (OnEnable/OnDisable reset alpha), GameMenuFrame.lua OnShow/InitButtons, Camelot MainMenuBarBagButtons.lua:113-120 and MicroMenuContainer.lua (layout uses MicroMenu's children only). The new tests fail with the fixes taken out. Not tested in game; the Lua error text is still unknown.
 **Completed**: none
 ---
 ## 2026-12-17 12:51 — ForeverTouch

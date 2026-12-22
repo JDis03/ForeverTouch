@@ -28,6 +28,10 @@ local CP_ART = {
 	empty = CP_MEDIA .. "EmptyIcon",         -- an empty slot (ConsolePort Button/EmptyIcon)
 	procStart = CP_MEDIA .. "RoundStart",    -- proc glow flipbooks (Cluster/Glow/Flipbooks)
 	procLoop = CP_MEDIA .. "RoundLoop",
+	shadow = CP_MEDIA .. "Shadow",           -- the soft shadow under a button (Button/Shadow)
+	bags = CP_MEDIA .. "Bags.png",           -- utility row icons (ConsolePort_Bar Icons/Bags.png,
+	map = CP_MEDIA .. "Map.png",             -- Map.png and Menu.png, its icons for opening the
+	menu = CP_MEDIA .. "Menu.png",           -- bags, the world map and the game menu)
 }
 local LBG = LibStub("LibButtonGlow-1.0", true) -- the proc glow LibActionButton uses
 
@@ -163,8 +167,18 @@ local function roundMask(button, icon)
 	return mask
 end
 
+-- No pixel snapping, so the scaled ring stays smooth instead of jagged (ConsolePort does this to
+-- its ring and state textures, Skins.lua:25-35 and 128; older clients lack the two methods).
+local function sharp(t)
+	if t.SetTexelSnappingBias and t.SetSnapToPixelGrid then
+		t:SetTexelSnappingBias(0)
+		t:SetSnapToPixelGrid(false)
+	end
+end
+
 -- A ring-sized texture centred on the button.
 local function ringTexture(t, file, size)
+	sharp(t)
 	t:SetTexture(file)
 	t:SetTexCoord(0, 1, 0, 1)
 	t:ClearAllPoints()
@@ -405,6 +419,28 @@ local function roundFeedback(button, mask)
 	end
 end
 
+-- ConsolePort's soft shadow under a round button (Database.lua:455, Cluster.lua:201-231 and
+-- 341-345): a texture on the button's parent, so it lies under every button, 82/64 of the
+-- button's size, at 0.3 alpha, a little lower (6 px for ConsolePort's 64 px button, scaled here
+-- to each button's size), and shown and hidden with the button. The ring buttons are scaled
+-- (buildActions), so the size is taken in the parent's units.
+local SHADOW_SIZE, SHADOW_ALPHA, SHADOW_DROP = 82 / 64, 0.3, 6 / 64
+local function dropShadow(button)
+	local parent = button:GetParent()
+	if not parent or button.ftShadow then return end
+	local size = button:GetWidth() * button:GetScale()
+	local shadow = parent:CreateTexture(nil, "BACKGROUND", nil, 7)
+	shadow:SetTexture(CP_ART.shadow)
+	sharp(shadow)
+	shadow:SetAlpha(SHADOW_ALPHA)
+	shadow:SetSize(size * SHADOW_SIZE, size * SHADOW_SIZE)
+	shadow:SetPoint("CENTER", button, "CENTER", 0, -size * SHADOW_DROP)
+	shadow:SetShown(button:IsShown())
+	button:HookScript("OnShow", function() shadow:Show() end)
+	button:HookScript("OnHide", function() shadow:Hide() end)
+	button.ftShadow = shadow
+end
+
 local function skinRound(button)
 	button.MasqueSkinned = true -- tells LibActionButton not to restore its square art
 	local icon = button.icon or button.Icon
@@ -422,6 +458,7 @@ local function skinRound(button)
 	local art = ringArt(button, size)
 	procGlow(art, size)
 	roundFeedback(button, mask)
+	dropShadow(button)
 end
 
 local function trySkin(button)
@@ -440,6 +477,7 @@ local function roundPlain(button, icon)
 	empty:SetDesaturated(true)
 	empty:SetVertexColor(unpack(EMPTY_SLOT_COLOR))
 	ringArt(button, button:GetWidth())
+	dropShadow(button)
 end
 
 -- Buttons ----------------------------------------------------------------------
@@ -535,23 +573,6 @@ local function utilityButton(index, name, texture, setup)
 	return button
 end
 
--- A secure button that clicks a Blizzard button, or a plain one calling fallback.
-local function proxy(target, fallback)
-	return function(name)
-		local frame = _G[target]
-		if frame then
-			local b = CreateFrame("Button", name, utility, "SecureActionButtonTemplate")
-			b:RegisterForClicks("AnyUp", "AnyDown")
-			b:SetAttribute("type", "click")
-			b:SetAttribute("clickbutton", frame)
-			return b
-		end
-		local b = CreateFrame("Button", name, utility)
-		b:SetScript("OnClick", function() if fallback then pcall(fallback) end end)
-		return b
-	end
-end
-
 local function plain(fn)
 	return function(name)
 		local b = CreateFrame("Button", name, utility)
@@ -560,17 +581,66 @@ local function plain(fn)
 	end
 end
 
+-- The game menu button. The game menu is only opened by Blizzard's own code: opened by an addon,
+-- the menu builds its buttons from addon code and the game then blocks Log Out and Exit Game
+-- (Blizzard_GameMenu GameMenuFrame.lua, OnShow -> InitButtons). So Blizzard's game menu button
+-- itself (MainMenuMicroButton) is moved onto our round button, made invisible and put on top: a
+-- tap is a real click on it. A secure "click" proxy does not work, because that button only acts
+-- while the cursor is over it (MainMenuBarMicroButtons.lua:2041-2057). Micro buttons are not
+-- protected, so this works in combat too.
+local menuSlot, menuHooked
+local function placeMenuButton()
+	local b = _G.MainMenuMicroButton
+	if not (b and menuSlot) then return end
+	if b:GetParent() ~= menuSlot then b:SetParent(menuSlot) end
+	b:ClearAllPoints()
+	b:SetAllPoints(menuSlot)
+	b:SetFrameStrata(menuSlot:GetFrameStrata())
+	b:SetFrameLevel(menuSlot:GetFrameLevel() + 10)
+	b:SetAlpha(0) -- Blizzard sets it back to 1 or 0.5 when it enables or disables the button
+end
+
+local function keepMenuInvisible(b)
+	if b:GetParent() == menuSlot then b:SetAlpha(0) end
+end
+
+local function buildMenuButton()
+	local slot = utilityButton(3, "ForeverTouchMenu", CP_ART.menu, function(name)
+		local b = CreateFrame("Button", name, utility)
+		b:SetScript("OnClick", function() say("no encuentro el botón del menú del juego; usa Esc.") end)
+		return b
+	end)
+	local blizz = _G.MainMenuMicroButton
+	if not blizz then return end
+	slot:EnableMouse(false) -- the taps go to Blizzard's button above it
+	menuSlot = slot
+	placeMenuButton()
+	if menuHooked then return end
+	menuHooked = true
+	blizz:HookScript("OnEnable", keepMenuInvisible)
+	blizz:HookScript("OnDisable", keepMenuInvisible)
+	blizz:HookScript("OnMouseDown", function()
+		local art = slot.ftArt
+		if art and not art.press:IsPlaying() then art.press:Play() end
+	end)
+	-- Safety net: in Forever 1.60.1 neither is a global (OverrideMicroMenuPosition is a MicroMenu
+	-- method that moves the whole menu) and the micro menu adds its buttons only once, on load
+	-- (MicroMenuContainer.lua:60-108), so the button stays here. Kept for clients that have them.
+	for _, fn in ipairs({ "UpdateMicroButtonsParent", "OverrideMicroMenuPosition" }) do
+		if type(_G[fn]) == "function" then hooksecurefunc(fn, placeMenuButton) end
+	end
+end
+
 local function buildUtility()
 	utility = CreateFrame("Frame", "ForeverTouchUtility", UIParent)
 	utility:SetMovable(true)
 	utility:SetClampedToScreen(true)
 	utility:SetSize(Layout.UtilitySize())
-	utilityButton(1, "ForeverTouchBags", "Interface\\Icons\\INV_Misc_Bag_08",
+	utilityButton(1, "ForeverTouchBags", CP_ART.bags,
 		plain(function() if ToggleAllBags then ToggleAllBags() else OpenAllBags() end end))
-	utilityButton(2, "ForeverTouchMap", "Interface\\Icons\\INV_Misc_Map_01",
+	utilityButton(2, "ForeverTouchMap", CP_ART.map,
 		plain(function() ToggleWorldMap() end))
-	utilityButton(3, "ForeverTouchMenu", "Interface\\Icons\\INV_Misc_Gear_01",
-		proxy("MainMenuMicroButton", function() ToggleGameMenu() end))
+	buildMenuButton()
 end
 
 -- Blizzard bars and the menu/bags toolbar -------------------------------------------
@@ -703,7 +773,7 @@ end
 local MICRO_NAMES = { "CharacterMicroButton", "SpellbookMicroButton", "TalentMicroButton",
 	"AchievementMicroButton", "QuestLogMicroButton", "GuildMicroButton", "SocialsMicroButton",
 	"LFGMicroButton", "PVPMicroButton", "CollectionsMicroButton", "EJMicroButton",
-	"WorldMapMicroButton", "HelpMicroButton", "StoreMicroButton", "MainMenuMicroButton" }
+	"WorldMapMicroButton", "HelpMicroButton", "StoreMicroButton" } -- the game menu button is the gear
 local BAG_NAMES = { "CharacterReagentBag0Slot", "CharacterBag3Slot", "CharacterBag2Slot",
 	"CharacterBag1Slot", "CharacterBag0Slot", "MainMenuBarBackpackButton", "KeyRingButton" }
 
@@ -712,7 +782,7 @@ local BAG_NAMES = { "CharacterReagentBag0Slot", "CharacterBag3Slot", "CharacterB
 local function microButtons()
 	local list, seen = {}, {}
 	local function add(b, order)
-		if b and not seen[b] then
+		if b and not seen[b] and b ~= _G.MainMenuMicroButton then -- it lives in the gear slot
 			seen[b] = true
 			b.ftOrder = b.layoutIndex or order or 99
 			list[#list + 1] = b
@@ -770,14 +840,18 @@ local function take(button, kind)
 	if kind == "bag" then
 		local h = button:GetHeight()
 		if h and h > 0 then button:SetScale(Layout.TOOLBAR_BAG_SIZE / h) end
-		button:Show()
+		-- A slot Blizzard disabled should not show, like the key ring when the character has
+		-- none (Camelot MainMenuBarBagButtons.lua:117-120): leave it hidden then.
+		if not button.IsEnabled or button:IsEnabled() then button:Show() end
 	end
 	if not hooked[button] then
 		hooked[button] = true
 		button:HookScript("OnClick", onToolbarButton)
 		if kind == "bag" and button.SetBarExpanded then
 			-- Blizzard hides the small bag slots when its bag bar collapses; keep them.
-			hooksecurefunc(button, "SetBarExpanded", function(b) if hudApplied and b:GetParent() == strip then b:Show() end end)
+			hooksecurefunc(button, "SetBarExpanded", function(b)
+				if hudApplied and b:GetParent() == strip and b:IsEnabled() then b:Show() end
+			end)
 		end
 	end
 	return true
@@ -805,15 +879,18 @@ end
 -- Blizzard moves the micro buttons back (vehicles, pet battles, its own layout) and re-shows
 -- some bars: take them again each time.
 local function retake() if hudApplied then takeButtons() end end
+-- Blizzard's bag bar layout anchors the bag slots to its own (hidden) bar again without changing
+-- their parent, so the row must be laid out again even when the same buttons are shown.
+local function relayout() lastRow = nil; retake() end
 local function rehide(frame) if hudApplied and frame:GetParent() ~= hiddenParent then outOfCombat("hud", takeButtons, true) end end
 
 local function hookBlizzard()
 	for _, fn in ipairs({ "UpdateMicroButtonsParent", "OverrideMicroMenuPosition", "UpdateMicroButtons" }) do
 		if type(_G[fn]) == "function" then hooksecurefunc(fn, retake) end
 	end
-	if _G.BagsBar and _G.BagsBar.Layout then hooksecurefunc(_G.BagsBar, "Layout", retake) end
+	if _G.BagsBar and _G.BagsBar.Layout then hooksecurefunc(_G.BagsBar, "Layout", relayout) end
 	local manager = _G.MainMenuBarBagManager
-	if manager and manager.OnExpandBarChanged then hooksecurefunc(manager, "OnExpandBarChanged", retake) end
+	if manager and manager.OnExpandBarChanged then hooksecurefunc(manager, "OnExpandBarChanged", relayout) end
 	local names = { "MainActionBar", "MainMenuBar", "GamepadMainActionBarFrame", "MicroMenu", "BagsBar" }
 	for _, list in ipairs({ MULTI_BARS, STATUS_BARS }) do
 		for _, name in ipairs(list) do names[#names + 1] = name end
