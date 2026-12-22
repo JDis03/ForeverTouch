@@ -11,6 +11,9 @@
 ## 2026-12-22 18:50 — ForeverTouch
 **Summary**: New branch claude/editor-posiciones (PR 1 of the editor the user asked for, "como console port"): a ForeverTouch window (Deshacer, Restablecer, Listo) opened from Blizzard's AddOn button by the minimap (.toc AddonCompartmentFunc + IconTexture) or /ft mover; every ring button and the target button can be dragged by touch through a grab circle 1.4x the button, plus the ring, menu row and toolbar movers; moves snap to an 8 px grid and are saved per slot (db.buttons, from the main button centre); Deshacer takes moves back one by one; combat closes the editor and puts back only the move in progress. Bags are left to Bagnon (user's choice).
 **Verified**: ./init.sh OK (Lua 260/260, files 95/95, deploy 10/10); read Blizzard_Minimap Mainline/AddonCompartment.lua (all), Camelot/AddonCompartment.xml, Blizzard_SharedXML toc :193 (UIPanelButtonTemplate is a Family template, Mainline/SharedUIPanelTemplates.xml:315), ConsolePort Mover.lua and Config.lua for the editor's behaviour (no code copied). Not tested in game.
+## 2026-12-22 18:22 — ForeverTouch
+**Summary**: Reviewed PR #11 (no blockers) and PR #12 (editor window: two fixes suggested before merge, overlapping grab areas and a possible protected call in combat). Deployed both combined to the phone, unmerged, for one phone test.
+**Verified**: ./init.sh OK on 4ad5d6f (239/239), d555364 (269/269) and a local merge of both (270/270); read both diffs; checked Forever 1.60.1 source (StopMovingOrSizing IsProtectedFunction, Camelot/Mainline AddonCompartment.lua, MicroMenuContainer.lua); simulated wrong grabs for the default layout (up to 23%); sha256 of all 24 files on the phone match the local merge. Reviews posted on both PRs. Not tested in game.
 **Completed**: none
 ---
 ## 2026-12-22 14:33 — ForeverTouch
