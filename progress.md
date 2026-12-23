@@ -1,3 +1,8 @@
+## 2026-12-23 00:41 — ForeverTouch
+**Summary**: Merged PR #11 and PR #12 into main at the user's request (3091525, d87fcce), keeping both sides of progress.md. Updated HANDOFF.md and feature_list.json; no open PRs left.
+**Verified**: ./init.sh OK after each merge (239/239, then 294/294, files 95/95, deploy 10/10); ForeverTouch/ on main is identical by sha256 to the build the user tested, and the 24 phone files match main; GitHub shows #11 and #12 as MERGED. Not confirmed: the #11 menu error over several /reloads.
+**Completed**: none
+---
 ## 2026-12-23 02:55 — ForeverTouch
 **Summary**: Third PR #12 review (e07c704): the three utility handles covered the whole menu row, so the row's mover could not be grabbed. The row's mover now has a labelled tab just outside the grab circles (above the row, or below it when the row is near the top of the screen), level 60, which moves all three buttons together with undo.
 **Verified**: ./init.sh OK (Lua 293/293, files 95/95, deploy 10/10). New tests: tab shown, above the handles, clear of their overhang; dragging it moves the row and saves its anchor while the buttons keep their places; undo; tab below at the top of the screen. Mock gained SetHeight/GetTop. Not tested in game.
@@ -139,29 +144,4 @@
 ## 2026-12-16 07:28 — ForeverTouch
 **Summary**: Re-reviewed PR #4 at 066fbdb: the 3 code findings are fixed (120x24 handle only takes taps, action buttons hidden once, row laid out only on change). The PR body phone test was not updated despite the reply; posted a follow-up comment listing the missing steps and the AGENTS.md vs HANDOFF.md contradiction.
 **Verified**: Checked out pull/4/head at 066fbdb in a temp worktree: ./init.sh OK (Lua 130/130, files 68/68, deploy 10/10); read the 65906cf..066fbdb diff; confirmed RING_COLOR is defined; gh pr view showed the body lacks the Edit Mode/queue eye steps (only the title was renamed per the timeline). Comment posted: issuecomment-7767383423. Worktree removed. Not tested in game.
-**Completed**: none
----
-## 2026-12-16 07:14 — ForeverTouch
-**Summary**: Reviewed open PR #4 (hide Blizzard bars, menu/bags toolbar, new ring place, settings v2, MaliBridge docs). Found no blockers in offline checks; listed review findings and the need for the phone test before merge.
-**Verified**: Checked out pull/4/head in a temporary worktree: ./init.sh OK (Lua 124/124, files 68/68, deploy 10/10). Computed default positions with Layout.lua in lua5.1: toolbar 642x52 at bottom, ring bottom at y=60, no overlap at scales 1-1.8. Cloned JDis03/DroidDeck branch malibridge-v0.5.7 and confirmed InputLayoutFile.import in InputSettingsPage.kt and 'Diseños guardados…' string. GitGuardian check on the PR is green. Worktree and temporary branch removed. Nothing tested in game.
-**Completed**: none
----
-## 2026-12-15 22:13 — ForeverTouch
-**Summary**: Pushed HANDOFF.md (memory context + 15 open review findings, no personal email) and the pending progress.md entry so an external agent can review the repo from GitHub (commit b3a6c05).
-**Verified**: ./init.sh OK before commit (luac5.1, 67/67, 52/52); grep confirmed HANDOFF.md has no email; git push succeeded and git status shows main...origin/main in sync.
-**Completed**: none
----
-## 2026-12-15 22:06 — ForeverTouch
-**Summary**: Pushed progress.md to the public repo (commit 11b4e86) and documented it in AGENTS.md so external review agents get session history and verification state.
-**Verified**: ./init.sh OK before commit (luac5.1, 67/67, 52/52); git push succeeded; git status shows main...origin/main in sync; progress.md read before commit and contains no secrets.
-**Completed**: none
----
-## 2026-12-15 22:04 — ForeverTouch
-**Summary**: Created the public GitHub repo JDis03/ForeverTouch and pushed main (5bd0b53 + AGENTS.md commit about the public remote); origin set up with ssh, main tracks origin/main.
-**Verified**: ./init.sh OK before commit (luac5.1 -p, 67/67 Lua checks, 52/52 file checks); gh repo create pushed main; git status shows main...origin/main in sync; gh repo view reports visibility PUBLIC, default branch main. git grep scan for tokens/passwords/private IPs found nothing sensitive.
-**Completed**: none
----
-## 2026-12-15 21:58 — ForeverTouch
-**Summary**: Created the ForeverTouch project in /home/dark/Project/ForeverTouch: moved the addon, tests and DroidDeck profile out of the launcher repo, added init.sh, deploy.sh, AGENTS.md, README and feature_list.json (F1 in_progress, F2 MaliBridge fit pending, F3 .icp pending). Initial commit 5bd0b53; launcher repo commit 7bdce90 removes it there.
-**Verified**: ForeverTouch ./init.sh OK (luac5.1 -p all Lua, test_forever_touch.lua 67/67, test_forever_touch_files.py 52/52); launcher ./init.sh OK after removal (aarch64/x86_64 -Werror builds, wtf 35/35, news 26/26, build 14/14). Earlier phone screenshot via ADB tunnel showed MaliBridge's on-screen gamepad; installed APK strings checked with aapt2. deploy.sh not run yet; in-game behaviour still unverified.
 **Completed**: none

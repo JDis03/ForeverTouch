@@ -7,7 +7,7 @@
       "id": "F1-base-addon",
       "name": "v0.1: round action arc for bar 1 with paging (12 slots), target button, bags/map/menu buttons, /ft commands (on/off, mover/fijar, escala, camara girar|orbitar|off, velocidad, redondo, reset), per-character settings, camera keys on the arrows via override bindings, warning when WoW Imito addons are loaded",
       "status": "in_progress",
-      "verification": "Offline: luac5.1 -p, test_forever_touch.lua 67/67, test_forever_touch_files.py 52/52. On the phone: addon copied to _forever_/Interface/AddOns; the user set Táctil Directo and can tap the buttons. Not yet confirmed: cooldowns, paging, camera keys, bags/map/menu."
+      "verification": "Offline: luac5.1 -p, test_forever_touch.lua 67/67, test_forever_touch_files.py 52/52. On the phone: addon copied to _forever_/Interface/AddOns; the user set Táctil Directo and can tap the buttons. Not yet confirmed: cooldowns, paging, camera keys, bags/map/menu. 2026-12-23: PR 11 and PR 12 merged (editor window, own minimap button, every button movable, bags/map/menu one by one or as a row). The user reported that it works on the phone; places saved, no Lua errors in the log. Not confirmed: the PR 11 menu error fix over several /reloads."
     },
     {
       "id": "F1-look",

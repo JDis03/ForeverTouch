@@ -4,32 +4,29 @@ The project's memory (decisions, learnings, todos) lives in a local memory serve
 in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
 `feature_list.json` and `progress.md`.
 
-## State (2026-12-22)
+## State (2026-12-23)
 
-- PRs #1–#10 are merged; none is open. The phone runs the same addon files as `main`
-  (all 24 checked by SHA-256 on 2026-12-22).
-- 2026-12-22 phone test of PR #9 and #10: the user reported that it works. With
-  `/console taintLog 2` on, the logs had no `SetCooldown` or Edit Mode errors (64 Lua errors on
-  12-19) and no blocked actions; Log Out worked from the game. Not confirmed one by one: the look
-  (icons, rings, shadow) and whether the gear's tooltip (ping and FPS) stays on screen after a tap.
+- PRs #1–#12 are merged; none is open. The phone runs the same addon files as `main`
+  (all 24 checked by SHA-256 on 2026-12-23).
+- 2026-12-23 phone test of PR #11 and #12: the user reported that it works. The log had no Lua
+  errors, and the ring buttons, bags, map, game menu and the row were saved at their new places.
+- Not confirmed: PR #11's fix for `MicroMenuContainer.lua:137`. That error showed in 1 of 3 UI
+  loads, and the tested session shows no `/reload`. If it comes back, look there first. Blocked
+  actions were not checked either (taintLog was off).
+- 2026-12-22 phone test of PR #9 and #10: works, no blocked actions with `/console taintLog 2` on.
+  Not confirmed: whether the gear's tooltip (ping and FPS) stays on screen after a tap.
 - F1 stays `in_progress` until its items are confirmed in game. F2 (fit to the MaliBridge
   controller) needs a full-screen screenshot with the controls visible. F3 (DroidDeck .icp) is
   pending.
 
-### Next: one Lua error in the micro menu (new branch and PR from `main`)
+### Next: small editor fixes (new branch and PR from `main`)
 
-- Seen once, right after a `/reload` (2026-12-22 14:23):
-  `Blizzard_MicroMenu/Shared/MicroMenuContainer.lua:137: attempt to compare nil with number`,
-  from `take` (`button:SetParent(strip)` in Core.lua) called by `takeButtons`.
-- Cause: `take` moves the micro buttons one by one while `MicroMenu` is still inside
-  `MicroMenuContainer`. Each move fires the button's `OnHide`, which lays the menu out again with
-  the buttons left, and `GetCenter()` returned nil for one of them.
-- Suggested fix, not tested: in `takeButtons`, move `MicroMenu` to `hiddenParent` before taking its
-  buttons. `MicroMenuContainerMixin:Layout` returns early when the menu's parent is not the
-  container (lines 45-49). Use `SetParent` before `Hide`: hiding first fires the same handlers with
-  the old parent. `hideFrame` hides first today. Collect `microButtons()` as now (it reads the
-  menu's children). Add a test that fails on the old order.
-- Details: the last comment on PR #10.
+- The menu row's tab: `placeTab()` runs when the editor opens and after a drag, but not after
+  "Deshacer", "Restablecer" or `/ft escala`. A row dragged down from the top of the screen and then
+  undone leaves the tab above the screen edge until the editor is reopened. Calling it from
+  `applyLayout` while the editor is open would cover all three. Add a test.
+- The tab's "Menú" text belongs to the mover (frame level 10) but sits over the tab (level 60), so
+  the tab's green should dim it. Create the text on the tab.
 
 ### Earlier
 
