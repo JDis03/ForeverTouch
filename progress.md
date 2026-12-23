@@ -23,6 +23,10 @@
 **Verified**: ./init.sh OK on 4ad5d6f (239/239), d555364 (269/269) and a local merge of both (270/270); read both diffs; checked Forever 1.60.1 source (StopMovingOrSizing IsProtectedFunction, Camelot/Mainline AddonCompartment.lua, MicroMenuContainer.lua); simulated wrong grabs for the default layout (up to 23%); sha256 of all 24 files on the phone match the local merge. Reviews posted on both PRs. Not tested in game.
 **Completed**: none
 ---
+## 2026-12-22 17:55 — ForeverTouch
+**Summary**: New branch claude/menu-antes-de-botones: Blizzard's micro menu is moved into the hidden frame (parent first, then Hide) before its buttons are taken, so the OnHide of each button taken no longer lays out a half-emptied menu (the one Lua error left in the 12/22 phone log, MicroMenuContainer.lua:137). The purge comment now credits the technique to foxlit / Bartender4 Util:PurgeKey, with ConsolePort as where we read it.
+**Verified**: ./init.sh OK (Lua 239/239, files 93/93, deploy 10/10); the new test fails when the menu is not hidden first; read MainMenuBarMicroButtons.lua:505-509 (OnHide -> MicroMenuContainer:Layout), MicroMenuContainer.lua:41-55 and 112-137, ConsolePort_Bar/Model/Utils.lua:21-24 (HideBlizzard before OnEnvLoaded). Not tested in game.
+---
 ## 2026-12-22 14:33 — ForeverTouch
 **Summary**: Updated HANDOFF.md for the next agent: current state after merging PR #9 and #10, the 12/22 phone test, how to read the phone logs, and the next task (MicroMenuContainer.lua:137 error, cause and suggested fix).
 **Verified**: ./init.sh OK on main; git fetch showed main equal to origin/main before this change and no open PRs; local branch pr4 is already in main. Documentation only, no addon code changed.
