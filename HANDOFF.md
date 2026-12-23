@@ -87,6 +87,11 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   Number/Select step with the d-pad, here with 48-wide buttons). The /ft commands and the rows
   share the Options setters, so they stay in step. Per-button size is left for its own PR.
 
+- Texts follow the client's language (user, 2026-12-23: "que use el idioma del cliente",
+  "tambien los idiomas"): ForeverTouch/Locale.lua holds enUS (base) and esES (also used for esMX),
+  picked by GetLocale(); a missing text falls back to English, then to its key. Core.lua writes no
+  chat line or label itself (a test checks it). New texts go in both tables.
+
 ## Learnings
 
 - MaliBridge 0.5.7 is built from the branch `malibridge-v0.5.7` of the user's DroidDeck fork

@@ -10,4 +10,5 @@
 
 Libs\Libs.xml
 Layout.lua
+Locale.lua
 Core.lua

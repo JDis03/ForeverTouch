@@ -2,6 +2,8 @@
 -- Own code. Action buttons use LibActionButton-1.0 (see Libs/ and LICENSES.txt).
 local ADDON, ns = ...
 local Layout = ns.Layout
+-- Texts in the client's language (Locale.lua): Spanish for esES and esMX, English otherwise.
+local L = ns.Locale.For(GetLocale and GetLocale() or "enUS")
 local LAB = LibStub("LibActionButton-1.0")
 
 local FT = CreateFrame("Frame", "ForeverTouchFrame", UIParent)
@@ -79,10 +81,10 @@ local CP_ART = {
 local LBG = LibStub("LibButtonGlow-1.0", true) -- the proc glow LibActionButton uses
 
 BINDING_HEADER_FOREVERTOUCH = "ForeverTouch"
-BINDING_NAME_FOREVERTOUCH_CAMERA_UP = "Cámara arriba"
-BINDING_NAME_FOREVERTOUCH_CAMERA_DOWN = "Cámara abajo"
-BINDING_NAME_FOREVERTOUCH_CAMERA_LEFT = "Cámara izquierda (sin girar)"
-BINDING_NAME_FOREVERTOUCH_CAMERA_RIGHT = "Cámara derecha (sin girar)"
+BINDING_NAME_FOREVERTOUCH_CAMERA_UP = L.BINDING_UP
+BINDING_NAME_FOREVERTOUCH_CAMERA_DOWN = L.BINDING_DOWN
+BINDING_NAME_FOREVERTOUCH_CAMERA_LEFT = L.BINDING_LEFT
+BINDING_NAME_FOREVERTOUCH_CAMERA_RIGHT = L.BINDING_RIGHT
 
 local function say(msg)
 	DEFAULT_CHAT_FRAME:AddMessage("|cff66ccffForeverTouch|r: " .. msg)
@@ -92,7 +94,7 @@ end
 -- (for changes Blizzard started, not the player).
 local function outOfCombat(key, fn, quiet)
 	if InCombatLockdown() then
-		if not pending[key] and not quiet then say("se aplicará al salir de combate.") end
+		if not pending[key] and not quiet then say(L.AFTER_COMBAT) end
 		pending[key] = fn
 		return false
 	end
@@ -512,7 +514,7 @@ end
 local function trySkin(button)
 	if not db.round then return end
 	local ok, err = pcall(skinRound, button)
-	if not ok then say("aspecto redondo no disponible: " .. tostring(err)) end
+	if not ok then say(L.ROUND_UNAVAILABLE:format(tostring(err))) end
 end
 
 -- The target button and the utility row: plain buttons, same ring, mask and empty slot.
@@ -595,7 +597,7 @@ local function buildActions()
 	target:SetPushedTexture(CIRCLE)
 	if db.round then
 		local ok, err = pcall(roundPlain, target, icon)
-		if not ok then say("aspecto redondo no disponible: " .. tostring(err)) end
+		if not ok then say(L.ROUND_UNAVAILABLE:format(tostring(err))) end
 	end
 	actions.target = target
 
@@ -622,7 +624,7 @@ local function utilityButton(key, name, texture, setup)
 	button:SetPushedTexture(CIRCLE)
 	if db.round then
 		local ok, err = pcall(roundPlain, button, icon)
-		if not ok then say("aspecto redondo no disponible: " .. tostring(err)) end
+		if not ok then say(L.ROUND_UNAVAILABLE:format(tostring(err))) end
 	end
 	return button
 end
@@ -661,7 +663,7 @@ end
 local function buildMenuButton()
 	local slot = utilityButton("menu", "ForeverTouchMenu", CP_ART.menu, function(name)
 		local b = CreateFrame("Button", name, utility)
-		b:SetScript("OnClick", function() say("no encuentro el botón del menú del juego; usa Esc.") end)
+		b:SetScript("OnClick", function() say(L.NO_GAME_MENU) end)
 		return b
 	end)
 	local blizz = _G.MainMenuMicroButton
@@ -1436,7 +1438,7 @@ local effectsShown = false -- /ft efectos and "Probar brillo de proc"
 local editorTab = "mover"
 local TAB_ROWS = { mover = 0, options = 4, advanced = 4 }
 local CAMERA_MODES = { "turn", "orbit", "off" }
-local CAMERA_LABELS = { turn = "girar", orbit = "orbitar", off = "no" }
+local CAMERA_LABELS = { turn = L.CAMERA_TURN, orbit = L.CAMERA_ORBIT, off = L.CAMERA_OFF }
 
 local function refreshOptions()
 	for _, row in ipairs(optionRows) do row.refresh() end
@@ -1481,7 +1483,7 @@ end
 local function toggleRow(tab, index, label, get, set)
 	local row = optionRow(tab, index, label)
 	row.button = rowButton(row, "", 120, 0, function() set(not get()) end)
-	row.refresh = function() row.button:SetText(get() and "Sí" or "No") end
+	row.refresh = function() row.button:SetText(get() and L.YES or L.NO) end
 	return row
 end
 
@@ -1494,7 +1496,7 @@ local function actionRow(tab, index, label, buttonLabel, run)
 			run()
 		else
 			row.armed = true
-			row.button:SetText("¿Seguro? Otra vez")
+			row.button:SetText(L.CONFIRM)
 		end
 	end)
 	row.refresh = function()
@@ -1505,23 +1507,23 @@ local function actionRow(tab, index, label, buttonLabel, run)
 end
 
 local function buildOptionRows()
-	stepperRow("options", 1, "Tamaño de los botones", "-", "+", function(dir)
+	stepperRow("options", 1, L.ROW_SIZE, "-", "+", function(dir)
 		Options.setScale(Layout.StepValue(db.scale, dir, Layout.SCALE_STEP, Layout.SCALE_MIN, Layout.SCALE_MAX))
 	end, function() return ("%.1f"):format(db.scale) end)
-	stepperRow("options", 2, "Stick de cámara", "<", ">", function(dir)
+	stepperRow("options", 2, L.ROW_CAMERA, "<", ">", function(dir)
 		Options.setCamera(Layout.Cycle(CAMERA_MODES, db.camera, dir))
 	end, function() return CAMERA_LABELS[db.camera] or db.camera end)
-	stepperRow("options", 3, "Velocidad de la cámara", "-", "+", function(dir)
+	stepperRow("options", 3, L.ROW_SPEED, "-", "+", function(dir)
 		Options.setSpeed(Layout.StepValue(db.cameraSpeed, dir, Layout.SPEED_STEP, Layout.SPEED_MIN, Layout.SPEED_MAX))
 	end, function() return ("%.1f"):format(db.cameraSpeed) end)
-	toggleRow("options", 4, "Botón del minimapa",
+	toggleRow("options", 4, L.ROW_MINIMAP,
 		function() return not db.minimap.hide end, function(on) Options.setMinimapHidden(not on) end)
-	toggleRow("advanced", 1, "Botones redondos (con /reload)",
+	toggleRow("advanced", 1, L.ROW_ROUND,
 		function() return db.round end, function(on) Options.setRound(on) end)
-	toggleRow("advanced", 2, "Probar el brillo de proc",
+	toggleRow("advanced", 2, L.ROW_EFFECTS,
 		function() return effectsShown end, function(on) Options.setEffects(on) end)
-	actionRow("advanced", 3, "Valores de fábrica", "Restablecer todo", function() Options.resetAll() end)
-	actionRow("advanced", 4, "Quitar ForeverTouch (recarga)", "Desactivar", function() Options.setEnabled(false) end)
+	actionRow("advanced", 3, L.ROW_RESET, L.BUTTON_RESET_ALL, function() Options.resetAll() end)
+	actionRow("advanced", 4, L.ROW_OFF, L.BUTTON_OFF, function() Options.setEnabled(false) end)
 end
 
 local function selectTab(name)
@@ -1541,7 +1543,7 @@ local function selectTab(name)
 	for _, h in ipairs(handles) do h:SetShown(moving) end
 	editor.undo:SetShown(moving)
 	editor.reset:SetShown(moving)
-	editor.title:SetText(moving and "ForeverTouch: arrastra los botones con el dedo" or "ForeverTouch")
+	editor.title:SetText(moving and L.TITLE_MOVER or L.TITLE)
 	editor:SetHeight(Layout.EditorHeight(TAB_ROWS[name]))
 	for _, row in ipairs(optionRows) do row:SetShown(row.tab == name) end
 	refreshOptions()
@@ -1568,9 +1570,9 @@ local function buildEditor()
 	-- Tabs, like the mockup: Mover (drag the buttons), Opciones and Avanzado.
 	editor.tabs = {}
 	local tw = Layout.EDITOR_TAB_W
-	for i, info in ipairs({ { "mover", "Mover", "ForeverTouchEditorTabMover" },
-		{ "options", "Opciones", "ForeverTouchEditorTabOptions" },
-		{ "advanced", "Avanzado", "ForeverTouchEditorTabAdvanced" } }) do
+	for i, info in ipairs({ { "mover", L.TAB_MOVER, "ForeverTouchEditorTabMover" },
+		{ "options", L.TAB_OPTIONS, "ForeverTouchEditorTabOptions" },
+		{ "advanced", L.TAB_ADVANCED, "ForeverTouchEditorTabAdvanced" } }) do
 		local b = CreateFrame("Button", info[3], editor, "UIPanelButtonTemplate")
 		b:SetSize(tw, 36)
 		b:SetPoint("TOP", editor, "TOP", (i - 2) * (tw + 8), -36)
@@ -1583,18 +1585,18 @@ local function buildEditor()
 	mark:SetColorTexture(1, 0.75, 0, 1) -- ConsolePort's checked gold
 	editor.tabMark = mark
 	local step = Layout.EDITOR_BUTTON_W + 8
-	editor.undo = editorButton("ForeverTouchEditorUndo", "Deshacer", -step, function()
+	editor.undo = editorButton("ForeverTouchEditorUndo", L.BUTTON_UNDO, -step, function()
 		if InCombatLockdown() then return end
 		local fn = table.remove(undo)
-		if not fn then say("no hay nada que deshacer.") return end
+		if not fn then say(L.NOTHING_TO_UNDO) return end
 		fn()
 	end)
-	editor.reset = editorButton("ForeverTouchEditorReset", "Restablecer", 0, function()
+	editor.reset = editorButton("ForeverTouchEditorReset", L.BUTTON_RESET, 0, function()
 		if not InCombatLockdown() then resetPositions() end
 	end)
 	-- Like Bartender4: a move is saved in the settings table at once (db), and the game writes
 	-- that table to disk on logout, exit through the game menu or /reload. No reload here.
-	editor.done = editorButton("ForeverTouchEditorDone", "Listo", step, function() closeEditor() end)
+	editor.done = editorButton("ForeverTouchEditorDone", L.BUTTON_DONE, step, function() closeEditor() end)
 	buildOptionRows()
 	editor:Hide()
 	for _, entry in ipairs(ringButtons) do makeHandle(entry) end
@@ -1602,8 +1604,8 @@ local function buildEditor()
 end
 
 local function openEditor(tab)
-	if InCombatLockdown() then say("no se puede mover en combate.") return end
-	if not db.enabled then say("el addon está desactivado; usa /ft on para mover los botones.") return end
+	if InCombatLockdown() then say(L.NO_EDIT_IN_COMBAT) return end
+	if not db.enabled then say(L.EDITOR_OFF) return end
 	if unlocked then
 		if tab then selectTab(tab) end
 		return
@@ -1613,7 +1615,7 @@ local function openEditor(tab)
 	sizeHandles()
 	editor:Show()
 	selectTab(tab or "mover")
-	if editorTab == "mover" then say("arrastra los botones o los recuadros verdes; toca Listo al terminar.") end
+	if editorTab == "mover" then say(L.EDITOR_HINT) end
 end
 
 -- cancel: combat started. The move in progress goes back; finished moves stay.
@@ -1630,14 +1632,14 @@ function closeEditor(cancel)
 	editor:Hide()
 	undo = {}
 	if cancel then
-		say("editor cerrado por el combate; lo que ya moviste se queda.")
+		say(L.EDITOR_COMBAT)
 	else
-		say("listo. El juego guarda los cambios al salir desde su menú, al cerrar sesión o con /reload; si lo cierras desde el launcher, se pierden.")
+		say(L.EDITOR_DONE)
 	end
 end
 
 local function toggleEditor()
-	if not built then say("todavía cargando, prueba en unos segundos.") return end
+	if not built then say(L.LOADING) return end
 	if unlocked then closeEditor() else openEditor() end
 end
 
@@ -1718,9 +1720,9 @@ local function build()
 	buildActions()
 	buildUtility()
 	buildToolbar()
-	makeMover(actions, "actions", "Botones")
-	makeMover(utility, "utility", "Menú", true)
-	makeMover(toolbar, "toolbar", "Menú y bolsas")
+	makeMover(actions, "actions", L.MOVER_RING)
+	makeMover(utility, "utility", L.MOVER_ROW, true)
+	makeMover(toolbar, "toolbar", L.MOVER_TOOLBAR)
 	buildEditor()
 	buildMinimapButton()
 	applyHud()
@@ -1729,19 +1731,8 @@ local function build()
 	applyBindings()
 end
 
-local HELP = {
-	"|cffffff00/ft on|r o |cffffff00/ft off|r: mostrar u ocultar los botones táctiles (off recarga la interfaz y devuelve las barras de Blizzard).",
-	"Abajo: toca la barra de experiencia (la barrita dorada al nivel máximo) para ver el menú y las bolsas; se esconden un segundo después de tocar fuera.",
-	"|cffffff00/ft mover|r (o el botón redondo de ForeverTouch en el minimapa, o su entrada en el botón de AddOns): abre el editor para arrastrar cada botón; |cffffff00/ft fijar|r lo cierra.",
-	"|cffffff00/ft minimapa|r: oculta o muestra el botón del minimapa (se arrastra por el borde para cambiarlo de sitio).",
-	"|cffffff00/ft opciones|r: abre el editor en la pestaña Opciones (tamaño, cámara, botón del minimapa); Avanzado tiene botones redondos, brillo de prueba y valores de fábrica.",
-	"|cffffff00/ft escala 1.2|r: tamaño (%.1f a %.1f).",
-	"|cffffff00/ft camara girar|r, |cffffff00orbitar|r u |cffffff00off|r: qué hace el stick de cámara.",
-	"|cffffff00/ft velocidad 1.5|r: velocidad de la cámara.",
-	"|cffffff00/ft redondo on|r u |cffffff00off|r: botones redondos o cuadrados (con /reload).",
-	"|cffffff00/ft efectos|r: muestra u oculta el brillo de proc en todos los botones, para verlo sin esperar un proc.",
-	"|cffffff00/ft reset|r: volver a la posición y el tamaño de fábrica.",
-}
+local HELP = {}
+for i, key in ipairs(ns.Locale.HELP) do HELP[i] = L[key] end
 
 -- After combat: run the deferred changes in a fixed order. Each step runs on its own, so an
 -- error in one is reported and the others still run.
@@ -1750,7 +1741,7 @@ local PENDING_ORDER = { "build", "hud", "layout", "visibility", "bindings", "but
 local function runStep(key, fn)
 	local ok, err = pcall(fn)
 	if not ok then
-		say("error al aplicar " .. key .. ": " .. tostring(err))
+		say(L.STEP_ERROR:format(key, tostring(err)))
 		local handler = geterrorhandler and geterrorhandler()
 		if handler then handler(err) end
 	end
@@ -1770,7 +1761,7 @@ end
 local LOCK_CVARS = { lockActionBars = true, LOCK_ACTIONBAR_TEXT = true }
 
 local CAMERA_WORDS = { girar = "turn", turn = "turn", orbitar = "orbit", orbit = "orbit", off = "off", no = "off" }
-local CAMERA_NAMES = { turn = "girar", orbit = "orbitar", off = "off" }
+local CAMERA_NAMES = { turn = L.CAMERA_TURN, orbit = L.CAMERA_ORBIT, off = "off" } -- off is also the command word
 
 -- Setters shared by /ft and the editor's Opciones and Avanzado tabs. Each one saves the setting,
 -- applies it and refreshes the window's rows; /ft adds its chat message.
@@ -1795,7 +1786,7 @@ end
 function Options.setRound(on)
 	db.round = on and true or false
 	refreshOptions()
-	say("escribe /reload para aplicarlo.")
+	say(L.RELOAD_TO_APPLY)
 end
 
 function Options.setMinimapHidden(hide)
@@ -1817,7 +1808,7 @@ function Options.setEffects(on)
 	end
 	effectsShown = n > 0 and on or false
 	refreshOptions()
-	if n == 0 then say("los botones no son redondos (/ft redondo on y /reload).") end
+	if n == 0 then say(L.NOT_ROUND) end
 	return n
 end
 
@@ -1833,25 +1824,25 @@ function Options.resetAll()
 	applyLayout(); applyBindings()
 	if unlocked then sizeHandles() end
 	refreshOptions()
-	say("valores de fábrica restaurados.")
+	say(L.RESET_DONE)
 end
 
 function Options.setEnabled(on)
 	db.enabled = on and true or false
 	if not db.enabled and hudApplied then
 		-- Blizzard's bars, experience bar, micro menu and bags only go back to normal with a reload.
-		say("desactivado; recargando la interfaz para devolver las barras de Blizzard.")
+		say(L.OFF_RELOAD)
 		ReloadUI()
 		return
 	end
 	if db.enabled then outOfCombat("hud", applyHud) else closeEditor() end
 	applyVisibility(); applyBindings()
-	say(db.enabled and "activado." or "desactivado.")
+	say(db.enabled and L.ON or L.OFF)
 end
 
 local function slash(msg)
 	local cmd, arg = Layout.ParseSlash(msg)
-	if not built then say("todavía cargando, prueba en unos segundos."); return end
+	if not built then say(L.LOADING); return end
 	if cmd == "on" or cmd == "off" then
 		Options.setEnabled(cmd == "on")
 	elseif cmd == "unlock" then
@@ -1862,28 +1853,27 @@ local function slash(msg)
 		openEditor("options")
 	elseif cmd == "scale" then
 		local v = Layout.ParseNumber(arg)
-		if not v then say(("escala actual %.2f."):format(db.scale)); return end
+		if not v then say(L.SCALE_NOW:format(db.scale)); return end
 		Options.setScale(v)
-		say(("escala %.2f."):format(db.scale))
+		say(L.SCALE_SET:format(db.scale))
 	elseif cmd == "camera" then
 		local mode = CAMERA_WORDS[arg]
-		if not mode then say("modo de cámara: " .. CAMERA_NAMES[db.camera] .. " (usa girar, orbitar u off)."); return end
+		if not mode then say(L.CAMERA_MODE:format(CAMERA_NAMES[db.camera])); return end
 		Options.setCamera(mode)
-		say("cámara: " .. arg .. ".")
+		say(L.CAMERA_SET:format(arg))
 	elseif cmd == "speed" then
 		local v = Layout.ParseNumber(arg)
-		if not v then say(("velocidad actual %.1f."):format(db.cameraSpeed)); return end
+		if not v then say(L.SPEED_NOW:format(db.cameraSpeed)); return end
 		Options.setSpeed(v)
-		say(("velocidad de cámara %.1f."):format(db.cameraSpeed))
+		say(L.SPEED_SET:format(db.cameraSpeed))
 	elseif cmd == "round" then
 		Options.setRound(not (arg == "off" or arg == "no"))
 	elseif cmd == "effects" then
 		if Options.setEffects(not effectsShown) == 0 then return end
-		say(effectsShown and "brillo de proc encendido en los botones; /ft efectos otra vez lo apaga."
-			or "brillo de prueba apagado.")
+		say(effectsShown and L.EFFECTS_ON or L.EFFECTS_OFF)
 	elseif cmd == "minimap" then
 		Options.setMinimapHidden(not db.minimap.hide)
-		say(db.minimap.hide and "botón del minimapa oculto; /ft minimapa lo vuelve a mostrar." or "botón del minimapa visible.")
+		say(db.minimap.hide and L.MINIMAP_HIDDEN or L.MINIMAP_SHOWN)
 	elseif cmd == "reset" then
 		Options.resetAll()
 	else
@@ -1910,7 +1900,7 @@ FT:SetScript("OnEvent", function(_, event, arg1)
 		outOfCombat("build", build)
 		local loaded = C_AddOns and C_AddOns.IsAddOnLoaded
 		if loaded and (loaded("WoWImito") or loaded("ImitoTouchUI")) then
-			say("los addons de WoW Imito también están activos y dibujan sus propios botones; desactívalos en la lista de AddOns para usar ForeverTouch.")
+			say(L.IMITO)
 		end
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		if unlocked then closeEditor(true) end
