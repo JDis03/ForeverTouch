@@ -6,8 +6,11 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
 
 ## State (2026-12-23)
 
-- PRs #1–#12 are merged; none is open. The phone runs the same addon files as `main`
-  (all 24 checked by SHA-256 on 2026-12-23).
+- PRs #1–#12 are merged. #13 (editor tabs), #14 (languages) and #15 (releases) are open and wait
+  for the user's in-game test. Merge them in that order: merging #15 publishes the public v0.2.0.
+- The phone runs a test copy with the three (`0.2.0-dev.202612231031`), not `main`.
+- Once there is a release, the Forever Plus launcher installs the addon where it is missing and
+  Nexus (JDis03/DroidDeck) updates it. Neither keeps a copy of the addon.
 - 2026-12-23 phone test of PR #11 and #12: the user reported that it works. The log had no Lua
   errors, and the ring buttons, bags, map, game menu and the row were saved at their new places.
 - Not confirmed: PR #11's fix for `MicroMenuContainer.lua:137`. That error showed in 1 of 3 UI
