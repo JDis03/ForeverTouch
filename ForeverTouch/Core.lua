@@ -1374,24 +1374,18 @@ local function buildEditor()
 	title:SetPoint("TOP", editor, "TOP", 0, -12)
 	title:SetText("ForeverTouch: arrastra los botones con el dedo")
 	local step = Layout.EDITOR_BUTTON_W + 8
-	editor.undo = editorButton("ForeverTouchEditorUndo", "Deshacer", -1.5 * step, function()
+	editor.undo = editorButton("ForeverTouchEditorUndo", "Deshacer", -step, function()
 		if InCombatLockdown() then return end
 		local fn = table.remove(undo)
 		if not fn then say("no hay nada que deshacer.") return end
 		fn()
 	end)
-	editor.reset = editorButton("ForeverTouchEditorReset", "Restablecer", -0.5 * step, function()
+	editor.reset = editorButton("ForeverTouchEditorReset", "Restablecer", 0, function()
 		if not InCombatLockdown() then resetPositions() end
 	end)
-	-- The game writes saved settings only on logout, exit or a reload; closing it from the
-	-- launcher loses them. Guardar reloads from the tap, out of combat, so the places are kept.
-	editor.save = editorButton("ForeverTouchEditorSave", "Guardar", 0.5 * step, function()
-		if InCombatLockdown() then return end
-		closeEditor(false, true)
-		say("guardando: recargando la interfaz.")
-		ReloadUI()
-	end)
-	editor.done = editorButton("ForeverTouchEditorDone", "Listo", 1.5 * step, function() closeEditor() end)
+	-- Like Bartender4: a move is saved in the settings table at once (db), and the game writes
+	-- that table to disk on logout, exit through the game menu or /reload. No reload here.
+	editor.done = editorButton("ForeverTouchEditorDone", "Listo", step, function() closeEditor() end)
 	editor:Hide()
 	for _, entry in ipairs(ringButtons) do makeHandle(entry) end
 	for _, entry in ipairs(utilityButtons) do makeHandle(entry) end
@@ -1407,11 +1401,11 @@ local function openEditor()
 	for _, m in ipairs(movers) do m:Show() end
 	for _, h in ipairs(handles) do h:Show() end
 	editor:Show()
-	say("arrastra los botones o los recuadros verdes; toca Guardar para que se queden.")
+	say("arrastra los botones o los recuadros verdes; toca Listo al terminar.")
 end
 
 -- cancel: combat started. The move in progress goes back; finished moves stay.
-function closeEditor(cancel, quiet)
+function closeEditor(cancel)
 	if not unlocked then return end
 	unlocked = false
 	if dragging then
@@ -1423,11 +1417,10 @@ function closeEditor(cancel, quiet)
 	for _, h in ipairs(handles) do h:Hide(); h.drag = nil; h:SetScript("OnUpdate", nil) end
 	editor:Hide()
 	undo = {}
-	if quiet then return end
 	if cancel then
 		say("editor cerrado por el combate; lo que ya moviste se queda.")
 	else
-		say("editor cerrado; los cambios se guardan con Guardar, /reload o al salir desde el menú del juego.")
+		say("listo. El juego guarda las posiciones al salir desde su menú, al cerrar sesión o con /reload; si lo cierras desde el launcher, se pierden.")
 	end
 end
 

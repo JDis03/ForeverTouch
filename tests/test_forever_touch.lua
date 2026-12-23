@@ -1013,19 +1013,9 @@ end
 -- Listo closes it and says how the places are kept; Blizzard's AddOn button opens and closes it.
 env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
 check(env.ForeverTouchEditor._shown == false and b1h._shown == false and actionMover._shown == false, "Listo closes the editor")
-check(calls.chat[#calls.chat]:find("Guardar", 1, true) ~= nil and calls.chat[#calls.chat]:find("/reload", 1, true) ~= nil,
-	"Listo says the places are kept with Guardar, /reload or leaving through the game menu")
--- Guardar closes the editor and reloads, so the game writes the places; not in combat.
-do
-local reloadsBefore = reloads
-slash("mover")
-inCombat = true
-env.ForeverTouchEditorSave._scripts.OnClick(env.ForeverTouchEditorSave)
-check(reloads == reloadsBefore, "Guardar does nothing in combat")
-inCombat = false
-env.ForeverTouchEditorSave._scripts.OnClick(env.ForeverTouchEditorSave)
-check(reloads == reloadsBefore + 1 and env.ForeverTouchEditor._shown == false, "Guardar closes the editor and reloads")
-end
+check(calls.chat[#calls.chat]:find("menú", 1, true) ~= nil and calls.chat[#calls.chat]:find("/reload", 1, true) ~= nil
+	and calls.chat[#calls.chat]:find("launcher", 1, true) ~= nil and env.ForeverTouchEditorSave == nil,
+	"Listo closes without a reload, like Bartender4, and says when the game writes the places")
 env.ForeverTouch_OnAddonCompartmentClick("ForeverTouch", "LeftButton")
 check(env.ForeverTouchEditor._shown == true and b1h._shown == true, "the AddOn button by the minimap opens the editor")
 env.ForeverTouch_OnAddonCompartmentClick("ForeverTouch", "LeftButton")
