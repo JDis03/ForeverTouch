@@ -1,3 +1,8 @@
+## 2026-12-23 02:55 — ForeverTouch
+**Summary**: Third PR #12 review (e07c704): the three utility handles covered the whole menu row, so the row's mover could not be grabbed. The row's mover now has a labelled tab just outside the grab circles (above the row, or below it when the row is near the top of the screen), level 60, which moves all three buttons together with undo.
+**Verified**: ./init.sh OK (Lua 293/293, files 95/95, deploy 10/10). New tests: tab shown, above the handles, clear of their overhang; dragging it moves the row and saves its anchor while the buttons keep their places; undo; tab below at the top of the screen. Mock gained SetHeight/GetTop. Not tested in game.
+**Completed**: none
+---
 ## 2026-12-23 00:12 — ForeverTouch
 **Summary**: Removed the editor's "Guardar" reload button at the user's request ("Sí, quítalo"): like Bartender4 (Bar.lua:95-107,310-312, AceDB + LibWindow into Bartender4DB), moves are stored in ForeverTouchDB at once and the game writes it on logout, exit through its menu or /reload; Forever 1.60.1 has no API to write saved variables earlier (AddOnsDocumentation: SaveAddOns is the addon list only). "Listo" closes and says when the places are written and that closing from the launcher loses them. Window back to 360 wide with three buttons.
 **Verified**: ./init.sh OK (Lua 288/288, files 95/95, deploy 10/10). Read Bartender4 HEAD (Nevcairiel/Bartender4) Bar.lua, Bartender4.lua:38, Bartender4.toc:20. Not tested in game.

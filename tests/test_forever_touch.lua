@@ -181,7 +181,8 @@ local frames = {}
 -- addon may use). A misspelled or missing method is nil, so calling it fails the test the way it
 -- would fail in game. Plain fields (button.IconMask, button.Border...) are nil unless set.
 local REGION = { "SetPoint", "ClearAllPoints", "SetAllPoints", "SetSize", "GetSize", "GetWidth", "GetHeight",
-	"Show", "Hide", "SetShown", "IsShown", "SetAlpha", "GetRect", "GetParent", "CreateAnimationGroup", "GetCenter" }
+	"Show", "Hide", "SetShown", "IsShown", "SetAlpha", "GetRect", "GetParent", "CreateAnimationGroup", "GetCenter",
+	"SetHeight", "GetTop" }
 local KINDS = {
 	texture = { "SetTexture", "SetTexCoord", "SetVertexColor", "SetBlendMode", "SetColorTexture",
 		"AddMaskTexture", "RemoveMaskTexture", "SetAtlas", "SetDrawLayer", "SetDesaturated", "SetParent",
@@ -261,6 +262,11 @@ function impl:SetAllPoints(rel) self._allPoints = rel or self._parent end
 function impl:GetRect()
 	if self._rect then return unpack(self._rect) end
 	return 1400, 30, self._w, self._h
+end
+function impl:SetHeight(h) self._h = h end
+function impl:GetTop()
+	local _, b, _, h = self:GetRect()
+	return b + h
 end
 function impl:GetCenter()
 	-- A frame placed by its centre on another frame's bottom-left corner (the ring buttons).
@@ -889,9 +895,17 @@ slash("velocidad 2")
 env.ForeverTouch_Camera("UP", "down"); env.ForeverTouch_Camera("UP", "up")
 check(moves[1] == "UpStart:2" and moves[2] == "UpStop", "camera binding moves the view at the set speed")
 slash("mover")
+-- Shown on screen: the frame and every parent shown (a child hides with its parent in game).
+local function visible(f)
+	while f do
+		if f._shown == false then return false end
+		f = f._parent
+	end
+	return true
+end
 local movers = 0
-for _, f in ipairs(frames) do if f._scripts.OnDragStart and f._shown and f ~= env.ForeverTouchMinimapButton then movers = movers + 1 end end
-check(movers == 3 + 13 + 3, "editor shows the three group movers and a handle on each ring button and each utility button")
+for _, f in ipairs(frames) do if f._scripts.OnDragStart and visible(f) and f ~= env.ForeverTouchMinimapButton then movers = movers + 1 end end
+check(movers == 3 + 1 + 13 + 3, "editor shows the three group movers, the menu row's tab, and a handle on each ring and utility button")
 check(env.ForeverTouchEditor._shown == true, "editor window shown")
 -- Drag the action ring: the new position is saved as a corner anchor in UIParent units.
 local actionMover
@@ -1009,6 +1023,34 @@ check(next(env.ForeverTouchDB.utilityButtons) == nil and near(mx1, mx0) and near
 env.ForeverTouchEditorUndo._scripts.OnClick(env.ForeverTouchEditorUndo)
 check(env.ForeverTouchDB.utilityButtons.map.x == 16, "Deshacer after Restablecer brings the map move back")
 env.ForeverTouchEditorReset._scripts.OnClick(env.ForeverTouchEditorReset)
+-- The buttons' grab circles cover the whole row, so the row moves by a tab just outside them.
+local U = env.ForeverTouchUtility
+local rowMover
+for _, f in ipairs(frames) do if f._scripts.OnDragStart and f._allPoints == U then rowMover = f end end
+local tab = rowMover and rowMover.tab
+local uk = U:GetEffectiveScale() / env.UIParent:GetEffectiveScale()
+local overhang = L.UTILITY_SIZE * (L.EDIT_GRAB - 1) / 2 * uk
+local tp = tab and tab._points[1]
+check(tab and visible(tab) and tab._level > mapH._level and tab._h == L.EDIT_TAB_H and tp[1] == "BOTTOMLEFT" and tp[2] == rowMover
+	and tp[3] == "TOPLEFT" and tp[5] > overhang, "the menu row has a tab above it, clear of the buttons' grab circles")
+local placesBefore = L.Copy(env.ForeverTouchDB.utilityButtons)
+local uRect = U._rect
+U._rect = { 400, 300, 148, 44 }
+tab._scripts.OnDragStart(tab)
+check(U._moving == true, "dragging the tab moves the whole row")
+tab._scripts.OnDragStop(tab)
+check(U._moving == false and type(env.ForeverTouchDB.utility) == "table" and next(env.ForeverTouchDB.utilityButtons) == next(placesBefore),
+	"the row's new place is saved and the buttons keep their places in it")
+env.ForeverTouchEditorUndo._scripts.OnClick(env.ForeverTouchEditorUndo)
+check(env.ForeverTouchDB.utility == "auto", "Deshacer puts the row back")
+-- A row at the top of the screen gets its tab below it.
+local sl, sb, sw, sh = env.UIParent:GetRect()
+U._rect = { 400, (sb + sh) / U:GetEffectiveScale() * env.UIParent:GetEffectiveScale() - 50, 148, 44 }
+env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
+slash("mover")
+tp = tab._points[1]
+check(tp[1] == "TOPLEFT" and tp[3] == "BOTTOMLEFT" and tp[5] < -overhang, "a row at the top of the screen has its tab below it")
+U._rect = uRect
 end
 -- Listo closes it and says how the places are kept; Blizzard's AddOn button opens and closes it.
 env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
@@ -1063,7 +1105,7 @@ check(env.ForeverTouchDB.buttons[7] ~= nil, "a move in progress")
 inCombat = true
 fire("PLAYER_REGEN_DISABLED")
 movers = 0
-for _, f in ipairs(frames) do if f._scripts.OnDragStart and f._shown and f ~= env.ForeverTouchMinimapButton then movers = movers + 1 end end
+for _, f in ipairs(frames) do if f._scripts.OnDragStart and visible(f) and f ~= env.ForeverTouchMinimapButton then movers = movers + 1 end end
 check(movers == 0 and env.ForeverTouchEditor._shown == false, "editor, movers and handles hidden when combat starts")
 check(calls.chat[#calls.chat]:find("combate", 1, true) ~= nil, "says the editor closed for combat")
 local before = calls.protectedInCombat

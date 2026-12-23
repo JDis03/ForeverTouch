@@ -80,8 +80,8 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   exit through its menu or /reload, and closing from the launcher loses it for any addon. Forever
   1.60.1 has no API to write saved variables earlier. "Listo" says so.
 - Bags, map and game menu move one by one in the editor (user: "podrían ser individual"), saved
-  in db.utilityButtons as offsets from their place in the row; the row's mover still moves all
-  three. The menu handle moves the slot; Blizzard's MainMenuMicroButton follows by SetAllPoints.
+  in db.utilityButtons as offsets from their place in the row; the row's tab (outside the grab
+  circles, above the row or below it at the top of the screen) still moves all three. The menu handle moves the slot; Blizzard's MainMenuMicroButton follows by SetAllPoints.
 
 ## Learnings
 

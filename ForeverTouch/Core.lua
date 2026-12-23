@@ -1189,7 +1189,7 @@ local function pushUndo(fn) undo[#undo + 1] = fn end
 
 -- A drag on one of the three groups: the frame moves with the finger and is saved as a corner
 -- anchor, snapped to the grid.
-local function makeMover(frame, key, label)
+local function makeMover(frame, key, label, withTab)
 	local m = CreateFrame("Frame", nil, UIParent)
 	m:SetFrameStrata("DIALOG")
 	m:SetFrameLevel(10)
@@ -1199,10 +1199,7 @@ local function makeMover(frame, key, label)
 	local bg = m:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints()
 	bg:SetColorTexture(0.2, 0.8, 0.4, 0.35)
-	local text = m:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	text:SetPoint("CENTER")
-	text:SetText(label)
-	m:SetScript("OnDragStart", function()
+	local function startDrag()
 		if InCombatLockdown() then return end
 		local prev = Layout.Copy(db[key])
 		local function restore()
@@ -1212,8 +1209,8 @@ local function makeMover(frame, key, label)
 		dragging = { mover = m, restore = function() frame:StopMovingOrSizing(); restore() end }
 		frame:StartMoving()
 		m.restore = restore
-	end)
-	m:SetScript("OnDragStop", function()
+	end
+	local function stopDrag()
 		-- Combat may already have ended this move (closeEditor stops it); StopMovingOrSizing is
 		-- protected, so it is only called for a move that is still ours.
 		if not dragging or dragging.mover ~= m then return end
@@ -1228,7 +1225,46 @@ local function makeMover(frame, key, label)
 			if m.restore then pushUndo(m.restore) end
 		end
 		m.restore = nil
-	end)
+		if m.placeTab then m.placeTab() end
+	end
+	m:SetScript("OnDragStart", startDrag)
+	m:SetScript("OnDragStop", stopDrag)
+	local text = m:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	text:SetText(label)
+	if withTab then
+		-- A row whose buttons each have a grab circle is covered by them, so the whole row is moved
+		-- by a labelled tab just outside it: above the row, or below when the row is at the top.
+		local tab = CreateFrame("Frame", nil, m)
+		tab:SetFrameStrata("DIALOG")
+		tab:SetFrameLevel(60)
+		tab:SetHeight(Layout.EDIT_TAB_H)
+		tab:EnableMouse(true)
+		tab:RegisterForDrag("LeftButton")
+		local tbg = tab:CreateTexture(nil, "BACKGROUND")
+		tbg:SetAllPoints()
+		tbg:SetColorTexture(0.2, 0.8, 0.4, 0.6)
+		text:SetPoint("CENTER", tab, "CENTER")
+		tab:SetScript("OnDragStart", startDrag)
+		tab:SetScript("OnDragStop", stopDrag)
+		m.tab = tab
+		function m.placeTab()
+			local top, screenTop = frame:GetTop(), UIParent:GetTop()
+			local k = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+			-- Clear of the buttons' grab circles, which stick out of the row by this much.
+			local gap = (Layout.UTILITY_SIZE * (Layout.EDIT_GRAB - 1) / 2 + 2) * k
+			local below = top and screenTop and top * k + gap + Layout.EDIT_TAB_H > screenTop
+			tab:ClearAllPoints()
+			if below then
+				tab:SetPoint("TOPLEFT", m, "BOTTOMLEFT", 0, -gap)
+				tab:SetPoint("TOPRIGHT", m, "BOTTOMRIGHT", 0, -gap)
+			else
+				tab:SetPoint("BOTTOMLEFT", m, "TOPLEFT", 0, gap)
+				tab:SetPoint("BOTTOMRIGHT", m, "TOPRIGHT", 0, gap)
+			end
+		end
+	else
+		text:SetPoint("CENTER")
+	end
 	m:Hide()
 	movers[#movers + 1] = m
 	return m
@@ -1398,7 +1434,10 @@ local function openEditor()
 	unlocked = true
 	undo = {}
 	sizeHandles()
-	for _, m in ipairs(movers) do m:Show() end
+	for _, m in ipairs(movers) do
+		if m.placeTab then m.placeTab() end
+		m:Show()
+	end
 	for _, h in ipairs(handles) do h:Show() end
 	editor:Show()
 	say("arrastra los botones o los recuadros verdes; toca Listo al terminar.")
@@ -1507,7 +1546,7 @@ local function build()
 	buildUtility()
 	buildToolbar()
 	makeMover(actions, "actions", "Botones")
-	makeMover(utility, "utility", "Menú")
+	makeMover(utility, "utility", "Menú", true)
 	makeMover(toolbar, "toolbar", "Menú y bolsas")
 	buildEditor()
 	buildMinimapButton()

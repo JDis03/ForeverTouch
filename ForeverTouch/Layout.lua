@@ -177,6 +177,7 @@ Layout.EDIT_SNAP = 8
 Layout.EDIT_GRAB = 1.4
 Layout.EDITOR_W, Layout.EDITOR_H = 360, 96
 Layout.EDITOR_BUTTON_W = 108
+Layout.EDIT_TAB_H = 28 -- the tab that moves the whole utility row, outside its buttons' grab circles
 
 -- The minimap button: its size (easy to tap, a little bigger than Blizzard's 31 px minimap
 -- buttons), and where its centre sits for an angle on a minimap of the given width.
