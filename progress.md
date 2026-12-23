@@ -1,3 +1,8 @@
+## 2026-12-23 08:44 — ForeverTouch
+**Summary**: Reviewed PRs #13, #14 and #15 and recorded the state: all open, test copy with the three on the main phone, waiting for the user's in-game test. No addon code changed.
+**Verified**: init.sh OK with the three merged in a scratch worktree (Lua 342/342, files 96/96, deploy 13/13, package 11/11); the phone's Core.lua and Locale.lua match PR #14 by md5; the zip built by package.py passes Nexus's updater test and the launcher's installer under Wine. Not tested in game; the publishing step has never run.
+**Completed**: none
+---
 ## 2026-12-23 00:41 — ForeverTouch
 **Summary**: Merged PR #11 and PR #12 into main at the user's request (3091525, d87fcce), keeping both sides of progress.md. Updated HANDOFF.md and feature_list.json; no open PRs left.
 **Verified**: ./init.sh OK after each merge (239/239, then 294/294, files 95/95, deploy 10/10); ForeverTouch/ on main is identical by sha256 to the build the user tested, and the 24 phone files match main; GitHub shows #11 and #12 as MERGED. Not confirmed: the #11 menu error over several /reloads.
@@ -139,9 +144,4 @@
 ## 2026-12-16 07:32 — ForeverTouch
 **Summary**: Re-checked PR #4 (head 1d56fac: phone test body updated, AGENTS.md MaliBridge rule applied), merged it (4c2224e), synced local main, fixed CRLF working copies of Libs that broke the checksum test, and deployed the addon to the phone for the user's in-game test.
 **Verified**: ./init.sh OK on PR head in a temp worktree and on local main after re-checking out Libs (Lua 130/130, files 68/68, deploy 10/10); gh pr view: MERGED 4c2224e, GitGuardian SUCCESS; ./deploy.sh pushed 11 files; sha256 of Core.lua and Layout.lua on the phone match local. Not tested in game yet.
-**Completed**: none
----
-## 2026-12-16 07:28 — ForeverTouch
-**Summary**: Re-reviewed PR #4 at 066fbdb: the 3 code findings are fixed (120x24 handle only takes taps, action buttons hidden once, row laid out only on change). The PR body phone test was not updated despite the reply; posted a follow-up comment listing the missing steps and the AGENTS.md vs HANDOFF.md contradiction.
-**Verified**: Checked out pull/4/head at 066fbdb in a temp worktree: ./init.sh OK (Lua 130/130, files 68/68, deploy 10/10); read the 65906cf..066fbdb diff; confirmed RING_COLOR is defined; gh pr view showed the body lacks the Edit Mode/queue eye steps (only the title was renamed per the timeline). Comment posted: issuecomment-7767383423. Worktree removed. Not tested in game.
 **Completed**: none

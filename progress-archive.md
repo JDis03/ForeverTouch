@@ -22,3 +22,8 @@
 **Summary**: Created the ForeverTouch project in /home/dark/Project/ForeverTouch: moved the addon, tests and DroidDeck profile out of the launcher repo, added init.sh, deploy.sh, AGENTS.md, README and feature_list.json (F1 in_progress, F2 MaliBridge fit pending, F3 .icp pending). Initial commit 5bd0b53; launcher repo commit 7bdce90 removes it there.
 **Verified**: ForeverTouch ./init.sh OK (luac5.1 -p all Lua, test_forever_touch.lua 67/67, test_forever_touch_files.py 52/52); launcher ./init.sh OK after removal (aarch64/x86_64 -Werror builds, wtf 35/35, news 26/26, build 14/14). Earlier phone screenshot via ADB tunnel showed MaliBridge's on-screen gamepad; installed APK strings checked with aapt2. deploy.sh not run yet; in-game behaviour still unverified.
 **Completed**: none
+---
+## 2026-12-16 07:28 — ForeverTouch
+**Summary**: Re-reviewed PR #4 at 066fbdb: the 3 code findings are fixed (120x24 handle only takes taps, action buttons hidden once, row laid out only on change). The PR body phone test was not updated despite the reply; posted a follow-up comment listing the missing steps and the AGENTS.md vs HANDOFF.md contradiction.
+**Verified**: Checked out pull/4/head at 066fbdb in a temp worktree: ./init.sh OK (Lua 130/130, files 68/68, deploy 10/10); read the 65906cf..066fbdb diff; confirmed RING_COLOR is defined; gh pr view showed the body lacks the Edit Mode/queue eye steps (only the title was renamed per the timeline). Comment posted: issuecomment-7767383423. Worktree removed. Not tested in game.
+**Completed**: none
