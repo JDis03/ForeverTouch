@@ -10,7 +10,7 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   for the user's in-game test. Merge them in that order: merging #15 publishes the public v0.2.0.
 - The phone runs a test copy with the three (`0.2.0-dev.202612231031`), not `main`.
 - The user's game client is English (`textLocale "enUS"` in Config.wtf), though they write Spanish.
-  With #14 the addon's texts turn English for them; ask which language they want before merging it.
+  They want the addon in English too (2026-12-23), so #14 needs no language setting.
 - Once there is a release, the Forever Plus launcher installs the addon where it is missing and
   Nexus (JDis03/DroidDeck) updates it. Neither keeps a copy of the addon.
 - 2026-12-23 phone test of PR #11 and #12: the user reported that it works. The log had no Lua

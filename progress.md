@@ -1,4 +1,9 @@
 ## 2026-12-23 10:20 — ForeverTouch
+**Summary**: The user plays in English and wants the addon in English, so PR #14 needs no language setting. Noted on the PR and in HANDOFF.md. Still waiting for the phone test of #13, #14 and #15.
+**Verified**: User statement; Config.wtf textLocale enUS read earlier today. No code changed, nothing merged, no new in-game test.
+**Completed**: none
+---
+## 2026-12-23 10:20 — ForeverTouch
 **Summary**: Reviewed PRs #13, #14 and #15 and posted the reviews. Found that the user's client is English, so PR #14 turns the addon's texts English for them. Nothing merged; waiting for the user's test and language choice.
 **Verified**: Read the three diffs; ./init.sh OK with the three merged locally (342/342, 96/96, 13/13, 11/11); phone files match that merge by sha256 except the .toc's dev version; Config.wtf textLocale enUS; phone log 09:24-09:28: 0 [E] lines, clean exit, SavedVariables unchanged in content; PR #15 check job passed on GitHub. User settings copied to ~/ForeverTouch-backup. What the user tested in game is unknown.
 **Completed**: none
@@ -139,9 +144,4 @@
 ## 2026-12-17 07:35 — ForeverTouch
 **Summary**: Re-reviewed PR #5 (5991787: tooltip above row, grey touch band, row ends at handle centre, localised XP label) and PR #6 (3e9ecd6: LibButtonGlow OnUpdate set aside while muted), merged both (9eacb4f, 1ba15ff) and deployed to the phone.
 **Verified**: ./init.sh OK on PR #5 head (Lua 151/151) and PR #6 head (Lua 173/173) in temp worktrees and on merged local main (173/173, files 68/68, deploy 10/10); read both fix diffs; gh pr view shows both MERGED; ./deploy.sh pushed 11 files and sha256 of Core.lua/Layout.lua on the phone match local. Not tested in game.
-**Completed**: none
----
-## 2026-12-17 07:26 — ForeverTouch
-**Summary**: Reviewed new PRs #5 (hide action bars 2/3 and Blizzard XP bar, own XP bar as toolbar handle) and #6 (Blizzard gold ring art, round proc glow, bigger counts; stacked on #5). Posted review comments: #5 should-fix tooltip anchor and handle height; #6 must-fix square glow coming back via LibButtonGlow OnUpdate.
-**Verified**: Fetched pull/5 and pull/6 heads into temp worktrees: ./init.sh OK on both (#5 Lua 146/146, #6 Lua 168/168; files 68/68; deploy 10/10); confirmed #6 is stacked on #5; read LibActionButton lines 54-58 and 2390-2404 and LibButtonGlow lines 40-74 and 221-262 to confirm the SetAlpha-in-OnUpdate bug; computed row/ring positions with Layout.lua numbers. Comments posted (issuecomment-7802898758, -7802899368). Worktrees removed; local main in sync with origin. Nothing tested in game.
 **Completed**: none
