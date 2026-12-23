@@ -27,3 +27,8 @@
 **Summary**: Re-reviewed PR #4 at 066fbdb: the 3 code findings are fixed (120x24 handle only takes taps, action buttons hidden once, row laid out only on change). The PR body phone test was not updated despite the reply; posted a follow-up comment listing the missing steps and the AGENTS.md vs HANDOFF.md contradiction.
 **Verified**: Checked out pull/4/head at 066fbdb in a temp worktree: ./init.sh OK (Lua 130/130, files 68/68, deploy 10/10); read the 65906cf..066fbdb diff; confirmed RING_COLOR is defined; gh pr view showed the body lacks the Edit Mode/queue eye steps (only the title was renamed per the timeline). Comment posted: issuecomment-7767383423. Worktree removed. Not tested in game.
 **Completed**: none
+---
+## 2026-12-16 07:32 — ForeverTouch
+**Summary**: Re-checked PR #4 (head 1d56fac: phone test body updated, AGENTS.md MaliBridge rule applied), merged it (4c2224e), synced local main, fixed CRLF working copies of Libs that broke the checksum test, and deployed the addon to the phone for the user's in-game test.
+**Verified**: ./init.sh OK on PR head in a temp worktree and on local main after re-checking out Libs (Lua 130/130, files 68/68, deploy 10/10); gh pr view: MERGED 4c2224e, GitGuardian SUCCESS; ./deploy.sh pushed 11 files; sha256 of Core.lua and Layout.lua on the phone match local. Not tested in game yet.
+**Completed**: none

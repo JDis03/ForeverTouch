@@ -1,3 +1,8 @@
+## 2026-12-23 10:20 — ForeverTouch
+**Summary**: Reviewed PRs #13, #14 and #15 and posted the reviews. Found that the user's client is English, so PR #14 turns the addon's texts English for them. Nothing merged; waiting for the user's test and language choice.
+**Verified**: Read the three diffs; ./init.sh OK with the three merged locally (342/342, 96/96, 13/13, 11/11); phone files match that merge by sha256 except the .toc's dev version; Config.wtf textLocale enUS; phone log 09:24-09:28: 0 [E] lines, clean exit, SavedVariables unchanged in content; PR #15 check job passed on GitHub. User settings copied to ~/ForeverTouch-backup. What the user tested in game is unknown.
+**Completed**: none
+---
 ## 2026-12-23 08:44 — ForeverTouch
 **Summary**: Reviewed PRs #13, #14 and #15 and recorded the state: all open, test copy with the three on the main phone, waiting for the user's in-game test. No addon code changed.
 **Verified**: init.sh OK with the three merged in a scratch worktree (Lua 342/342, files 96/96, deploy 13/13, package 11/11); the phone's Core.lua and Locale.lua match PR #14 by md5; the zip built by package.py passes Nexus's updater test and the launcher's installer under Wine. Not tested in game; the publishing step has never run.
@@ -139,9 +144,4 @@
 ## 2026-12-17 07:26 — ForeverTouch
 **Summary**: Reviewed new PRs #5 (hide action bars 2/3 and Blizzard XP bar, own XP bar as toolbar handle) and #6 (Blizzard gold ring art, round proc glow, bigger counts; stacked on #5). Posted review comments: #5 should-fix tooltip anchor and handle height; #6 must-fix square glow coming back via LibButtonGlow OnUpdate.
 **Verified**: Fetched pull/5 and pull/6 heads into temp worktrees: ./init.sh OK on both (#5 Lua 146/146, #6 Lua 168/168; files 68/68; deploy 10/10); confirmed #6 is stacked on #5; read LibActionButton lines 54-58 and 2390-2404 and LibButtonGlow lines 40-74 and 221-262 to confirm the SetAlpha-in-OnUpdate bug; computed row/ring positions with Layout.lua numbers. Comments posted (issuecomment-7802898758, -7802899368). Worktrees removed; local main in sync with origin. Nothing tested in game.
-**Completed**: none
----
-## 2026-12-16 07:32 — ForeverTouch
-**Summary**: Re-checked PR #4 (head 1d56fac: phone test body updated, AGENTS.md MaliBridge rule applied), merged it (4c2224e), synced local main, fixed CRLF working copies of Libs that broke the checksum test, and deployed the addon to the phone for the user's in-game test.
-**Verified**: ./init.sh OK on PR head in a temp worktree and on local main after re-checking out Libs (Lua 130/130, files 68/68, deploy 10/10); gh pr view: MERGED 4c2224e, GitGuardian SUCCESS; ./deploy.sh pushed 11 files; sha256 of Core.lua and Layout.lua on the phone match local. Not tested in game yet.
 **Completed**: none
