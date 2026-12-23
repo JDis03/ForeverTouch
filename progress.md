@@ -1,3 +1,8 @@
+## 2026-12-22 23:42 — ForeverTouch
+**Summary**: Third review of PR #12 (e07c704): bags, map and game menu move one by one, no Guardar button (user's choice). One fix requested: the row's group mover is fully covered by the new handles. Deployed #11 + #12 to the phone, unmerged.
+**Verified**: ./init.sh OK on e07c704 (288/288) and on 7b8c6c2 + e07c704 merged locally (289/289, 95/95, 10/10); read the full diff; computed handle coverage of the row (no uncovered point); 1.60.1 source: MainMenuBarMicroButton has no secure template; 24 phone files match by sha256. Phone log of the 22:52-23:36 session (previous build): 0 [E] lines, clean logout, SavedVariables written 23:35 with 13 moved buttons. New build not tested in game.
+**Completed**: none
+---
 ## 2026-12-22 20:55 — ForeverTouch
 **Summary**: Investigated 'edits are not saved': the save works (11 moved buttons written at 20:32), but the next session was closed from the launcher, so WoW never wrote its settings. Reviewed the PR #12 fixes, requested a save button and individual bags/map/menu buttons, and deployed the updated PR #11 + #12 to the phone.
 **Verified**: adb read-only: SavedVariables of Xjdx written 20:32 with 11 buttons, not after; General.log without shutdown lines; usagestats shows SessionActivity left for the launcher at 20:50. Loaded the real saved file in the mock with d555364: 12 buttons and the row at the saved places. ./init.sh OK on f84de53 + a8cca6c (279/279, 95/95, 10/10); 24 phone files match by sha256. Not tested in game.
