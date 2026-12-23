@@ -175,8 +175,34 @@ end
 -- larger than the button it moves (ConsolePort snaps its moved frames to a grid too).
 Layout.EDIT_SNAP = 8
 Layout.EDIT_GRAB = 1.4
-Layout.EDITOR_W, Layout.EDITOR_H = 360, 96
+-- Editor window: a title, the Mover/Opciones/Avanzado tabs, the tab's rows and the bottom buttons.
+-- Every control is at least 36 units tall and 44 wide, for a finger.
+Layout.EDITOR_W = 460
 Layout.EDITOR_BUTTON_W = 108
+Layout.EDITOR_TAB_W = 124
+Layout.EDITOR_ROW_H = 48
+Layout.EDITOR_TOP = 92     -- title and tabs
+Layout.EDITOR_BOTTOM = 60  -- bottom buttons
+Layout.EDITOR_STEP_W = 48  -- the - and + (or < and >) buttons
+function Layout.EditorHeight(rows)
+	return Layout.EDITOR_TOP + (rows or 0) * Layout.EDITOR_ROW_H + Layout.EDITOR_BOTTOM
+end
+Layout.EDITOR_H = Layout.EditorHeight(0)
+-- Steps for the - and + buttons of the Opciones tab.
+Layout.SCALE_STEP, Layout.SPEED_STEP = 0.1, 0.1
+-- One step of a value within [lo, hi], rounded to the step so repeated taps do not drift.
+function Layout.StepValue(v, delta, step, lo, hi)
+	local n = math.floor(v / step + 0.5) + delta
+	return Layout.Clamp(tonumber(("%.2f"):format(n * step)), lo, hi)
+end
+-- The next item of a list after current (dir 1) or before it (dir -1), wrapping around.
+function Layout.Cycle(list, current, dir)
+	local n = #list
+	for i, v in ipairs(list) do
+		if v == current then return list[(i - 1 + dir) % n + 1] end
+	end
+	return list[1]
+end
 Layout.EDIT_TAB_H = 28 -- the tab that moves the whole utility row, outside its buttons' grab circles
 
 -- The minimap button: its size (easy to tap, a little bigger than Blizzard's 31 px minimap
@@ -324,6 +350,7 @@ local COMMANDS = {
 	round = "round", redondo = "round",
 	effects = "effects", efectos = "effects",
 	minimap = "minimap", minimapa = "minimap",
+	options = "options", opciones = "options",
 	reset = "reset",
 }
 

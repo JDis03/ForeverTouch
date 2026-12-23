@@ -1,3 +1,8 @@
+## 2026-12-23 09:55 — ForeverTouch
+**Summary**: New branch claude/editor-opciones (PR 2 of the editor, user: "vamos con la interfaz y las mejoras"): the editor window gets Mover, Opciones and Avanzado tabs. Opciones: size (- +, 0.1 steps), camera stick (< > girar/orbitar/no), camera speed (- +), minimap button (Sí/No). Avanzado: round buttons (Sí/No, needs /reload), proc glow test (Sí/No), factory settings and turning the addon off (second tap confirms). /ft and the rows share setters (Options.*) and stay in step; /ft opciones opens the Opciones tab. Movers and handles only show on Mover; switching tab mid-drag puts that move back. Leftovers from PR #12 review: the menu row's tab picks its side again after Deshacer/Restablecer/escala (applyLayout), and its "Menú" label is drawn on the tab. Per-button size not included (separate PR).
+**Verified**: ./init.sh OK (Lua 331/331, files 95/95, deploy 10/10). Read ConsolePort_Config Widget/Settings/Settings.lua (Bool 253-307, Number 311-449, Select 844+) and View/Settings/Panel.lua for the row model; combat handling there only in Mover.lua:225-229 and ActionPlacer.lua:486. Not tested in game.
+**Completed**: none
+---
 ## 2026-12-23 00:41 — ForeverTouch
 **Summary**: Merged PR #11 and PR #12 into main at the user's request (3091525, d87fcce), keeping both sides of progress.md. Updated HANDOFF.md and feature_list.json; no open PRs left.
 **Verified**: ./init.sh OK after each merge (239/239, then 294/294, files 95/95, deploy 10/10); ForeverTouch/ on main is identical by sha256 to the build the user tested, and the 24 phone files match main; GitHub shows #11 and #12 as MERGED. Not confirmed: the #11 menu error over several /reloads.

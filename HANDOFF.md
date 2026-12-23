@@ -80,6 +80,13 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   in db.utilityButtons as offsets from their place in the row; the row's tab (outside the grab
   circles, above the row or below it at the top of the screen) still moves all three. The menu handle moves the slot; Blizzard's MainMenuMicroButton follows by SetAllPoints.
 
+- The editor has three tabs (user, 2026-12-23: "vamos con la interfaz y las mejoras"): Mover
+  (drag buttons, as before), Opciones (size, camera stick, camera speed, minimap button) and
+  Avanzado (round buttons, proc glow test, factory settings and turning the addon off, both with a
+  second tap to confirm). Rows follow ConsolePort's settings rows (name left, control right; its
+  Number/Select step with the d-pad, here with 48-wide buttons). The /ft commands and the rows
+  share the Options setters, so they stay in step. Per-button size is left for its own PR.
+
 ## Learnings
 
 - MaliBridge 0.5.7 is built from the branch `malibridge-v0.5.7` of the user's DroidDeck fork

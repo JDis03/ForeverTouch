@@ -59,6 +59,11 @@ local tx0, ty0 = L.TargetOffset()
 local tx1, ty1 = L.ButtonOffset(nil, "target")
 check(tx1 == tx0 and ty1 == ty0 and select(1, L.ButtonOffset({ [7] = { x = 3, y = 4 } }, 7)) == 3, "target default and saved offsets")
 check(L.Snap(11) == 8 and L.Snap(12) == 16 and L.Snap(-13) == -16 and L.Snap(5, 10) == 10, "editor grid snap")
+check(L.StepValue(0.8, 1, 0.1, 0.6, 1.8) == 0.9 and L.StepValue(1.8, 1, 0.1, 0.6, 1.8) == 1.8
+	and L.StepValue(0.6, -1, 0.1, 0.6, 1.8) == 0.6 and L.StepValue(1.23, 1, 0.1, 0.6, 1.8) == 1.3, "option steps round and stop at the limits")
+check(L.Cycle({ "a", "b", "c" }, "c", 1) == "a" and L.Cycle({ "a", "b", "c" }, "a", -1) == "c" and L.Cycle({ "a", "b" }, "x", 1) == "a",
+	"option lists wrap around")
+check(L.EditorHeight(4) > L.EditorHeight(0) and L.EDITOR_ROW_H >= 44 and L.EDITOR_STEP_W >= 44, "editor rows and buttons sized for a finger")
 do
 local ub = L.Normalize({ utilityButtons = { bags = { x = 16, y = 8 }, map = { x = 0 / 0, y = 1 }, gear = { x = 1, y = 1 },
 	menu = { x = 9999, y = -24 } } }).utilityButtons
@@ -1059,6 +1064,140 @@ slash("mover")
 tp = tab._points[1]
 check(tp[1] == "TOPLEFT" and tp[3] == "BOTTOMLEFT" and tp[5] < -overhang, "a row at the top of the screen has its tab below it")
 U._rect = uRect
+-- The label "Menú" is drawn by the tab itself, not under its green.
+local labelOnTab = false
+for _, c in ipairs(tab._children) do if c._kind == "font" and c._text == "Menú" then labelOnTab = true end end
+check(labelOnTab, "the menu row's label belongs to its tab")
+-- The tab picks its side again when the row moves without reopening the editor (/ft escala here,
+-- Deshacer and Restablecer go through the same layout step).
+U._rect = { 400, 300, 148, 44 }
+slash("escala 0,8")
+check(tab._points[1][1] == "BOTTOMLEFT", "tab above a row in the middle of the screen")
+U._rect = { 400, (sb + sh) / U:GetEffectiveScale() * env.UIParent:GetEffectiveScale() - 50, 148, 44 }
+slash("escala 0,8")
+check(tab._points[1][1] == "TOPLEFT", "tab moves below when the row reaches the top, with the editor still open")
+U._rect = uRect
+end
+-- Opciones and Avanzado tabs: the /ft options as rows, in step with the commands.
+do
+local E = env.ForeverTouchEditor
+local tabs = { mover = env.ForeverTouchEditorTabMover, options = env.ForeverTouchEditorTabOptions,
+	advanced = env.ForeverTouchEditorTabAdvanced }
+check(tabs.mover and tabs.options and tabs.advanced and tabs.options._h >= 36 and tabs.options._w >= 44,
+	"the editor has Mover, Opciones and Avanzado tabs big enough for a finger")
+check(E.tabMark._points[1][2] == tabs.mover and E.undo._shown ~= false and E._h == L.EditorHeight(0),
+	"the editor opens on Mover with Deshacer and Restablecer")
+local function rowsOf(name)
+	local out = {}
+	for _, c in ipairs(E._children) do
+		if c._kind == "frame" and c.label and c.refresh then out[#out + 1] = c end
+	end
+	local shown = {}
+	for _, r in ipairs(out) do if visible(r) then shown[#shown + 1] = r end end
+	return shown, out
+end
+local function rowNamed(text)
+	local _, all = rowsOf()
+	for _, r in ipairs(all) do if r.label._text == text then return r end end
+end
+local function tap(b) b._scripts.OnClick(b, "LeftButton") end
+check(#rowsOf() == 0, "no option rows on the Mover tab")
+tap(tabs.options)
+local count = 0
+for _, f in ipairs(frames) do if f._scripts.OnDragStart and visible(f) and f ~= env.ForeverTouchMinimapButton then count = count + 1 end end
+check(#rowsOf() == 4 and count == 0 and E.undo._shown == false and E.reset._shown == false and E._h == L.EditorHeight(4)
+	and E.tabMark._points[1][2] == tabs.options, "Opciones: four rows, no movers or handles, no Deshacer or Restablecer")
+-- Size: - and + in steps of 0.1, shown on the row and kept in step with /ft escala.
+local size = rowNamed("Tamaño de los botones")
+check(size and size.less._w >= 44 and size.less._h >= 36 and size.value._text == "0.8", "size row shows the scale")
+tap(size.more)
+check(near(env.ForeverTouchDB.scale, 0.9) and near(env.ForeverTouchActions._scale, 0.9) and size.value._text == "0.9", "+ makes the buttons bigger")
+slash("escala 1,8")
+tap(size.more)
+check(near(env.ForeverTouchDB.scale, L.SCALE_MAX) and size.value._text == "1.8", "/ft escala shows on the row, + stops at the largest size")
+slash("escala 0,8")
+-- Camera stick: < and > go through girar, orbitar and no, and rebind the stick.
+local cam = rowNamed("Stick de cámara")
+check(cam.value._text == "no", "camera row shows the mode")
+tap(cam.more)
+check(env.ForeverTouchDB.camera == "turn" and cam.value._text == "girar" and calls.bindings.LEFT == "TURNLEFT", "> picks girar and rebinds")
+tap(cam.more)
+check(env.ForeverTouchDB.camera == "orbit" and cam.value._text == "orbitar" and calls.bindings.LEFT == "FOREVERTOUCH_CAMERA_LEFT", "> again picks orbitar")
+tap(cam.less); tap(cam.less)
+check(env.ForeverTouchDB.camera == "off" and next(calls.bindings) == nil, "< goes back to no, which clears the bindings")
+slash("camara girar")
+check(cam.value._text == "girar", "/ft camara shows on the row")
+slash("camara off")
+-- Camera speed.
+local speed = rowNamed("Velocidad de la cámara")
+for _ = 1, 40 do tap(speed.less) end
+check(near(env.ForeverTouchDB.cameraSpeed, L.SPEED_MIN) and speed.value._text == ("%.1f"):format(L.SPEED_MIN), "- stops at the slowest speed")
+slash("velocidad 2")
+check(speed.value._text == "2.0", "/ft velocidad shows on the row")
+-- Minimap button: yes or no.
+local mm = rowNamed("Botón del minimapa")
+check(mm.button._text == "Sí" and mm.button._w >= 44, "minimap row: shown")
+tap(mm.button)
+check(env.ForeverTouchDB.minimap.hide == true and env.ForeverTouchMinimapButton._shown == false and mm.button._text == "No", "tap hides the minimap button")
+slash("minimapa")
+check(mm.button._text == "Sí" and env.ForeverTouchMinimapButton._shown == true, "/ft minimapa shows on the row")
+-- Avanzado.
+tap(tabs.advanced)
+check(#rowsOf() == 4 and E._h == L.EditorHeight(4) and visible(rowNamed("Botones redondos (con /reload)")), "Avanzado: four rows")
+local round = rowNamed("Botones redondos (con /reload)")
+tap(round.button)
+check(env.ForeverTouchDB.round == false and round.button._text == "No" and calls.chat[#calls.chat]:find("/reload", 1, true), "round buttons off, asks for /reload")
+tap(round.button)
+check(env.ForeverTouchDB.round == true and round.button._text == "Sí", "and back on")
+local fx = rowNamed("Probar el brillo de proc")
+tap(fx.button)
+check(a1.burst._shown and fx.button._text == "Sí", "tap shows the proc glow")
+slash("efectos")
+check(not a1.glow._shown and fx.button._text == "No", "/ft efectos turns it off and the row follows")
+-- Factory settings: the first tap asks, the second one resets.
+local resetRow = rowNamed("Valores de fábrica")
+slash("escala 1,2")
+tap(resetRow.button)
+check(near(env.ForeverTouchDB.scale, 1.2) and resetRow.button._text:find("Seguro", 1, true), "first tap only asks")
+tap(resetRow.button)
+check(env.ForeverTouchDB.scale == L.DEFAULTS.scale and env.ForeverTouchDB.enabled == true and resetRow.button._text == "Restablecer todo",
+	"second tap restores the factory settings, keeps the addon on")
+tap(resetRow.button)
+tap(tabs.options)
+tap(tabs.advanced)
+check(resetRow.button._text == "Restablecer todo" and resetRow.armed == false, "changing tab cancels a pending confirmation")
+-- Back to Mover: movers and handles come back.
+tap(tabs.mover)
+count = 0
+for _, f in ipairs(frames) do if f._scripts.OnDragStart and visible(f) and f ~= env.ForeverTouchMinimapButton then count = count + 1 end end
+check(count == 3 + 1 + 13 + 3 and #rowsOf() == 0 and E.undo._shown == true and E._h == L.EditorHeight(0), "Mover again: movers and handles back")
+-- A finger still on a button when another tab is tapped: that move goes back.
+local h7 = handleOf(labButtons[7])
+local t7x, t7y = touch(labButtons[7])
+cursor.x, cursor.y = t7x, t7y
+h7._scripts.OnDragStart(h7)
+cursor.x, cursor.y = t7x + 60, t7y
+h7._scripts.OnUpdate(h7, 0.1)
+check(env.ForeverTouchDB.buttons[7] ~= nil, "move in progress")
+tap(tabs.options)
+check(env.ForeverTouchDB.buttons[7] == nil and h7._scripts.OnUpdate == nil, "switching tab puts the move in progress back")
+tap(tabs.mover)
+-- /ft opciones opens the window on Opciones.
+env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
+slash("opciones")
+check(E._shown and E.tabMark._points[1][2] == tabs.options and #rowsOf() == 4, "/ft opciones opens on Opciones")
+-- Desactivar: two taps, then the UI reloads to give Blizzard's bars back.
+tap(tabs.advanced)
+local off = rowNamed("Quitar ForeverTouch (recarga)")
+local r0 = reloads
+tap(off.button)
+check(reloads == r0 and env.ForeverTouchDB.enabled == true, "first tap only asks")
+tap(off.button)
+check(reloads == r0 + 1 and env.ForeverTouchDB.enabled == false, "second tap turns it off and reloads")
+env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
+slash("on")
+slash("velocidad 2"); slash("escala 0,8")
+slash("mover")
 end
 -- Listo closes it and says how the places are kept; Blizzard's AddOn button opens and closes it.
 env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
