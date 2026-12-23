@@ -1,3 +1,8 @@
+## 2026-12-22 23:47 — ForeverTouch
+**Summary**: Fourth review of PR #12 (a682929): the menu row now has a tab outside the grab circles, so it can be moved as a group. No blockers left, two minor notes posted. Deployed #11 + #12 to the phone, unmerged.
+**Verified**: Read the diff e07c704..a682929; ./init.sh OK on a682929 (293/293) and on 7b8c6c2 + a682929 merged locally (294/294, 95/95, 10/10); 24 phone files match by sha256. Not tested in game.
+**Completed**: none
+---
 ## 2026-12-22 23:42 — ForeverTouch
 **Summary**: Third review of PR #12 (e07c704): bags, map and game menu move one by one, no Guardar button (user's choice). One fix requested: the row's group mover is fully covered by the new handles. Deployed #11 + #12 to the phone, unmerged.
 **Verified**: ./init.sh OK on e07c704 (288/288) and on 7b8c6c2 + e07c704 merged locally (289/289, 95/95, 10/10); read the full diff; computed handle coverage of the row (no uncovered point); 1.60.1 source: MainMenuBarMicroButton has no secure template; 24 phone files match by sha256. Phone log of the 22:52-23:36 session (previous build): 0 [E] lines, clean logout, SavedVariables written 23:35 with 13 moved buttons. New build not tested in game.
