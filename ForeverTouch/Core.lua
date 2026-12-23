@@ -14,6 +14,49 @@ local hudApplied = false -- Blizzard bars hidden and micro menu/bags taken this 
 local pending = {}
 local actions, utility, toolbar
 local movers = {}
+-- The ring's buttons for the editor: { button, key (slot or "target"), size } in ring units.
+local ringButtons = {}
+local ringCX, ringCY = 0, 0 -- the main button's centre inside the ring frame
+
+-- Puts a ring button where the player placed it in the editor, or on the arc.
+local function placeRingButton(entry)
+	local x, y = Layout.ButtonOffset(db.buttons, entry.key)
+	local s = entry.button:GetScale()
+	entry.button:ClearAllPoints()
+	entry.button:SetPoint("CENTER", actions, "BOTTOMLEFT", (ringCX + x) / s, (ringCY + y) / s)
+end
+
+local function placeRing()
+	for _, entry in ipairs(ringButtons) do placeRingButton(entry) end
+end
+
+-- The utility row's buttons (bags, map, game menu), each movable on its own in the editor:
+-- { button, key, size, index }, offsets saved in db.utilityButtons from the button's place in the row.
+local utilityButtons = {}
+
+local function placeUtilityButton(entry)
+	local size, gap = Layout.UTILITY_SIZE, Layout.UTILITY_GAP
+	local v = db.utilityButtons[entry.key]
+	entry.button:ClearAllPoints()
+	entry.button:SetPoint("LEFT", utility, "LEFT", (entry.index - 1) * (size + gap) + (v and v.x or 0), v and v.y or 0)
+end
+
+local function placeUtility()
+	for _, entry in ipairs(utilityButtons) do placeUtilityButton(entry) end
+end
+
+-- Editor entries are either ring buttons (db.buttons, in the ring frame) or utility row buttons
+-- (db.utilityButtons, in the utility frame).
+local function entryOffset(entry)
+	if entry.store == "buttons" then return Layout.ButtonOffset(db.buttons, entry.key) end
+	local v = db.utilityButtons[entry.key]
+	if v then return v.x, v.y end
+	return 0, 0
+end
+
+local function placeEntry(entry)
+	if entry.store == "buttons" then placeRingButton(entry) else placeUtilityButton(entry) end
+end
 
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local RING_COLOR = { 0.86, 0.70, 0.30, 0.95 }
@@ -512,13 +555,16 @@ local function buildActions()
 	local l, b, r, t = Layout.ArcBounds()
 	actions:SetSize(r - l, t - b)
 	local cx, cy = -l, -b -- main button centre inside the frame
+	ringCX, ringCY = cx, cy
 
 	local driver, maxPage = Layout.PageDriver(_G)
 	for _, p in ipairs(Layout.Arc()) do
 		local button = LAB:CreateButton(p.slot, "ForeverTouchButton" .. p.slot, actions, LAB_CONFIG)
 		local s = p.size / button:GetWidth()
 		button:SetScale(s)
-		button:SetPoint("CENTER", actions, "BOTTOMLEFT", (cx + p.x) / s, (cy + p.y) / s)
+		local entry = { button = button, key = p.slot, size = p.size, store = "buttons" }
+		ringButtons[#ringButtons + 1] = entry
+		placeRingButton(entry)
 		button:SetState(0, "action", p.slot)
 		for page = 1, maxPage do
 			button:SetState(page, "action", Layout.ActionFor(page, p.slot))
@@ -528,10 +574,11 @@ local function buildActions()
 	end
 
 	-- Target button: secure macro, so it works with a real tap even in combat.
-	local tx, ty = Layout.TargetOffset()
 	local target = CreateFrame("Button", "ForeverTouchTarget", actions, "SecureActionButtonTemplate")
 	target:SetSize(Layout.SMALL_SIZE, Layout.SMALL_SIZE)
-	target:SetPoint("CENTER", actions, "BOTTOMLEFT", cx + tx, cy + ty)
+	local targetEntry = { button = target, key = "target", size = Layout.SMALL_SIZE, store = "buttons" }
+	ringButtons[#ringButtons + 1] = targetEntry
+	placeRingButton(targetEntry)
 	target:RegisterForClicks("AnyUp", "AnyDown")
 	target:SetAttribute("type", "macro")
 	target:SetAttribute("macrotext", "/targetenemy")
@@ -555,11 +602,13 @@ local function buildActions()
 	updateButtonLock()
 end
 
-local function utilityButton(index, name, texture, setup)
-	local size, gap = Layout.UTILITY_SIZE, Layout.UTILITY_GAP
+local function utilityButton(key, name, texture, setup)
+	local size = Layout.UTILITY_SIZE
 	local button = setup(name)
 	button:SetSize(size, size)
-	button:SetPoint("LEFT", utility, "LEFT", (index - 1) * (size + gap), 0)
+	local entry = { button = button, key = key, size = size, index = Layout.UTILITY_KEYS[key], store = "utilityButtons" }
+	utilityButtons[#utilityButtons + 1] = entry
+	placeUtilityButton(entry)
 	local icon = button:CreateTexture(nil, "ARTWORK")
 	icon:SetAllPoints()
 	icon:SetTexture(texture)
@@ -605,7 +654,7 @@ local function keepMenuInvisible(b)
 end
 
 local function buildMenuButton()
-	local slot = utilityButton(3, "ForeverTouchMenu", CP_ART.menu, function(name)
+	local slot = utilityButton("menu", "ForeverTouchMenu", CP_ART.menu, function(name)
 		local b = CreateFrame("Button", name, utility)
 		b:SetScript("OnClick", function() say("no encuentro el botón del menú del juego; usa Esc.") end)
 		return b
@@ -636,9 +685,9 @@ local function buildUtility()
 	utility:SetMovable(true)
 	utility:SetClampedToScreen(true)
 	utility:SetSize(Layout.UtilitySize())
-	utilityButton(1, "ForeverTouchBags", CP_ART.bags,
+	utilityButton("bags", "ForeverTouchBags", CP_ART.bags,
 		plain(function() if ToggleAllBags then ToggleAllBags() else OpenAllBags() end end))
-	utilityButton(2, "ForeverTouchMap", CP_ART.map,
+	utilityButton("map", "ForeverTouchMap", CP_ART.map,
 		plain(function() ToggleWorldMap() end))
 	buildMenuButton()
 end
@@ -1142,43 +1191,369 @@ local function buildToolbar()
 	toolbar:SetShown(db.enabled)
 end
 
--- Moving -----------------------------------------------------------------------
+-- Editor -----------------------------------------------------------------------
+-- Own code, after ConsolePort's layout editor (ConsolePort_Bar/View/Config/Config.lua and
+-- ConsolePort_Config/Widget/Mover/Mover.lua): a window with Undo, Reset and Done, and every ring
+-- button, the target button, the ring, the menu row and the toolbar can be dragged by touch. A
+-- move is kept when the finger lifts, snapped to a grid; Undo takes moves back one by one. The
+-- window opens from Blizzard's AddOn button by the minimap (ForeverTouch.toc) or with /ft mover.
+-- Out of combat only: when combat starts the window closes and a move in progress goes back.
 
-local function makeMover(frame, key, label)
+local editor
+local handles = {}
+local undo = {}
+local dragging -- the move in progress: { restore = function }
+
+local function pushUndo(fn) undo[#undo + 1] = fn end
+
+-- A drag on one of the three groups: the frame moves with the finger and is saved as a corner
+-- anchor, snapped to the grid.
+local function makeMover(frame, key, label, withTab)
 	local m = CreateFrame("Frame", nil, UIParent)
 	m:SetFrameStrata("DIALOG")
+	m:SetFrameLevel(10)
 	m:SetAllPoints(frame)
 	m:EnableMouse(true)
 	m:RegisterForDrag("LeftButton")
 	local bg = m:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints()
 	bg:SetColorTexture(0.2, 0.8, 0.4, 0.35)
-	local text = m:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	text:SetPoint("CENTER")
-	text:SetText(label)
-	m:SetScript("OnDragStart", function()
-		if not InCombatLockdown() then frame:StartMoving() end
-	end)
-	m:SetScript("OnDragStop", function()
+	local function startDrag()
+		if InCombatLockdown() then return end
+		local prev = Layout.Copy(db[key])
+		local function restore()
+			db[key] = Layout.Copy(prev)
+			applyLayout()
+		end
+		dragging = { mover = m, restore = function() frame:StopMovingOrSizing(); restore() end }
+		frame:StartMoving()
+		m.restore = restore
+	end
+	local function stopDrag()
+		-- Combat may already have ended this move (closeEditor stops it); StopMovingOrSizing is
+		-- protected, so it is only called for a move that is still ours.
+		if not dragging or dragging.mover ~= m then return end
 		frame:StopMovingOrSizing()
+		dragging = nil
 		if InCombatLockdown() then return end
 		local anchor = readAnchor(frame)
-		if anchor then db[key] = anchor; applyAnchor(frame, anchor) end
-	end)
+		if anchor then
+			anchor.x, anchor.y = Layout.Snap(anchor.x), Layout.Snap(anchor.y)
+			db[key] = anchor
+			applyAnchor(frame, anchor)
+			if m.restore then pushUndo(m.restore) end
+		end
+		m.restore = nil
+		if m.placeTab then m.placeTab() end
+	end
+	m:SetScript("OnDragStart", startDrag)
+	m:SetScript("OnDragStop", stopDrag)
+	local text = m:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	text:SetText(label)
+	if withTab then
+		-- A row whose buttons each have a grab circle is covered by them, so the whole row is moved
+		-- by a labelled tab just outside it: above the row, or below when the row is at the top.
+		local tab = CreateFrame("Frame", nil, m)
+		tab:SetFrameStrata("DIALOG")
+		tab:SetFrameLevel(60)
+		tab:SetHeight(Layout.EDIT_TAB_H)
+		tab:EnableMouse(true)
+		tab:RegisterForDrag("LeftButton")
+		local tbg = tab:CreateTexture(nil, "BACKGROUND")
+		tbg:SetAllPoints()
+		tbg:SetColorTexture(0.2, 0.8, 0.4, 0.6)
+		text:SetPoint("CENTER", tab, "CENTER")
+		tab:SetScript("OnDragStart", startDrag)
+		tab:SetScript("OnDragStop", stopDrag)
+		m.tab = tab
+		function m.placeTab()
+			local top, screenTop = frame:GetTop(), UIParent:GetTop()
+			local k = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+			-- Clear of the buttons' grab circles, which stick out of the row by this much.
+			local gap = (Layout.UTILITY_SIZE * (Layout.EDIT_GRAB - 1) / 2 + 2) * k
+			local below = top and screenTop and top * k + gap + Layout.EDIT_TAB_H > screenTop
+			tab:ClearAllPoints()
+			if below then
+				tab:SetPoint("TOPLEFT", m, "BOTTOMLEFT", 0, -gap)
+				tab:SetPoint("TOPRIGHT", m, "BOTTOMRIGHT", 0, -gap)
+			else
+				tab:SetPoint("BOTTOMLEFT", m, "TOPLEFT", 0, gap)
+				tab:SetPoint("BOTTOMRIGHT", m, "TOPRIGHT", 0, gap)
+			end
+		end
+	else
+		text:SetPoint("CENTER")
+	end
 	m:Hide()
 	movers[#movers + 1] = m
 	return m
 end
 
-local function setUnlocked(value)
-	if value and InCombatLockdown() then say("no se puede mover en combate."); return end
-	unlocked = value
-	for _, m in ipairs(movers) do m:SetShown(value) end
-	if value then
-		say("arrastra los recuadros verdes y escribe |cffffff00/ft fijar|r al terminar.")
-	else
-		say("posición guardada.")
+-- A drag on one ring button: the area the finger grabs is a circle larger than the button, on
+-- top of the ring's own mover, and the button follows the finger.
+local function onHandleUpdate(h)
+	local d = h.drag
+	if not d or InCombatLockdown() then return end
+	local cx, cy = GetCursorPosition()
+	local e = h.entry
+	local k = e.button:GetParent():GetEffectiveScale()
+	db[e.store][e.key] = { x = d.x + (cx - d.cx) / k, y = d.y + (cy - d.cy) / k }
+	placeEntry(e)
+end
+
+-- Neighbouring grab circles overlap (they are 1.4 times the button), and the frame that gets the
+-- touch is a square. So a drag moves the button whose centre is nearest the finger, whichever
+-- handle the game handed it to.
+local function nearestHandle(fallback)
+	local cx, cy = GetCursorPosition()
+	local best, bestD = fallback, math.huge
+	for _, h in ipairs(handles) do
+		local b = h.entry.button
+		local x, y = b:GetCenter()
+		if x then
+			local s = b:GetEffectiveScale()
+			local d = (x * s - cx) ^ 2 + (y * s - cy) ^ 2
+			if d < bestD then best, bestD = h, d end
+		end
 	end
+	return best
+end
+
+local activeHandle -- the handle whose button is being dragged
+
+local function startHandleDrag(grabbed)
+	if InCombatLockdown() then return end
+	local h = nearestHandle(grabbed)
+	local entry = h.entry
+	local key = entry.key
+	local store = entry.store
+	local x, y = entryOffset(entry)
+	local cx, cy = GetCursorPosition()
+	local prev = Layout.Copy(db[store][key])
+	local function restore()
+		db[store][key] = Layout.Copy(prev)
+		placeEntry(entry)
+	end
+	h.drag = { x = x, y = y, cx = cx, cy = cy, restore = restore }
+	activeHandle = h
+	dragging = { restore = function() h.drag = nil; h:SetScript("OnUpdate", nil); activeHandle = nil; restore() end }
+	h:SetScript("OnUpdate", onHandleUpdate)
+end
+
+local function stopHandleDrag()
+	local h = activeHandle
+	if not h then return end
+	activeHandle = nil
+	local d, entry = h.drag, h.entry
+	h:SetScript("OnUpdate", nil)
+	dragging = nil
+	h.drag = nil
+	if not d or InCombatLockdown() then return end
+	onHandleUpdate({ drag = d, entry = entry })
+	local pos = db[entry.store][entry.key]
+	pos.x, pos.y = Layout.Snap(pos.x), Layout.Snap(pos.y)
+	placeEntry(entry)
+	pushUndo(d.restore)
+end
+
+local function makeHandle(entry)
+	local h = CreateFrame("Button", nil, UIParent)
+	h:SetFrameStrata("DIALOG")
+	h:SetFrameLevel(50)
+	h:EnableMouse(true)
+	h:RegisterForDrag("LeftButton")
+	h:SetPoint("CENTER", entry.button, "CENTER")
+	local mark = h:CreateTexture(nil, "ARTWORK")
+	mark:SetAllPoints()
+	mark:SetTexture(CIRCLE)
+	mark:SetVertexColor(0.3, 0.8, 1, 0.45)
+	h.mark = mark
+	h.entry = entry
+	h:SetScript("OnDragStart", startHandleDrag)
+	h:SetScript("OnDragStop", stopHandleDrag)
+	h:Hide()
+	handles[#handles + 1] = h
+	return h
+end
+
+local function sizeHandles()
+	for _, h in ipairs(handles) do
+		local k = h.entry.button:GetParent():GetEffectiveScale() / UIParent:GetEffectiveScale()
+		local size = h.entry.size * k * Layout.EDIT_GRAB
+		h:SetSize(size, size)
+	end
+end
+
+local closeEditor
+
+local function editorButton(name, label, x, onClick)
+	local b = CreateFrame("Button", name, editor, "UIPanelButtonTemplate")
+	b:SetSize(Layout.EDITOR_BUTTON_W, 36)
+	b:SetPoint("BOTTOM", editor, "BOTTOM", x, 12)
+	b:SetText(label)
+	b:SetScript("OnClick", onClick)
+	return b
+end
+
+local function resetPositions()
+	local prev = {
+		buttons = Layout.Copy(db.buttons), utilityButtons = Layout.Copy(db.utilityButtons),
+		actions = Layout.Copy(db.actions), utility = Layout.Copy(db.utility), toolbar = Layout.Copy(db.toolbar),
+	}
+	pushUndo(function()
+		for k, v in pairs(prev) do db[k] = Layout.Copy(v) end
+		placeRing()
+		placeUtility()
+		applyLayout()
+	end)
+	local d = Layout.DEFAULTS
+	db.buttons, db.utilityButtons = {}, {}
+	db.actions, db.utility, db.toolbar = Layout.Copy(d.actions), Layout.Copy(d.utility), Layout.Copy(d.toolbar)
+	placeRing()
+	placeUtility()
+	applyLayout()
+end
+
+-- The window sits at the top centre, clear of the ring in the bottom right corner.
+local function buildEditor()
+	editor = CreateFrame("Frame", "ForeverTouchEditor", UIParent)
+	editor:SetFrameStrata("DIALOG")
+	editor:SetFrameLevel(100)
+	editor:SetSize(Layout.EDITOR_W, Layout.EDITOR_H)
+	editor:SetPoint("TOP", UIParent, "TOP", 0, -60)
+	editor:EnableMouse(true) -- taps on the window do not reach the world
+	local bg = editor:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(0, 0, 0, 0.8)
+	local title = editor:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	title:SetPoint("TOP", editor, "TOP", 0, -12)
+	title:SetText("ForeverTouch: arrastra los botones con el dedo")
+	local step = Layout.EDITOR_BUTTON_W + 8
+	editor.undo = editorButton("ForeverTouchEditorUndo", "Deshacer", -step, function()
+		if InCombatLockdown() then return end
+		local fn = table.remove(undo)
+		if not fn then say("no hay nada que deshacer.") return end
+		fn()
+	end)
+	editor.reset = editorButton("ForeverTouchEditorReset", "Restablecer", 0, function()
+		if not InCombatLockdown() then resetPositions() end
+	end)
+	-- Like Bartender4: a move is saved in the settings table at once (db), and the game writes
+	-- that table to disk on logout, exit through the game menu or /reload. No reload here.
+	editor.done = editorButton("ForeverTouchEditorDone", "Listo", step, function() closeEditor() end)
+	editor:Hide()
+	for _, entry in ipairs(ringButtons) do makeHandle(entry) end
+	for _, entry in ipairs(utilityButtons) do makeHandle(entry) end
+end
+
+local function openEditor()
+	if InCombatLockdown() then say("no se puede mover en combate.") return end
+	if not db.enabled then say("el addon está desactivado; usa /ft on para mover los botones.") return end
+	if unlocked then return end
+	unlocked = true
+	undo = {}
+	sizeHandles()
+	for _, m in ipairs(movers) do
+		if m.placeTab then m.placeTab() end
+		m:Show()
+	end
+	for _, h in ipairs(handles) do h:Show() end
+	editor:Show()
+	say("arrastra los botones o los recuadros verdes; toca Listo al terminar.")
+end
+
+-- cancel: combat started. The move in progress goes back; finished moves stay.
+function closeEditor(cancel)
+	if not unlocked then return end
+	unlocked = false
+	if dragging then
+		local d = dragging
+		dragging = nil
+		outOfCombat("editor", d.restore, true)
+	end
+	for _, m in ipairs(movers) do m:Hide() end
+	for _, h in ipairs(handles) do h:Hide(); h.drag = nil; h:SetScript("OnUpdate", nil) end
+	editor:Hide()
+	undo = {}
+	if cancel then
+		say("editor cerrado por el combate; lo que ya moviste se queda.")
+	else
+		say("listo. El juego guarda las posiciones al salir desde su menú, al cerrar sesión o con /reload; si lo cierras desde el launcher, se pierden.")
+	end
+end
+
+local function toggleEditor()
+	if not built then say("todavía cargando, prueba en unos segundos.") return end
+	if unlocked then closeEditor() else openEditor() end
+end
+
+-- Blizzard's AddOn button by the minimap calls this (AddonCompartmentFunc in ForeverTouch.toc).
+function ForeverTouch_OnAddonCompartmentClick()
+	toggleEditor()
+end
+
+-- Minimap button -----------------------------------------------------------------
+-- Own code (no LibDBIcon): a round button on the minimap's edge, like the ones Bartender4 and
+-- other addons put there. A tap opens the editor; a drag slides it around the edge and the angle
+-- is saved. /ft minimapa hides or shows it.
+local minimapButton
+
+local function placeMinimapButton()
+	if not minimapButton then return end
+	local x, y = Layout.MinimapButtonOffset(db.minimap.angle, Minimap:GetWidth())
+	minimapButton:ClearAllPoints()
+	minimapButton:SetPoint("CENTER", Minimap, "CENTER", x, y)
+	minimapButton:SetShown(not db.minimap.hide)
+end
+
+local function onMinimapDrag(self)
+	local cx, cy = GetCursorPosition()
+	local s = Minimap:GetEffectiveScale()
+	local mx, my = Minimap:GetCenter()
+	if not mx then return end
+	db.minimap.angle = Layout.AngleFrom(cx / s - mx, cy / s - my)
+	placeMinimapButton()
+end
+
+local function buildMinimapButton()
+	if not Minimap then return end
+	local size = Layout.MINIMAP_BUTTON_SIZE
+	local b = CreateFrame("Button", "ForeverTouchMinimapButton", Minimap)
+	b:SetSize(size, size)
+	b:SetFrameStrata("MEDIUM")
+	b:SetFrameLevel(Minimap:GetFrameLevel() + 8)
+	b:RegisterForClicks("AnyUp")
+	b:RegisterForDrag("LeftButton")
+	local bg = b:CreateTexture(nil, "BACKGROUND")
+	bg:SetPoint("CENTER")
+	bg:SetSize(size * 0.8, size * 0.8)
+	bg:SetTexture(CIRCLE)
+	bg:SetVertexColor(0, 0, 0, 0.75)
+	local ring = b:CreateTexture(nil, "ARTWORK")
+	ring:SetPoint("CENTER")
+	ring:SetSize(size * 0.8, size * 0.8)
+	ring:SetTexture(CP_ART.ring) -- ForeverTouch's gold ring, as on its buttons
+	b.icon = ring
+	-- Blizzard's round border (Interface\Minimap\MiniMap-TrackingBorder, a 64 px file), placed
+	-- around the icon as Forever's loot frame places it around a 24 px icon: top-left corner 8 px
+	-- left and 7 px above the icon's (GroupLootFrame.xml:85-97), scaled to this icon.
+	local f = size * 0.8 / 24
+	local border = b:CreateTexture(nil, "OVERLAY")
+	border:SetSize(64 * f, 64 * f)
+	border:SetPoint("TOPLEFT", ring, "TOPLEFT", -8 * f, 7 * f)
+	border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+	b:SetHighlightTexture(CIRCLE)
+	b:GetHighlightTexture():SetVertexColor(1, 0.85, 0.4, 0.3)
+	b:SetScript("OnClick", function() toggleEditor() end)
+	b:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", onMinimapDrag) end)
+	b:SetScript("OnDragStop", function(self)
+		self:SetScript("OnUpdate", nil)
+		onMinimapDrag(self)
+		db.minimap.angle = math.floor(db.minimap.angle + 0.5) % 360
+		placeMinimapButton()
+	end)
+	minimapButton = b
+	placeMinimapButton()
 end
 
 -- Setup ------------------------------------------------------------------------
@@ -1190,8 +1565,10 @@ local function build()
 	buildUtility()
 	buildToolbar()
 	makeMover(actions, "actions", "Botones")
-	makeMover(utility, "utility", "Menú")
+	makeMover(utility, "utility", "Menú", true)
 	makeMover(toolbar, "toolbar", "Menú y bolsas")
+	buildEditor()
+	buildMinimapButton()
 	applyHud()
 	applyLayout()
 	applyVisibility()
@@ -1201,7 +1578,8 @@ end
 local HELP = {
 	"|cffffff00/ft on|r o |cffffff00/ft off|r: mostrar u ocultar los botones táctiles (off recarga la interfaz y devuelve las barras de Blizzard).",
 	"Abajo: toca la barra de experiencia (la barrita dorada al nivel máximo) para ver el menú y las bolsas; se esconden un segundo después de tocar fuera.",
-	"|cffffff00/ft mover|r y |cffffff00/ft fijar|r: colocar los botones arrastrándolos.",
+	"|cffffff00/ft mover|r (o el botón redondo de ForeverTouch en el minimapa, o su entrada en el botón de AddOns): abre el editor para arrastrar cada botón; |cffffff00/ft fijar|r lo cierra.",
+	"|cffffff00/ft minimapa|r: oculta o muestra el botón del minimapa (se arrastra por el borde para cambiarlo de sitio).",
 	"|cffffff00/ft escala 1.2|r: tamaño (%.1f a %.1f).",
 	"|cffffff00/ft camara girar|r, |cffffff00orbitar|r u |cffffff00off|r: qué hace el stick de cámara.",
 	"|cffffff00/ft velocidad 1.5|r: velocidad de la cámara.",
@@ -1252,18 +1630,19 @@ local function slash(msg)
 			ReloadUI()
 			return
 		end
-		if db.enabled then outOfCombat("hud", applyHud) end
+		if db.enabled then outOfCombat("hud", applyHud) else closeEditor() end
 		applyVisibility(); applyBindings()
 		say(db.enabled and "activado." or "desactivado.")
 	elseif cmd == "unlock" then
-		setUnlocked(true)
+		openEditor()
 	elseif cmd == "lock" then
-		setUnlocked(false)
+		closeEditor()
 	elseif cmd == "scale" then
 		local v = Layout.ParseNumber(arg)
 		if not v then say(("escala actual %.2f."):format(db.scale)); return end
 		db.scale = Layout.Clamp(v, Layout.SCALE_MIN, Layout.SCALE_MAX)
 		applyLayout()
+		if unlocked then sizeHandles() end
 		say(("escala %.2f."):format(db.scale))
 	elseif cmd == "camera" then
 		local mode = CAMERA_WORDS[arg]
@@ -1293,16 +1672,23 @@ local function slash(msg)
 		if n == 0 then say("los botones no son redondos (/ft redondo on y /reload).") return end
 		say(effectsShown and "brillo de proc encendido en los botones; /ft efectos otra vez lo apaga."
 			or "brillo de prueba apagado.")
+	elseif cmd == "minimap" then
+		db.minimap.hide = not db.minimap.hide
+		placeMinimapButton()
+		say(db.minimap.hide and "botón del minimapa oculto; /ft minimapa lo vuelve a mostrar." or "botón del minimapa visible.")
 	elseif cmd == "reset" then
 		local enabled = db.enabled
 		for k in pairs(db) do db[k] = nil end
 		for k, v in pairs(Layout.Normalize(nil)) do db[k] = v end
 		db.enabled = enabled
+		outOfCombat("ring", placeRing, true)
+		placeUtility()
+		placeMinimapButton()
 		applyLayout(); applyBindings()
 		say("valores de fábrica restaurados.")
 	else
 		for i, line in ipairs(HELP) do
-			say(i == 4 and line:format(Layout.SCALE_MIN, Layout.SCALE_MAX) or line)
+			say(line:find("%.1f", 1, true) and line:format(Layout.SCALE_MIN, Layout.SCALE_MAX) or line)
 		end
 	end
 end
@@ -1327,10 +1713,7 @@ FT:SetScript("OnEvent", function(_, event, arg1)
 			say("los addons de WoW Imito también están activos y dibujan sus propios botones; desactívalos en la lista de AddOns para usar ForeverTouch.")
 		end
 	elseif event == "PLAYER_REGEN_DISABLED" then
-		if unlocked then
-			for _, m in ipairs(movers) do m:Hide() end
-			unlocked = false
-		end
+		if unlocked then closeEditor(true) end
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		runPending()
 	elseif event == "CVAR_UPDATE" and built and LOCK_CVARS[arg1] then

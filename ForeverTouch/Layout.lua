@@ -29,7 +29,14 @@ Layout.DEFAULTS = {
 	actions = { point = "BOTTOMRIGHT", x = -285, y = 60 },
 	utility = "auto",     -- "auto": on top of the ring; an anchor table once the player moves it
 	toolbar = { point = "BOTTOM", x = -120, y = 4 },
+	buttons = {},         -- ring buttons the player moved: slot (1-12) or "target" -> { x, y } from the main button
+	utilityButtons = {},  -- bags, map, menu moved one by one: key -> { x, y } from its place in the row
+	minimap = { angle = 200, hide = false }, -- the round button on the minimap's edge (degrees, 0 = right)
 }
+
+-- The utility row's buttons, left to right, as keys of utilityButtons.
+Layout.UTILITY_ORDER = { "bags", "map", "menu" }
+Layout.UTILITY_KEYS = { bags = 1, map = 2, menu = 3 }
 
 -- Version 1 defaults: saved settings still holding them were never moved by the player, so they
 -- move to the new defaults instead of needing /ft reset.
@@ -94,6 +101,28 @@ function Layout.Normalize(db)
 		out.utility = validAnchor(db.utility, nil) or "auto"
 	end
 	out.toolbar = validAnchor(db.toolbar, d.toolbar)
+	if type(db.minimap) == "table" then
+		local a = db.minimap.angle
+		if type(a) == "number" and a == a and a > -1e6 and a < 1e6 then out.minimap.angle = a % 360 end
+		if type(db.minimap.hide) == "boolean" then out.minimap.hide = db.minimap.hide end
+	end
+	if type(db.buttons) == "table" then
+		for key, v in pairs(db.buttons) do
+			local known = key == "target" or (type(key) == "number" and key >= 1 and key <= 12 and key % 1 == 0)
+			if known and type(v) == "table" and type(v.x) == "number" and type(v.y) == "number"
+				and v.x == v.x and v.y == v.y then
+				out.buttons[key] = { x = clamp(v.x, -2000, 2000), y = clamp(v.y, -2000, 2000) }
+			end
+		end
+	end
+	if type(db.utilityButtons) == "table" then
+		for key, v in pairs(db.utilityButtons) do
+			if Layout.UTILITY_KEYS[key] and type(v) == "table" and type(v.x) == "number" and type(v.y) == "number"
+				and v.x == v.x and v.y == v.y then
+				out.utilityButtons[key] = { x = clamp(v.x, -2000, 2000), y = clamp(v.y, -2000, 2000) }
+			end
+		end
+	end
 	return out
 end
 
@@ -128,6 +157,46 @@ end
 function Layout.TargetOffset()
 	local angle = math.rad(Layout.TARGET_ANGLE)
 	return Layout.TARGET_RADIUS * math.cos(angle), Layout.TARGET_RADIUS * math.sin(angle)
+end
+
+-- Where a ring button sits, from the main button centre: the place the player gave it in the
+-- editor (buttons[key]) or its place on the arc. key is a slot (1-12) or "target".
+function Layout.ButtonOffset(buttons, key)
+	local saved = type(buttons) == "table" and buttons[key]
+	if saved then return saved.x, saved.y end
+	if key == "target" then return Layout.TargetOffset() end
+	for _, p in ipairs(Layout.Arc()) do
+		if p.slot == key then return p.x, p.y end
+	end
+	return 0, 0
+end
+
+-- The editor: positions snap to this grid when a drag ends, and the area a finger can grab is
+-- larger than the button it moves (ConsolePort snaps its moved frames to a grid too).
+Layout.EDIT_SNAP = 8
+Layout.EDIT_GRAB = 1.4
+Layout.EDITOR_W, Layout.EDITOR_H = 360, 96
+Layout.EDITOR_BUTTON_W = 108
+Layout.EDIT_TAB_H = 28 -- the tab that moves the whole utility row, outside its buttons' grab circles
+
+-- The minimap button: its size (easy to tap, a little bigger than Blizzard's 31 px minimap
+-- buttons), and where its centre sits for an angle on a minimap of the given width.
+Layout.MINIMAP_BUTTON_SIZE = 36
+Layout.MINIMAP_BUTTON_GAP = 6
+function Layout.MinimapButtonOffset(angle, minimapWidth)
+	local r = minimapWidth / 2 + Layout.MINIMAP_BUTTON_GAP
+	local a = math.rad(angle)
+	return r * math.cos(a), r * math.sin(a)
+end
+
+-- The angle (degrees, 0-360) of a point from the minimap's centre.
+function Layout.AngleFrom(dx, dy)
+	return math.deg(math.atan2(dy, dx)) % 360
+end
+
+function Layout.Snap(v, step)
+	step = step or Layout.EDIT_SNAP
+	return math.floor(v / step + 0.5) * step
 end
 
 -- Bounding box of the arc (left, bottom, right, top) relative to the main button centre.
@@ -248,12 +317,13 @@ end
 local COMMANDS = {
 	[""] = "help", help = "help", ayuda = "help",
 	on = "on", off = "off", show = "on", hide = "off",
-	unlock = "unlock", lock = "lock", mover = "unlock", fijar = "lock",
+	unlock = "unlock", lock = "lock", mover = "unlock", fijar = "lock", editar = "unlock", edit = "unlock",
 	scale = "scale", escala = "scale",
 	camera = "camera", camara = "camera", ["cámara"] = "camera",
 	speed = "speed", velocidad = "speed",
 	round = "round", redondo = "round",
 	effects = "effects", efectos = "effects",
+	minimap = "minimap", minimapa = "minimap",
 	reset = "reset",
 }
 

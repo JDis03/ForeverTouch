@@ -5,6 +5,8 @@
 ## Version: 0.1.0
 ## SavedVariablesPerCharacter: ForeverTouchDB
 ## DefaultState: enabled
+## IconTexture: Interface\AddOns\ForeverTouch\Media\ConsolePort\Main
+## AddonCompartmentFunc: ForeverTouch_OnAddonCompartmentClick
 
 Libs\Libs.xml
 Layout.lua

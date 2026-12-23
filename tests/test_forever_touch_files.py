@@ -34,6 +34,15 @@ DROIDDECK_KEYS = {
 toc = (ADDON / "ForeverTouch.toc").read_text(encoding="utf-8")
 check("## Interface: 16001" in toc, "TOC targets Forever 1.60.1 (16001)")
 check("## SavedVariablesPerCharacter: ForeverTouchDB" in toc, "TOC saves per character")
+# Blizzard's AddOn button by the minimap lists the addon and calls this global (Blizzard_Minimap
+# Mainline/AddonCompartment.lua:102-150); the icon is one of the bundled ConsolePort textures.
+check("## AddonCompartmentFunc: ForeverTouch_OnAddonCompartmentClick" in toc
+      and "function ForeverTouch_OnAddonCompartmentClick(" in (ADDON / "Core.lua").read_text(encoding="utf-8"),
+      "TOC puts the addon in the AddOn button by the minimap")
+icon = [l.split(":", 1)[1].strip() for l in toc.splitlines() if l.startswith("## IconTexture:")]
+check(len(icon) == 1 and icon[0].startswith("Interface\\AddOns\\ForeverTouch\\")
+      and (ADDON / (icon[0].split("ForeverTouch\\", 1)[1].replace("\\", "/") + ".blp")).is_file(),
+      "TOC icon is a file the addon ships")
 for line in toc.splitlines():
     line = line.strip()
     if line and not line.startswith("#"):

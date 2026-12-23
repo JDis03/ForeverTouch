@@ -1,6 +1,21 @@
+## 2026-12-23 02:55 — ForeverTouch
+**Summary**: Third PR #12 review (e07c704): the three utility handles covered the whole menu row, so the row's mover could not be grabbed. The row's mover now has a labelled tab just outside the grab circles (above the row, or below it when the row is near the top of the screen), level 60, which moves all three buttons together with undo.
+**Verified**: ./init.sh OK (Lua 293/293, files 95/95, deploy 10/10). New tests: tab shown, above the handles, clear of their overhang; dragging it moves the row and saves its anchor while the buttons keep their places; undo; tab below at the top of the screen. Mock gained SetHeight/GetTop. Not tested in game.
+**Completed**: none
+---
 ## 2026-12-23 00:31 — ForeverTouch
 **Summary**: The user tested PR #11 + #12 on the phone and says it works well. Logs of that session are clean and the new places were saved. Waiting for 'fusiona' to merge #11, then #12.
 **Verified**: User report; phone General.log 23:56-00:16: 0 [E] lines, clean logout; SavedVariables written 00:16 with 13 ring buttons, 3 utilityButtons and the row's new anchor; phone files still match 7b8c6c2 + a682929 by sha256. taint.log is from 12/22 14:26 (taintLog off), so blocked actions were not checked.
+**Completed**: none
+---
+## 2026-12-23 00:12 — ForeverTouch
+**Summary**: Removed the editor's "Guardar" reload button at the user's request ("Sí, quítalo"): like Bartender4 (Bar.lua:95-107,310-312, AceDB + LibWindow into Bartender4DB), moves are stored in ForeverTouchDB at once and the game writes it on logout, exit through its menu or /reload; Forever 1.60.1 has no API to write saved variables earlier (AddOnsDocumentation: SaveAddOns is the addon list only). "Listo" closes and says when the places are written and that closing from the launcher loses them. Window back to 360 wide with three buttons.
+**Verified**: ./init.sh OK (Lua 288/288, files 95/95, deploy 10/10). Read Bartender4 HEAD (Nevcairiel/Bartender4) Bar.lua, Bartender4.lua:38, Bartender4.toc:20. Not tested in game.
+**Completed**: none
+---
+## 2026-12-22 23:58 — ForeverTouch
+**Summary**: Second PR #12 review (a8cca6c) plus the user's phone test: edits were lost because the game was closed from the launcher (SavedVariables written only on logout/exit/reload). Added "Guardar" to the editor (closes it and reloads, out of combat); "Listo" now says the places are kept only after Guardar, /reload or leaving through the game menu. Bags, map and game menu now move one by one with their own handles, saved in db.utilityButtons (Normalize keeps bags/map/menu only), with Deshacer and Restablecer; the menu handle moves the slot and Blizzard's button follows. Editor window widened to 450 for four buttons.
+**Verified**: ./init.sh OK (Lua 290/290, files 95/95, deploy 10/10). New tests: map moves alone, bags and menu stay; menu slot moves and MainMenuMicroButton stays on it; undo and reset; Normalize of utilityButtons; 11 saved ring buttons and utility TOPLEFT 32,-48 survive; Guardar reloads, not in combat; Listo message. Not tested in game.
 **Completed**: none
 ---
 ## 2026-12-22 23:47 — ForeverTouch
@@ -13,10 +28,24 @@
 **Verified**: ./init.sh OK on e07c704 (288/288) and on 7b8c6c2 + e07c704 merged locally (289/289, 95/95, 10/10); read the full diff; computed handle coverage of the row (no uncovered point); 1.60.1 source: MainMenuBarMicroButton has no secure template; 24 phone files match by sha256. Phone log of the 22:52-23:36 session (previous build): 0 [E] lines, clean logout, SavedVariables written 23:35 with 13 moved buttons. New build not tested in game.
 **Completed**: none
 ---
+## 2026-12-22 21:35 — ForeverTouch
+**Summary**: Addressed the PR #12 review (d555364): a drag in overlapping grab circles now moves the button whose centre is nearest the finger (fix 1); the group mover's OnDragStop returns unless its own move is still in progress, so no protected StopMovingOrSizing after the combat close (fix 2); the editor refuses to open while the addon is off and /ft off closes it (3); /ft escala resizes the grab circles while the editor is open (4). Point 5 (a moved button can leave the screen after moving/scaling the ring) not changed; Restablecer recovers it.
+**Verified**: ./init.sh OK (Lua 278/278, files 95/95, deploy 10/10). Mock now gives ring buttons a real GetCenter and counts StartMoving/StopMovingOrSizing in combat as protected; new tests: overlap drag goes to button 4 not 3, late OnDragStop in combat makes no protected call and saves nothing, no editor while off, handles follow /ft escala. Not tested in game.
+**Completed**: none
+---
 ## 2026-12-22 20:55 — ForeverTouch
 **Summary**: Investigated 'edits are not saved': the save works (11 moved buttons written at 20:32), but the next session was closed from the launcher, so WoW never wrote its settings. Reviewed the PR #12 fixes, requested a save button and individual bags/map/menu buttons, and deployed the updated PR #11 + #12 to the phone.
 **Verified**: adb read-only: SavedVariables of Xjdx written 20:32 with 11 buttons, not after; General.log without shutdown lines; usagestats shows SessionActivity left for the launcher at 20:50. Loaded the real saved file in the mock with d555364: 12 buttons and the row at the saved places. ./init.sh OK on f84de53 + a8cca6c (279/279, 95/95, 10/10); 24 phone files match by sha256. Not tested in game.
 **Completed**: none
+---
+## 2026-12-22 19:20 — ForeverTouch
+**Summary**: Added ForeverTouch's own round minimap button to PR #12 (user: "ps obvio debe tener su propio boton"): 36 px button on the minimap's edge with the gold ring icon and Blizzard's round tracking border; a tap opens/closes the editor, a drag moves it around the edge and saves the angle (db.minimap, rounded, survives /reload), /ft minimapa hides/shows it. Own code instead of LibDBIcon because its licence could not be confirmed. The AddOn compartment entry and /ft mover are kept.
+**Verified**: ./init.sh OK (Lua 269/269, files 95/95, deploy 10/10); new tests cover position at the default angle, tap open/close, drag to 90 degrees, /ft minimapa, Normalize of minimap settings. Border placement follows GroupLootFrame.xml:85-97. grep found no minimap code elsewhere in ForeverTouch. Not tested in game; look of the border unverified.
+**Completed**: none
+---
+## 2026-12-22 18:50 — ForeverTouch
+**Summary**: New branch claude/editor-posiciones (PR 1 of the editor the user asked for, "como console port"): a ForeverTouch window (Deshacer, Restablecer, Listo) opened from Blizzard's AddOn button by the minimap (.toc AddonCompartmentFunc + IconTexture) or /ft mover; every ring button and the target button can be dragged by touch through a grab circle 1.4x the button, plus the ring, menu row and toolbar movers; moves snap to an 8 px grid and are saved per slot (db.buttons, from the main button centre); Deshacer takes moves back one by one; combat closes the editor and puts back only the move in progress. Bags are left to Bagnon (user's choice).
+**Verified**: ./init.sh OK (Lua 260/260, files 95/95, deploy 10/10); read Blizzard_Minimap Mainline/AddonCompartment.lua (all), Camelot/AddonCompartment.xml, Blizzard_SharedXML toc :193 (UIPanelButtonTemplate is a Family template, Mainline/SharedUIPanelTemplates.xml:315), ConsolePort Mover.lua and Config.lua for the editor's behaviour (no code copied). Not tested in game.
 ---
 ## 2026-12-22 18:22 — ForeverTouch
 **Summary**: Reviewed PR #11 (no blockers) and PR #12 (editor window: two fixes suggested before merge, overlapping grab areas and a possible protected call in combat). Deployed both combined to the phone, unmerged, for one phone test.
