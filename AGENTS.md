@@ -20,6 +20,7 @@ Touch addon for WoW Forever 1.60.1 (Interface 16001) played on Android through M
 - `progress.md`: session log (newest first) written by the memory server at the end of each
   session: summary, what was verified, what is still unverified. Reviewers without the memory
   server should read it with `feature_list.json`. Commit it together with the session's work.
+  The server moves the oldest entries to `progress-archive.md`; commit that file too.
 - `HANDOFF.md`: decisions, learnings and open review findings copied from the memory server for
   agents without it. Update it when they change.
 - Health check: `./init.sh` (luac5.1 syntax, `tests/test_forever_touch.lua` with a strict mock WoW API,
