@@ -155,6 +155,11 @@ here are in #13.
   settings are on the editor's Bags tab; it calls the same Bags.Set*/Reset functions as /ft bags and
   the bag window's gear, and Bags.OnChange refreshes the tab when the window's own buttons change
   something. Per-bag hiding and the window's place stay in the bag window (tap a bag, drag the title).
+- The editor window looks like ConsolePort's settings windows (user, 2026-12-24: "la interfaz mas
+  bonita como consoleport de referencia"), drawn by our own code with atlases Forever's own
+  interface uses (tabs from the character select bar, ConsolePort's row band, grey square buttons,
+  the gold on/off box); no ConsolePort file was added. A missing atlas falls back to a plain colour.
+  New rows use optionRow/stepperRow/toggleRow/actionRow and get the look for free.
 
 ## Learnings
 

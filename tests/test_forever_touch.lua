@@ -239,17 +239,17 @@ local frames = {}
 -- would fail in game. Plain fields (button.IconMask, button.Border...) are nil unless set.
 local REGION = { "SetPoint", "ClearAllPoints", "SetAllPoints", "SetSize", "GetSize", "GetWidth", "GetHeight",
 	"Show", "Hide", "SetShown", "IsShown", "SetAlpha", "GetRect", "GetParent", "CreateAnimationGroup", "GetCenter",
-	"SetHeight", "GetTop" }
+	"SetHeight", "GetTop", "SetWidth" }
 local KINDS = {
 	texture = { "SetTexture", "SetTexCoord", "SetVertexColor", "SetBlendMode", "SetColorTexture",
 		"AddMaskTexture", "RemoveMaskTexture", "SetAtlas", "SetDrawLayer", "SetDesaturated", "SetParent",
-		"SetTexelSnappingBias", "SetSnapToPixelGrid" },
+		"SetTexelSnappingBias", "SetSnapToPixelGrid", "SetGradient" },
 	animgroup = { "CreateAnimation", "Play", "Stop", "IsPlaying", "SetLooping", "SetScript", "GetScript" },
 	animation = { "SetScaleFrom", "SetScaleTo", "SetFromAlpha", "SetToAlpha", "SetDuration", "SetSmoothing",
 		"SetTarget", "SetOrder", "SetFlipBookRows", "SetFlipBookColumns", "SetFlipBookFrames",
 		"SetFlipBookFrameWidth", "SetFlipBookFrameHeight" },
 	mask = { "SetTexture" },
-	font = { "SetText" },
+	font = { "SetText", "SetTextColor", "SetJustifyH" },
 	cooldown = { "SetSwipeTexture", "SetUseCircularEdge", "SetSwipeColor", "SetDrawBling" },
 	frame = { "SetScale", "GetScale", "GetEffectiveScale", "SetAttribute", "GetAttribute", "SetScript", "GetScript",
 		"RegisterEvent", "UnregisterEvent", "CreateTexture", "CreateMaskTexture", "CreateFontString", "SetMovable",
@@ -259,7 +259,7 @@ local KINDS = {
 		"SetUsingParentLevel", "GetFrameStrata", "SetAttributeNoHandler" },
 }
 KINDS.button = { "RegisterForClicks", "SetHighlightTexture", "SetPushedTexture", "GetHighlightTexture",
-	"GetPushedTexture", "GetNormalTexture", "Click", "IsEnabled", "SetText" }
+	"GetPushedTexture", "GetNormalTexture", "Click", "IsEnabled", "SetText", "SetFontString", "SetPushedTextOffset" }
 KINDS.checkbutton = { "GetCheckedTexture" }
 KINDS.statusbar = { "SetStatusBarTexture", "SetStatusBarColor", "SetMinMaxValues", "SetValue" }
 local INHERITS = { animgroup = {}, animation = {}, texture = { "region" }, mask = { "region" }, font = { "region" }, cooldown = { "region", "frame" },
@@ -321,6 +321,14 @@ function impl:GetRect()
 	return 1400, 30, self._w, self._h
 end
 function impl:SetHeight(h) self._h = h end
+function impl:SetWidth(w) self._w = w end
+function impl:SetTextColor(r, g, b) self._color = { r, g, b } end
+function impl:SetGradient(o, a, b) self._gradient = { o, a, b } end
+function impl:SetColorTexture(r, g, b, a) self._colorTexture = { r, g, b, a } end
+function impl:SetFontString(f) self._fontString = f end
+function impl:SetPushedTexture(t) if type(t) == "table" then self._pu = t end end
+function impl:SetBackdropColor(...) self._backdrop = { ... } end
+function impl:SetBackdropBorderColor(...) self._backdropBorder = { ... } end
 function impl:GetTop()
 	local _, b, _, h = self:GetRect()
 	return b + h
@@ -462,6 +470,12 @@ end
 env.CreateFrame = function(kind, name, parent, template)
 	local o = newObject(kind:lower(), name, parent)
 	o._protected = template and template:find("Secure") ~= nil
+	o._template = template
+	if template and template:find("Backdrop") then
+		-- BackdropTemplate's mixin (Blizzard_SharedXML/Backdrop.lua); the plain frame has none of it.
+		rawset(o, "SetBackdropColor", impl.SetBackdropColor)
+		rawset(o, "SetBackdropBorderColor", impl.SetBackdropBorderColor)
+	end
 	if name then env[name] = o end
 	frames[#frames + 1] = o
 	return o
@@ -484,7 +498,20 @@ end
 function LBG.HideOverlayGlow(frame)
 	if frame.__LBGoverlay then lbgPool[#lbgPool + 1] = frame.__LBGoverlay; frame.__LBGoverlay = nil end
 end
-env.C_Texture = { GetAtlasInfo = function(name) if name == "GarrLanding-CircleGlow" then return { width = 64 } end end }
+-- Atlases the mock game has: the glow, and those Forever 1.60.1's own interface uses that the editor
+-- window draws (the rest of the editor's look falls back to plain colours).
+do
+calls.atlases = { ["GarrLanding-CircleGlow"] = true, ["perks-list-hover"] = true, ["perks-divider"] = true,
+	["glues-characterselect-tophud-middle-bg"] = true, ["glues-characterselect-tophud-bg-divider"] = true,
+	["glues-characterselect-tophud-selected-middle"] = true, ["glues-characterselect-tophud-selected-line-middle"] = true,
+	["common-button-square-gray-up"] = true, ["common-button-square-gray-down"] = true, ["common-icon-redx"] = true }
+env.C_Texture = { GetAtlasInfo = function(name)
+	if calls.atlases[name] then
+		return { width = 64, height = 64, file = 4000000, leftTexCoord = 0.1, rightTexCoord = 0.6, topTexCoord = 0.2, bottomTexCoord = 0.3 }
+	end
+end }
+env.CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
+end
 env.LibStub = function(lib, silent)
 	if lib == "LibButtonGlow-1.0" then return LBG end
 	assert(lib == "LibActionButton-1.0", "unexpected library " .. tostring(lib))
@@ -1352,6 +1379,79 @@ do
 		"second tap puts the bag window back to its first size and place")
 	env.ForeverTouchEditorTabMover._scripts.OnClick(env.ForeverTouchEditorTabMover)
 end
+-- The editor window's look: ConsolePort's settings windows, drawn with atlases Forever's own
+-- interface uses, big enough for a finger.
+do
+	local E = env.ForeverTouchEditor
+	local function rowNamed(text)
+		for _, c in ipairs(E._children) do
+			if c._kind == "frame" and c.label and c.refresh and c.label._text == text then return c end
+		end
+	end
+	slash("opciones")
+	check(E._template == "TooltipBackdropTemplate" and E._backdrop and E._backdrop[4] > 0.9, "a dark panel with the game's tooltip frame, like the bag window")
+	local tabs = { env.ForeverTouchEditorTabMover, env.ForeverTouchEditorTabOptions, env.ForeverTouchEditorTabAdvanced, env.ForeverTouchEditorTabBags }
+	local plain, bg, gold = true, true, true
+	for _, b in ipairs(tabs) do
+		if b._template then plain = false end
+		local found = false
+		for _, c in ipairs(b._children) do if c._atlas == "glues-characterselect-tophud-middle-bg" then found = true end end
+		bg = bg and found
+		if b ~= env.ForeverTouchEditorTabOptions and not (b.label._color and b.label._color[3] == 0) then gold = false end
+	end
+	check(plain and bg and tabs[1]._h >= 44, "tabs are the character select bar's pieces, not red buttons, 44 high")
+	check(env.ForeverTouchEditorTabOptions.label._color[3] == 1 and gold, "the chosen tab is white, the others gold")
+	check(E.tabLit._atlas == "glues-characterselect-tophud-selected-middle" and E.tabLit._points[1][2] == env.ForeverTouchEditorTabOptions
+		and E.tabMark._atlas == "glues-characterselect-tophud-selected-line-middle", "the chosen tab is lit, with its line under it")
+	check(E.inner._shown ~= false and E.inner._gradient, "a darker inside behind the rows")
+	local row = rowNamed(Loc.esES.ROW_SIZE)
+	check(row.band._file == 4000000 and row.band._coords[1] == 0.6 and row.band._coords[2] == 0.1, "each row has ConsolePort's band, mirrored")
+	check(row.more._w == L.EDITOR_STEP_W and row.more._h == L.EDITOR_STEP_W and row.more._template == nil, "- and + are square buttons for a finger")
+	local up, down
+	for _, c in ipairs(row.more._children) do
+		if c._atlas == "common-button-square-gray-up" then up = true end
+		if c._atlas == "common-button-square-gray-down" then down = c end
+	end
+	check(up and down and row.more._pu == down, "ConsolePort's grey square, pressed in when touched")
+	check(row.well and row.well._w >= 100 and row.well._h >= 40 and row.value._text ~= nil, "the value sits in a dark box")
+	local minimap = rowNamed(Loc.esES.ROW_MINIMAP)
+	local before = env.ForeverTouchDB.minimap.hide
+	check(minimap.check.border._colorTexture[1] == 1 and minimap.check.dot._shown ~= false, "an on row has the gold box with its dot")
+	minimap._scripts.OnMouseUp(minimap)
+	check(env.ForeverTouchDB.minimap.hide == not before and minimap.check.dot._shown == false
+		and minimap.check.border._colorTexture[1] == 0.25 and minimap.button._text == "No", "a tap anywhere on the row turns it off, and the box goes grey")
+	minimap._scripts.OnMouseUp(minimap)
+	check(env.ForeverTouchDB.minimap.hide == before, "and on again")
+	slash("opciones")
+	env.ForeverTouchEditorTabAdvanced._scripts.OnClick(env.ForeverTouchEditorTabAdvanced)
+	local off = rowNamed(Loc.esES.ROW_OFF)
+	off.button._scripts.OnClick(off.button)
+	check(off.button.label._color[1] == 1 and off.button.label._color[2] < 0.5, "a row that asks to confirm turns red")
+	env.ForeverTouchEditorTabOptions._scripts.OnClick(env.ForeverTouchEditorTabOptions)
+	check(off.button.label._color[2] > 0.8 and not off.armed, "and gold again on another tab")
+	local tall = true
+	for _, b in ipairs({ env.ForeverTouchEditorDone, env.ForeverTouchEditorUndo, env.ForeverTouchEditorReset, off.button, minimap.button }) do
+		if b._h < 40 or b._template then tall = false end
+	end
+	check(tall, "every button in the window is a flat button at least 40 high")
+	local X = env.ForeverTouchEditorClose
+	check(X and X._w >= 44 and X.icon._atlas == "common-icon-redx", "a close square with the red X in the corner")
+	X._scripts.OnClick(X)
+	check(E._shown == false, "the X closes the window like Listo")
+	-- Every atlas the window draws is one Forever 1.60.1's own interface uses (Gethe/wow-ui-source
+	-- forever 1.60.1): perks-list-hover (Blizzard_CatalogShopRefundFlow_Elements.xml:105),
+	-- perks-divider (Blizzard_CatalogShopRefundFlow.xml:60), glues-characterselect-tophud-*
+	-- (Blizzard_CharacterSelectNavBar), common-button-square-gray-up/-down
+	-- (Blizzard_SharedXML/ModelSceneControlFrame.xml), common-icon-redx (Blizzard_CharacterCreate).
+	local f = assert(io.open(ROOT .. "/Core.lua"))
+	local src = f:read("*a")
+	f:close()
+	local unknown = {}
+	for name in src:gmatch('lookAtlas%([^,]+, "([^"]+)"') do if not calls.atlases[name] then unknown[#unknown + 1] = name end end
+	for name in src:gmatch('lookSquare%([^\n]-"([%w%-]+)"%)') do if not calls.atlases[name] then unknown[#unknown + 1] = name end end
+	check(#unknown == 0, "the window draws only atlases Forever uses: " .. table.concat(unknown, " "))
+end
+
 -- The menu row holds secure buttons now, so it is protected in combat: /ft reset there changes
 -- nothing protected and places the row's buttons when combat ends.
 do

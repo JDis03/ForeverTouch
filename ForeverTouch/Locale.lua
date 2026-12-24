@@ -26,7 +26,7 @@ Locale.enUS = {
 	LOADING = "still loading, try again in a few seconds.",
 	IMITO = "the WoW Imito addons are also on and draw their own buttons; turn them off in the AddOns list to use ForeverTouch.",
 
-	TITLE_MOVER = "ForeverTouch: drag the buttons with your finger",
+	MOVER_HINT = "Drag the buttons with your finger",
 	TITLE = "ForeverTouch",
 	TAB_MOVER = "Move",
 	TAB_OPTIONS = "Options",
@@ -130,7 +130,7 @@ Locale.esES = {
 	LOADING = "todavía cargando, prueba en unos segundos.",
 	IMITO = "los addons de WoW Imito también están activos y dibujan sus propios botones; desactívalos en la lista de AddOns para usar ForeverTouch.",
 
-	TITLE_MOVER = "ForeverTouch: arrastra los botones con el dedo",
+	MOVER_HINT = "Arrastra los botones con el dedo",
 	TITLE = "ForeverTouch",
 	TAB_MOVER = "Mover",
 	TAB_OPTIONS = "Opciones",
