@@ -627,6 +627,26 @@ local coreNs = { Layout = L, Locale = Loc, Bags = { log = {} } }
 for _, k in ipairs({ "Start", "Sync", "Refresh", "Slash" }) do
 	coreNs.Bags[k] = function(v) coreNs.Bags.log[#coreNs.Bags.log + 1] = k; coreNs.Bags[k .. "Arg"] = v end
 end
+-- The bag settings the editor's Bags tab reads and sets (Bags.lua has them; tests/test_bags.lua
+-- checks them there). Here they keep their own values and call OnChange like Bags.lua does.
+do
+	local B = coreNs.Bags
+	B.MIN_SCALE, B.MAX_SCALE, B.SCALE_STEP, B.MIN_COLUMNS, B.MAX_COLUMNS = 0.8, 2.0, 0.1, 8, 20
+	B.state = { on = true, scale = 1.3, columns = 10, row = false }
+	function B.Settings() local s = B.state; return s.on, s.scale, s.columns, s.row end
+	local function set(k) return function(v)
+		B.log[#B.log + 1] = k
+		B.state[k] = v
+		if B.OnChange then B.OnChange() end
+	end end
+	B.SetOn, B.SetScale, B.SetRow = set("on"), set("scale"), set("row")
+	B.SetColumns = function(n) set("columns")(math.max(B.MIN_COLUMNS, math.min(B.MAX_COLUMNS, n))) end
+	function B.Reset()
+		B.log[#B.log + 1] = "Reset"
+		B.state.scale, B.state.columns, B.state.row = 1.3, 10, false
+		if B.OnChange then B.OnChange() end
+	end
+end
 env.GetLocale = function() return "esES" end -- a Spanish client, so the checks below read Spanish (the user's own client is enUS)
 local chunk = assert(loadfile(ROOT .. "/Core.lua"))
 setfenv(chunk, env)
@@ -1284,6 +1304,53 @@ env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
 slash("on")
 slash("velocidad 2"); slash("escala 0,8")
 slash("mover")
+end
+-- Bags tab: the bag window's settings, the same values as its own gear and /ft bags.
+do
+	local E = env.ForeverTouchEditor
+	local B = coreNs.Bags
+	local tab = env.ForeverTouchEditorTabBags
+	check(tab and tab._w >= 44 and tab._h >= 36, "a Bags tab, big enough for a finger")
+	local fits = true
+	for _, b in ipairs({ env.ForeverTouchEditorTabMover, env.ForeverTouchEditorTabOptions, env.ForeverTouchEditorTabAdvanced, tab }) do
+		local x = b._points[1][4]
+		if math.abs(x) + b._w / 2 > L.EDITOR_W / 2 then fits = false end
+	end
+	check(fits, "the four tabs fit across the window")
+	tab._scripts.OnClick(tab)
+	local rows = {}
+	for _, c in ipairs(E._children) do
+		if c._kind == "frame" and c.label and c.refresh and visible(c) then rows[c.label._text] = c end
+	end
+	local count = 0
+	for _ in pairs(rows) do count = count + 1 end
+	check(count == 5 and E._h == L.EditorHeight(5), "Bags tab: five rows")
+	local on, size, cols, row, reset = rows[Loc.esES.ROW_BAGS_ON], rows[Loc.esES.ROW_BAGS_SIZE], rows[Loc.esES.BAGS_COLUMNS],
+		rows[Loc.esES.ROW_BAGS_ROW], rows[Loc.esES.ROW_BAGS_RESET]
+	check(on and size and cols and row and reset and on.button._text == "Sí" and size.value._text == "1.3"
+		and cols.value._text == "10" and row.button._text == "No", "the rows show the bag window's settings")
+	on.button._scripts.OnClick(on.button)
+	check(B.state.on == false and on.button._text == "No", "one tap gives the game's own bags back")
+	on.button._scripts.OnClick(on.button)
+	size.more._scripts.OnClick(size.more)
+	check(near(B.state.scale, 1.4) and size.value._text == "1.4", "+ makes the bag window bigger")
+	for _ = 1, 20 do size.more._scripts.OnClick(size.more) end
+	check(near(B.state.scale, B.MAX_SCALE), "and stops at the largest size")
+	cols.less._scripts.OnClick(cols.less)
+	check(B.state.columns == 9 and cols.value._text == "9", "- takes a column away")
+	row.button._scripts.OnClick(row.button)
+	check(B.state.row == true and row.button._text == "Sí", "the row of equipped bags turns on")
+	-- The window's own gear changes a setting: the tab follows.
+	B.state.scale, B.state.columns = 1.6, 12
+	B.OnChange()
+	check(size.value._text == "1.6" and cols.value._text == "12", "the tab follows the bag window's own buttons")
+	B.log = {}
+	reset.button._scripts.OnClick(reset.button)
+	check(#B.log == 0 and reset.button._text:find("Seguro", 1, true), "first tap only asks")
+	reset.button._scripts.OnClick(reset.button)
+	check(B.log[1] == "Reset" and size.value._text == "1.3" and cols.value._text == "10" and row.button._text == "No",
+		"second tap puts the bag window back to its first size and place")
+	env.ForeverTouchEditorTabMover._scripts.OnClick(env.ForeverTouchEditorTabMover)
 end
 -- The menu row holds secure buttons now, so it is protected in combat: /ft reset there changes
 -- nothing protected and places the row's buttons when combat ends.

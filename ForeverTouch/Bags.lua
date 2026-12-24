@@ -137,6 +137,12 @@ local clamped = false -- whether Blizzard keeps the window inside the screen
 local gameSetting    -- combinedBags as it was before we turned it on ("0"), kept in db.bags.before
 local tints = setmetatable({}, { __mode = "k" }) -- item button -> our texture on it
 
+-- The editor window's Bags tab (Core.lua) sets Bags.OnChange to refresh its rows when the window's
+-- own buttons change a setting, so the window, the tab and /ft bags show the same values.
+local function changed()
+	if Bags.OnChange then Bags.OnChange() end
+end
+
 local function say(msg)
 	DEFAULT_CHAT_FRAME:AddMessage("|cff66ccffForeverTouch|r: " .. msg)
 end
@@ -372,6 +378,7 @@ local function buildParts()
 	parts.rowToggle = toolButton(window, "Interface\\Icons\\INV_Misc_Bag_08", function()
 		db.bags.row = not db.bags.row
 		refresh()
+		changed()
 	end)
 	parts.rowToggle:SetPoint("TOPLEFT", window, "TOPLEFT", toolX(2), -Bags.EDGE)
 	-- Blizzard's own sort button goes in place 3 (placeSearch).
@@ -409,10 +416,12 @@ local function buildParts()
 	parts.scale = stepper(sizes, L.BAGS_SIZE, true, function(dir)
 		db.bags.scale = Layout.StepValue(plan and plan.scale or db.bags.scale, dir, Bags.SCALE_STEP, Bags.MIN_SCALE, Bags.MAX_SCALE)
 		refresh()
+		changed()
 	end)
 	parts.columns = stepper(sizes, L.BAGS_COLUMNS, false, function(dir)
 		db.bags.columns = Layout.Clamp((plan and plan.columns or db.bags.columns) + dir, Bags.MIN_COLUMNS, Bags.MAX_COLUMNS)
 		refresh()
+		changed()
 	end)
 end
 
@@ -649,27 +658,80 @@ function Bags.Start(settings)
 	Bags.Sync()
 end
 
--- /ft bags: one window or Blizzard's separate bags; /ft bags reset: its first place and size.
-function Bags.Slash(arg)
-	if not window then say(L.BAGS_MISSING) return end
-	if InCombatLockdown() then say(L.BAGS_COMBAT) return end
-	if arg == "reset" then
-		local on = db.bags.on
-		db.bags = Bags.Normalize(nil)
-		db.bags.on, db.bags.before = on, gameSetting
-		refresh()
-		say(L.BAGS_RESET)
-		return
-	end
-	local on = not db.bags.on
-	if arg == "on" or arg == "off" then on = arg == "on" end
-	db.bags.on = on
+-- Settings shared by /ft bags, the window's own buttons and the editor window's Bags tab.
+-- They need the game's bag window and wait for the end of combat, as /ft bags always did.
+local function ready()
+	if not window then say(L.BAGS_MISSING) return false end
+	if InCombatLockdown() then say(L.BAGS_COMBAT) return false end
+	return true
+end
+
+-- A closed window's last layout no longer shows a changed setting.
+local function forget()
+	if not window:IsShown() then plan = nil end
+end
+
+-- What the settings show: the size and columns on screen (the window shrinks them to fit), else
+-- the saved ones; before Start, the defaults.
+function Bags.Settings()
+	local b = db and db.bags or Bags.DEFAULTS
+	local shown = plan and skinned and window:IsShown() and plan
+	return b.on, shown and shown.scale or b.scale, shown and shown.columns or b.columns, b.row
+end
+
+function Bags.SetOn(on)
+	if not ready() then return end
+	db.bags.on = on and true or false
 	Bags.Sync()
 	-- An open window changes when it closes. It is never hidden from here: its OnHide writes
 	-- Blizzard's list of open bags, and that has to stay Blizzard's own writing.
 	if on then refresh() elseif not window:IsShown() then unskin() end
 	say(on and L.BAGS_ON or L.BAGS_OFF)
 	if on and bagnonLoaded() then say(L.BAGS_BAGNON) elseif on and gamepadStyle() then say(L.BAGS_GAMEPAD) end
+	changed()
+end
+
+function Bags.SetScale(v)
+	if not ready() then return end
+	db.bags.scale = Layout.Clamp(v, Bags.MIN_SCALE, Bags.MAX_SCALE)
+	forget()
+	refresh()
+	changed()
+end
+
+function Bags.SetColumns(n)
+	if not ready() then return end
+	db.bags.columns = Layout.Clamp(math.floor(n), Bags.MIN_COLUMNS, Bags.MAX_COLUMNS)
+	forget()
+	refresh()
+	changed()
+end
+
+function Bags.SetRow(on)
+	if not ready() then return end
+	db.bags.row = on and true or false
+	refresh()
+	changed()
+end
+
+function Bags.Reset()
+	if not ready() then return end
+	local on = db.bags.on
+	db.bags = Bags.Normalize(nil)
+	db.bags.on, db.bags.before = on, gameSetting
+	forget()
+	refresh()
+	say(L.BAGS_RESET)
+	changed()
+end
+
+-- /ft bags: one window or Blizzard's separate bags; /ft bags reset: its first place and size.
+function Bags.Slash(arg)
+	if not ready() then return end
+	if arg == "reset" then return Bags.Reset() end
+	local on = not db.bags.on
+	if arg == "on" or arg == "off" then on = arg == "on" end
+	Bags.SetOn(on)
 end
 
 return ns

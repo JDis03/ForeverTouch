@@ -183,7 +183,7 @@ Layout.EDIT_GRAB = 1.4
 -- Every control is at least 36 units tall and 44 wide, for a finger.
 Layout.EDITOR_W = 460
 Layout.EDITOR_BUTTON_W = 108
-Layout.EDITOR_TAB_W = 124
+Layout.EDITOR_TAB_W = 104
 Layout.EDITOR_ROW_H = 48
 Layout.EDITOR_TOP = 92     -- title and tabs
 Layout.EDITOR_BOTTOM = 60  -- bottom buttons
