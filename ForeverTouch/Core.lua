@@ -162,6 +162,11 @@ local function applyLayout()
 			applyAnchor(utility, db.utility)
 		end
 		applyAnchor(toolbar, db.toolbar)
+		-- The menu row's tab picks its side again (above, or below at the top of the screen)
+		-- after Deshacer, Restablecer or /ft escala move the row while the editor is open.
+		for _, m in ipairs(movers) do
+			if m.placeTab and m:IsShown() then m.placeTab() end
+		end
 	end)
 end
 
@@ -1248,8 +1253,7 @@ local function makeMover(frame, key, label, withTab)
 	end
 	m:SetScript("OnDragStart", startDrag)
 	m:SetScript("OnDragStop", stopDrag)
-	local text = m:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	text:SetText(label)
+	local text
 	if withTab then
 		-- A row whose buttons each have a grab circle is covered by them, so the whole row is moved
 		-- by a labelled tab just outside it: above the row, or below when the row is at the top.
@@ -1262,6 +1266,9 @@ local function makeMover(frame, key, label, withTab)
 		local tbg = tab:CreateTexture(nil, "BACKGROUND")
 		tbg:SetAllPoints()
 		tbg:SetColorTexture(0.2, 0.8, 0.4, 0.6)
+		-- The label belongs to the tab, so the tab's green does not cover and dim it.
+		text = tab:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+		text:SetText(label)
 		text:SetPoint("CENTER", tab, "CENTER")
 		tab:SetScript("OnDragStart", startDrag)
 		tab:SetScript("OnDragStop", stopDrag)
@@ -1282,6 +1289,8 @@ local function makeMover(frame, key, label, withTab)
 			end
 		end
 	else
+		text = m:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+		text:SetText(label)
 		text:SetPoint("CENTER")
 	end
 	m:Hide()
@@ -1414,6 +1423,134 @@ local function resetPositions()
 	applyLayout()
 end
 
+-- Opciones and Avanzado tabs --------------------------------------------------------
+-- Like ConsolePort's settings (ConsolePort_Config/Widget/Settings/Settings.lua): one row per
+-- setting, its name on the left and its control on the right. A value has buttons on both sides
+-- (its Number and Select rows step with the d-pad; here they are buttons for a finger), a yes/no
+-- setting is one button, and every row reads the saved settings each time it is shown, so the
+-- window and the /ft commands stay in step. The editor closes in combat, so nothing here is
+-- changed in combat; the setters below still defer what is protected (applyLayout, applyBindings).
+local Options = {}        -- the setters, shared with /ft (defined with the slash commands)
+local optionRows = {}     -- { tab = "options" | "advanced", refresh = function }
+local effectsShown = false -- /ft efectos and "Probar brillo de proc"
+local editorTab = "mover"
+local TAB_ROWS = { mover = 0, options = 4, advanced = 4 }
+local CAMERA_MODES = { "turn", "orbit", "off" }
+local CAMERA_LABELS = { turn = "girar", orbit = "orbitar", off = "no" }
+
+local function refreshOptions()
+	for _, row in ipairs(optionRows) do row.refresh() end
+end
+
+local function optionRow(tab, index, label)
+	local row = CreateFrame("Frame", nil, editor)
+	row:SetSize(Layout.EDITOR_W - 24, Layout.EDITOR_ROW_H)
+	row:SetPoint("TOPLEFT", editor, "TOPLEFT", 12, -(Layout.EDITOR_TOP + (index - 1) * Layout.EDITOR_ROW_H))
+	local text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	text:SetPoint("LEFT", row, "LEFT", 4, 0)
+	text:SetText(label)
+	row.label, row.tab = text, tab
+	row:Hide()
+	optionRows[#optionRows + 1] = row
+	return row
+end
+
+-- x is measured from the row's right edge.
+local function rowButton(row, label, width, x, onClick)
+	local b = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+	b:SetSize(width, 36)
+	b:SetPoint("RIGHT", row, "RIGHT", x, 0)
+	b:SetText(label)
+	b:SetScript("OnClick", onClick)
+	return b
+end
+
+-- A value between two buttons: - and + for a number, < and > for a list.
+local function stepperRow(tab, index, label, less, more, step, show)
+	local row = optionRow(tab, index, label)
+	local w, box = Layout.EDITOR_STEP_W, 96
+	row.more = rowButton(row, more, w, 0, function() step(1) end)
+	row.less = rowButton(row, less, w, -(w + box), function() step(-1) end)
+	local value = row:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	value:SetPoint("CENTER", row, "RIGHT", -(w + box / 2), 0)
+	row.value = value
+	row.refresh = function() value:SetText(show()) end
+	return row
+end
+
+local function toggleRow(tab, index, label, get, set)
+	local row = optionRow(tab, index, label)
+	row.button = rowButton(row, "", 120, 0, function() set(not get()) end)
+	row.refresh = function() row.button:SetText(get() and "Sí" or "No") end
+	return row
+end
+
+-- An action that cannot be undone from the window: the first tap asks, the second one does it.
+local function actionRow(tab, index, label, buttonLabel, run)
+	local row = optionRow(tab, index, label)
+	row.button = rowButton(row, buttonLabel, 168, 0, function()
+		if row.armed then
+			row.armed = false
+			run()
+		else
+			row.armed = true
+			row.button:SetText("¿Seguro? Otra vez")
+		end
+	end)
+	row.refresh = function()
+		row.armed = false
+		row.button:SetText(buttonLabel)
+	end
+	return row
+end
+
+local function buildOptionRows()
+	stepperRow("options", 1, "Tamaño de los botones", "-", "+", function(dir)
+		Options.setScale(Layout.StepValue(db.scale, dir, Layout.SCALE_STEP, Layout.SCALE_MIN, Layout.SCALE_MAX))
+	end, function() return ("%.1f"):format(db.scale) end)
+	stepperRow("options", 2, "Stick de cámara", "<", ">", function(dir)
+		Options.setCamera(Layout.Cycle(CAMERA_MODES, db.camera, dir))
+	end, function() return CAMERA_LABELS[db.camera] or db.camera end)
+	stepperRow("options", 3, "Velocidad de la cámara", "-", "+", function(dir)
+		Options.setSpeed(Layout.StepValue(db.cameraSpeed, dir, Layout.SPEED_STEP, Layout.SPEED_MIN, Layout.SPEED_MAX))
+	end, function() return ("%.1f"):format(db.cameraSpeed) end)
+	toggleRow("options", 4, "Botón del minimapa",
+		function() return not db.minimap.hide end, function(on) Options.setMinimapHidden(not on) end)
+	toggleRow("advanced", 1, "Botones redondos (con /reload)",
+		function() return db.round end, function(on) Options.setRound(on) end)
+	toggleRow("advanced", 2, "Probar el brillo de proc",
+		function() return effectsShown end, function(on) Options.setEffects(on) end)
+	actionRow("advanced", 3, "Valores de fábrica", "Restablecer todo", function() Options.resetAll() end)
+	actionRow("advanced", 4, "Quitar ForeverTouch (recarga)", "Desactivar", function() Options.setEnabled(false) end)
+end
+
+local function selectTab(name)
+	if not TAB_ROWS[name] then return end
+	editorTab = name
+	local moving = name == "mover"
+	if not moving and dragging then
+		-- A finger still on a button when another tab is tapped: that move goes back.
+		local d = dragging
+		dragging = nil
+		d.restore()
+	end
+	for _, m in ipairs(movers) do
+		if moving and m.placeTab then m.placeTab() end
+		m:SetShown(moving)
+	end
+	for _, h in ipairs(handles) do h:SetShown(moving) end
+	editor.undo:SetShown(moving)
+	editor.reset:SetShown(moving)
+	editor.title:SetText(moving and "ForeverTouch: arrastra los botones con el dedo" or "ForeverTouch")
+	editor:SetHeight(Layout.EditorHeight(TAB_ROWS[name]))
+	for _, row in ipairs(optionRows) do row:SetShown(row.tab == name) end
+	refreshOptions()
+	local tab = editor.tabs[name]
+	editor.tabMark:ClearAllPoints()
+	editor.tabMark:SetPoint("TOPLEFT", tab, "BOTTOMLEFT", 0, -2)
+	editor.tabMark:SetPoint("TOPRIGHT", tab, "BOTTOMRIGHT", 0, -2)
+end
+
 -- The window sits at the top centre, clear of the ring in the bottom right corner.
 local function buildEditor()
 	editor = CreateFrame("Frame", "ForeverTouchEditor", UIParent)
@@ -1427,7 +1564,24 @@ local function buildEditor()
 	bg:SetColorTexture(0, 0, 0, 0.8)
 	local title = editor:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	title:SetPoint("TOP", editor, "TOP", 0, -12)
-	title:SetText("ForeverTouch: arrastra los botones con el dedo")
+	editor.title = title
+	-- Tabs, like the mockup: Mover (drag the buttons), Opciones and Avanzado.
+	editor.tabs = {}
+	local tw = Layout.EDITOR_TAB_W
+	for i, info in ipairs({ { "mover", "Mover", "ForeverTouchEditorTabMover" },
+		{ "options", "Opciones", "ForeverTouchEditorTabOptions" },
+		{ "advanced", "Avanzado", "ForeverTouchEditorTabAdvanced" } }) do
+		local b = CreateFrame("Button", info[3], editor, "UIPanelButtonTemplate")
+		b:SetSize(tw, 36)
+		b:SetPoint("TOP", editor, "TOP", (i - 2) * (tw + 8), -36)
+		b:SetText(info[2])
+		b:SetScript("OnClick", function() if not InCombatLockdown() then selectTab(info[1]) end end)
+		editor.tabs[info[1]] = b
+	end
+	local mark = editor:CreateTexture(nil, "OVERLAY")
+	mark:SetHeight(3)
+	mark:SetColorTexture(1, 0.75, 0, 1) -- ConsolePort's checked gold
+	editor.tabMark = mark
 	local step = Layout.EDITOR_BUTTON_W + 8
 	editor.undo = editorButton("ForeverTouchEditorUndo", "Deshacer", -step, function()
 		if InCombatLockdown() then return end
@@ -1441,25 +1595,25 @@ local function buildEditor()
 	-- Like Bartender4: a move is saved in the settings table at once (db), and the game writes
 	-- that table to disk on logout, exit through the game menu or /reload. No reload here.
 	editor.done = editorButton("ForeverTouchEditorDone", "Listo", step, function() closeEditor() end)
+	buildOptionRows()
 	editor:Hide()
 	for _, entry in ipairs(ringButtons) do makeHandle(entry) end
 	for _, entry in ipairs(utilityButtons) do makeHandle(entry) end
 end
 
-local function openEditor()
+local function openEditor(tab)
 	if InCombatLockdown() then say("no se puede mover en combate.") return end
 	if not db.enabled then say("el addon está desactivado; usa /ft on para mover los botones.") return end
-	if unlocked then return end
+	if unlocked then
+		if tab then selectTab(tab) end
+		return
+	end
 	unlocked = true
 	undo = {}
 	sizeHandles()
-	for _, m in ipairs(movers) do
-		if m.placeTab then m.placeTab() end
-		m:Show()
-	end
-	for _, h in ipairs(handles) do h:Show() end
 	editor:Show()
-	say("arrastra los botones o los recuadros verdes; toca Listo al terminar.")
+	selectTab(tab or "mover")
+	if editorTab == "mover" then say("arrastra los botones o los recuadros verdes; toca Listo al terminar.") end
 end
 
 -- cancel: combat started. The move in progress goes back; finished moves stay.
@@ -1478,7 +1632,7 @@ function closeEditor(cancel)
 	if cancel then
 		say("editor cerrado por el combate; lo que ya moviste se queda.")
 	else
-		say("listo. El juego guarda las posiciones al salir desde su menú, al cerrar sesión o con /reload; si lo cierras desde el launcher, se pierden.")
+		say("listo. El juego guarda los cambios al salir desde su menú, al cerrar sesión o con /reload; si lo cierras desde el launcher, se pierden.")
 	end
 end
 
@@ -1580,6 +1734,7 @@ local HELP = {
 	"Abajo: toca la barra de experiencia (la barrita dorada al nivel máximo) para ver el menú y las bolsas; se esconden un segundo después de tocar fuera.",
 	"|cffffff00/ft mover|r (o el botón redondo de ForeverTouch en el minimapa, o su entrada en el botón de AddOns): abre el editor para arrastrar cada botón; |cffffff00/ft fijar|r lo cierra.",
 	"|cffffff00/ft minimapa|r: oculta o muestra el botón del minimapa (se arrastra por el borde para cambiarlo de sitio).",
+	"|cffffff00/ft opciones|r: abre el editor en la pestaña Opciones (tamaño, cámara, botón del minimapa); Avanzado tiene botones redondos, brillo de prueba y valores de fábrica.",
 	"|cffffff00/ft escala 1.2|r: tamaño (%.1f a %.1f).",
 	"|cffffff00/ft camara girar|r, |cffffff00orbitar|r u |cffffff00off|r: qué hace el stick de cámara.",
 	"|cffffff00/ft velocidad 1.5|r: velocidad de la cámara.",
@@ -1614,78 +1769,123 @@ end
 -- the option's text key instead of the CVar name.
 local LOCK_CVARS = { lockActionBars = true, LOCK_ACTIONBAR_TEXT = true }
 
-local effectsShown = false -- /ft efectos
-
 local CAMERA_WORDS = { girar = "turn", turn = "turn", orbitar = "orbit", orbit = "orbit", off = "off", no = "off" }
 local CAMERA_NAMES = { turn = "girar", orbit = "orbitar", off = "off" }
+
+-- Setters shared by /ft and the editor's Opciones and Avanzado tabs. Each one saves the setting,
+-- applies it and refreshes the window's rows; /ft adds its chat message.
+function Options.setScale(v)
+	db.scale = Layout.Clamp(v, Layout.SCALE_MIN, Layout.SCALE_MAX)
+	applyLayout()
+	if unlocked then sizeHandles() end
+	refreshOptions()
+end
+
+function Options.setCamera(mode)
+	db.camera = mode
+	applyBindings()
+	refreshOptions()
+end
+
+function Options.setSpeed(v)
+	db.cameraSpeed = Layout.Clamp(v, Layout.SPEED_MIN, Layout.SPEED_MAX)
+	refreshOptions()
+end
+
+function Options.setRound(on)
+	db.round = on and true or false
+	refreshOptions()
+	say("escribe /reload para aplicarlo.")
+end
+
+function Options.setMinimapHidden(hide)
+	db.minimap.hide = hide and true or false
+	placeMinimapButton()
+	refreshOptions()
+end
+
+-- A way to see the round proc glow and the press in game without waiting for a proc. Returns the
+-- number of round buttons it changed (0: the buttons are square).
+function Options.setEffects(on)
+	local n = 0
+	for _, b in ipairs(actions.buttons) do
+		local art = b.ftArt
+		if art and art.glow then
+			n = n + 1
+			if on then showGlow(art); art.press:Play() else hideGlow(art) end
+		end
+	end
+	effectsShown = n > 0 and on or false
+	refreshOptions()
+	if n == 0 then say("los botones no son redondos (/ft redondo on y /reload).") end
+	return n
+end
+
+function Options.resetAll()
+	local enabled = db.enabled
+	for k in pairs(db) do db[k] = nil end
+	for k, v in pairs(Layout.Normalize(nil)) do db[k] = v end
+	db.enabled = enabled
+	undo = {}
+	outOfCombat("ring", placeRing, true)
+	placeUtility()
+	placeMinimapButton()
+	applyLayout(); applyBindings()
+	if unlocked then sizeHandles() end
+	refreshOptions()
+	say("valores de fábrica restaurados.")
+end
+
+function Options.setEnabled(on)
+	db.enabled = on and true or false
+	if not db.enabled and hudApplied then
+		-- Blizzard's bars, experience bar, micro menu and bags only go back to normal with a reload.
+		say("desactivado; recargando la interfaz para devolver las barras de Blizzard.")
+		ReloadUI()
+		return
+	end
+	if db.enabled then outOfCombat("hud", applyHud) else closeEditor() end
+	applyVisibility(); applyBindings()
+	say(db.enabled and "activado." or "desactivado.")
+end
 
 local function slash(msg)
 	local cmd, arg = Layout.ParseSlash(msg)
 	if not built then say("todavía cargando, prueba en unos segundos."); return end
 	if cmd == "on" or cmd == "off" then
-		db.enabled = (cmd == "on")
-		if not db.enabled and hudApplied then
-			-- Blizzard's bars, experience bar, micro menu and bags only go back to normal with a reload.
-			say("desactivado; recargando la interfaz para devolver las barras de Blizzard.")
-			ReloadUI()
-			return
-		end
-		if db.enabled then outOfCombat("hud", applyHud) else closeEditor() end
-		applyVisibility(); applyBindings()
-		say(db.enabled and "activado." or "desactivado.")
+		Options.setEnabled(cmd == "on")
 	elseif cmd == "unlock" then
 		openEditor()
 	elseif cmd == "lock" then
 		closeEditor()
+	elseif cmd == "options" then
+		openEditor("options")
 	elseif cmd == "scale" then
 		local v = Layout.ParseNumber(arg)
 		if not v then say(("escala actual %.2f."):format(db.scale)); return end
-		db.scale = Layout.Clamp(v, Layout.SCALE_MIN, Layout.SCALE_MAX)
-		applyLayout()
-		if unlocked then sizeHandles() end
+		Options.setScale(v)
 		say(("escala %.2f."):format(db.scale))
 	elseif cmd == "camera" then
 		local mode = CAMERA_WORDS[arg]
 		if not mode then say("modo de cámara: " .. CAMERA_NAMES[db.camera] .. " (usa girar, orbitar u off)."); return end
-		db.camera = mode
-		applyBindings()
+		Options.setCamera(mode)
 		say("cámara: " .. arg .. ".")
 	elseif cmd == "speed" then
 		local v = Layout.ParseNumber(arg)
 		if not v then say(("velocidad actual %.1f."):format(db.cameraSpeed)); return end
-		db.cameraSpeed = Layout.Clamp(v, Layout.SPEED_MIN, Layout.SPEED_MAX)
+		Options.setSpeed(v)
 		say(("velocidad de cámara %.1f."):format(db.cameraSpeed))
 	elseif cmd == "round" then
-		db.round = not (arg == "off" or arg == "no")
-		say("escribe /reload para aplicarlo.")
+		Options.setRound(not (arg == "off" or arg == "no"))
 	elseif cmd == "effects" then
-		-- A way to see the round proc glow and the press in game without waiting for a proc.
-		effectsShown = not effectsShown
-		local n = 0
-		for _, b in ipairs(actions.buttons) do
-			local art = b.ftArt
-			if art and art.glow then
-				n = n + 1
-				if effectsShown then showGlow(art); art.press:Play() else hideGlow(art) end
-			end
-		end
-		if n == 0 then say("los botones no son redondos (/ft redondo on y /reload).") return end
+		if Options.setEffects(not effectsShown) == 0 then return end
 		say(effectsShown and "brillo de proc encendido en los botones; /ft efectos otra vez lo apaga."
 			or "brillo de prueba apagado.")
 	elseif cmd == "minimap" then
-		db.minimap.hide = not db.minimap.hide
-		placeMinimapButton()
+		Options.setMinimapHidden(not db.minimap.hide)
 		say(db.minimap.hide and "botón del minimapa oculto; /ft minimapa lo vuelve a mostrar." or "botón del minimapa visible.")
 	elseif cmd == "reset" then
-		local enabled = db.enabled
-		for k in pairs(db) do db[k] = nil end
-		for k, v in pairs(Layout.Normalize(nil)) do db[k] = v end
-		db.enabled = enabled
-		outOfCombat("ring", placeRing, true)
-		placeUtility()
-		placeMinimapButton()
-		applyLayout(); applyBindings()
-		say("valores de fábrica restaurados.")
+		Options.resetAll()
 	else
 		for i, line in ipairs(HELP) do
 			say(line:find("%.1f", 1, true) and line:format(Layout.SCALE_MIN, Layout.SCALE_MAX) or line)
