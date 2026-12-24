@@ -36,6 +36,15 @@ Locale.enUS = {
 	ROW_BAGS_SIZE = "Bag window size",
 	ROW_BAGS_ROW = "Row of equipped bags",
 	ROW_BAGS_RESET = "First size and place",
+	TAB_CHAT = "Chat",
+	ROW_CHAT_ON = "Glass look (No: the game's chat)",
+	ROW_CHAT_TEXT = "Text size",
+	ROW_CHAT_HOLD = "Messages stay",
+	ROW_CHAT_BACK = "Dark behind the text",
+	ROW_CHAT_SLIDE = "Messages slide in",
+	ROW_CHAT_DRAG = "Drag to read older ones",
+	ROW_CHAT_SCALE = "Tabs and writing box",
+	CHAT_ALWAYS = "always",
 	BUTTON_UNDO = "Undo",
 	BUTTON_RESET = "Reset",
 	BUTTON_DONE = "Done",
@@ -102,17 +111,23 @@ Locale.enUS = {
 	BAGS_BAGNON = "Bagnon is on, so the bags are Bagnon's.",
 	BAGS_MISSING = "can't find the game's bag window.",
 
+	CHAT_ON = "chat with ForeverTouch's look; /ft chat again gives the game's own back.",
+	CHAT_OFF = "chat as the game shows it; /ft chat again puts ForeverTouch's look on.",
+	CHAT_FAILED = "something went wrong in the chat's look, so the game's own is back; the chat keeps working. /ft chat tries again.",
+	CHAT_RIVAL = "%s is on and brings its own chat, so ForeverTouch leaves the chat alone.",
+
 	HELP_ONOFF = "|cffffff00/ft on|r or |cffffff00/ft off|r: show or hide the touch buttons (off reloads the interface and gives Blizzard's bars back).",
 	HELP_TOOLBAR = "Bottom: tap the experience bar (the thin golden bar at max level) to see the menu and the bags; they hide a second after you tap elsewhere.",
 	HELP_EDIT = "|cffffff00/ft edit|r (or ForeverTouch's round button on the minimap, or its entry in the AddOns button): opens the editor to drag each button; |cffffff00/ft lock|r closes it.",
 	HELP_MINIMAP = "|cffffff00/ft minimap|r: hides or shows the minimap button (drag it along the edge to move it).",
-	HELP_OPTIONS = "|cffffff00/ft options|r: opens the editor on the Options tab (size, camera, minimap button, tooltips); Advanced has round buttons, a test glow and factory settings; Bags has the bag window's settings.",
+	HELP_OPTIONS = "|cffffff00/ft options|r: opens the editor on the Options tab (size, camera, minimap button, tooltips); Advanced has round buttons, a test glow and factory settings; Bags has the bag window's settings, and Chat the chat's.",
 	HELP_SCALE = "|cffffff00/ft scale 1.2|r: size (%.1f to %.1f).",
 	HELP_CAMERA = "|cffffff00/ft camera turn|r, |cffffff00orbit|r or |cffffff00off|r: what the camera stick does.",
 	HELP_SPEED = "|cffffff00/ft speed 1.5|r: camera speed.",
 	HELP_ROUND = "|cffffff00/ft round on|r or |cffffff00off|r: round or square buttons (with /reload).",
 	HELP_EFFECTS = "|cffffff00/ft effects|r: shows or hides the proc glow on every button, to see it without waiting for a proc.",
 	HELP_BAGS = "|cffffff00/ft bags|r: all bags in one window, or the game's own; drag its title to move it, and its gear changes the size; |cffffff00/ft bags reset|r: its first size and place.",
+	HELP_CHAT = "|cffffff00/ft chat|r: the chat with ForeverTouch's look, or the game's own; drag the messages with a finger to read older ones, and tap them to bring back the faded ones.",
 	HELP_RESET = "|cffffff00/ft reset|r: back to the factory place and size.",
 }
 
@@ -140,6 +155,15 @@ Locale.esES = {
 	ROW_BAGS_SIZE = "Tamaño de la ventana",
 	ROW_BAGS_ROW = "Fila de bolsas equipadas",
 	ROW_BAGS_RESET = "Tamaño y sitio del principio",
+	TAB_CHAT = "Chat",
+	ROW_CHAT_ON = "Estilo Glass (No: el del juego)",
+	ROW_CHAT_TEXT = "Tamaño del texto",
+	ROW_CHAT_HOLD = "Los mensajes duran",
+	ROW_CHAT_BACK = "Fondo oscuro del texto",
+	ROW_CHAT_SLIDE = "Los mensajes entran deslizándose",
+	ROW_CHAT_DRAG = "Arrastrar para leer los de antes",
+	ROW_CHAT_SCALE = "Pestañas y caja de texto",
+	CHAT_ALWAYS = "siempre",
 	BUTTON_UNDO = "Deshacer",
 	BUTTON_RESET = "Restablecer",
 	BUTTON_DONE = "Listo",
@@ -206,17 +230,23 @@ Locale.esES = {
 	BAGS_BAGNON = "Bagnon está activo, así que las bolsas son las de Bagnon.",
 	BAGS_MISSING = "no encuentro la ventana de bolsas del juego.",
 
+	CHAT_ON = "chat con el estilo de ForeverTouch; /ft chat otra vez devuelve el del juego.",
+	CHAT_OFF = "chat como lo muestra el juego; /ft chat otra vez pone el estilo de ForeverTouch.",
+	CHAT_FAILED = "algo falló en el estilo del chat, así que vuelve el del juego; el chat sigue funcionando. /ft chat lo intenta otra vez.",
+	CHAT_RIVAL = "%s está activo y trae su propio chat, así que ForeverTouch no toca el chat.",
+
 	HELP_ONOFF = "|cffffff00/ft on|r o |cffffff00/ft off|r: mostrar u ocultar los botones táctiles (off recarga la interfaz y devuelve las barras de Blizzard).",
 	HELP_TOOLBAR = "Abajo: toca la barra de experiencia (la barrita dorada al nivel máximo) para ver el menú y las bolsas; se esconden un segundo después de tocar fuera.",
 	HELP_EDIT = "|cffffff00/ft mover|r (o el botón redondo de ForeverTouch en el minimapa, o su entrada en el botón de AddOns): abre el editor para arrastrar cada botón; |cffffff00/ft fijar|r lo cierra.",
 	HELP_MINIMAP = "|cffffff00/ft minimapa|r: oculta o muestra el botón del minimapa (se arrastra por el borde para cambiarlo de sitio).",
-	HELP_OPTIONS = "|cffffff00/ft opciones|r: abre el editor en la pestaña Opciones (tamaño, cámara, botón del minimapa, textos de ayuda); Avanzado tiene botones redondos, brillo de prueba y valores de fábrica; Bolsas tiene los ajustes de la ventana de bolsas.",
+	HELP_OPTIONS = "|cffffff00/ft opciones|r: abre el editor en la pestaña Opciones (tamaño, cámara, botón del minimapa, textos de ayuda); Avanzado tiene botones redondos, brillo de prueba y valores de fábrica; Bolsas tiene los ajustes de la ventana de bolsas, y Chat los del chat.",
 	HELP_SCALE = "|cffffff00/ft escala 1.2|r: tamaño (%.1f a %.1f).",
 	HELP_CAMERA = "|cffffff00/ft camara girar|r, |cffffff00orbitar|r u |cffffff00off|r: qué hace el stick de cámara.",
 	HELP_SPEED = "|cffffff00/ft velocidad 1.5|r: velocidad de la cámara.",
 	HELP_ROUND = "|cffffff00/ft redondo on|r u |cffffff00off|r: botones redondos o cuadrados (con /reload).",
 	HELP_EFFECTS = "|cffffff00/ft efectos|r: muestra u oculta el brillo de proc en todos los botones, para verlo sin esperar un proc.",
 	HELP_BAGS = "|cffffff00/ft bolsas|r: todas las bolsas en una ventana, o las del juego; arrastra su título para moverla, y su engranaje cambia el tamaño; |cffffff00/ft bolsas reset|r: su tamaño y su sitio del principio.",
+	HELP_CHAT = "|cffffff00/ft chat|r: el chat con el estilo de ForeverTouch, o el del juego; arrastra los mensajes con el dedo para leer los de antes, y tócalos para que vuelvan los que se borraron.",
 	HELP_RESET = "|cffffff00/ft reset|r: volver a la posición y el tamaño de fábrica.",
 }
 
@@ -226,7 +256,7 @@ Locale.ALIASES = { esMX = "esES" }
 
 -- The help lines, in the order /ft shows them.
 Locale.HELP = { "HELP_ONOFF", "HELP_TOOLBAR", "HELP_EDIT", "HELP_MINIMAP", "HELP_OPTIONS", "HELP_SCALE",
-	"HELP_CAMERA", "HELP_SPEED", "HELP_ROUND", "HELP_EFFECTS", "HELP_BAGS", "HELP_RESET" }
+	"HELP_CAMERA", "HELP_SPEED", "HELP_ROUND", "HELP_EFFECTS", "HELP_BAGS", "HELP_CHAT", "HELP_RESET" }
 
 -- The texts for a client language: its own, then English, then the key itself, so a missing
 -- text never shows as nothing.

@@ -105,6 +105,7 @@ function Layout.Normalize(db)
 	end
 	out.toolbar = validAnchor(db.toolbar, d.toolbar)
 	if ns.Bags then out.bags = ns.Bags.Normalize(db.bags) end -- Bags.lua adds its own defaults
+	if ns.Chat then out.chat = ns.Chat.Normalize(db.chat) end -- and so does Chat.lua
 	if type(db.minimap) == "table" then
 		local a = db.minimap.angle
 		if type(a) == "number" and a == a and a > -1e6 and a < 1e6 then out.minimap.angle = a % 360 end
@@ -183,7 +184,7 @@ Layout.EDIT_GRAB = 1.4
 -- Every control is at least 36 units tall and 44 wide, for a finger.
 Layout.EDITOR_W = 460
 Layout.EDITOR_BUTTON_W = 108
-Layout.EDITOR_TAB_W = 104
+Layout.EDITOR_TAB_W = 88
 Layout.EDITOR_ROW_H = 48
 Layout.EDITOR_TOP = 108    -- title, tabs and the line under them
 Layout.EDITOR_TAB_Y = 52   -- tabs: from the top of the window
@@ -367,6 +368,7 @@ local COMMANDS = {
 	minimap = "minimap", minimapa = "minimap",
 	options = "options", opciones = "options",
 	bags = "bags", bolsas = "bags",
+	chat = "chat",
 	reset = "reset",
 }
 

@@ -12,4 +12,5 @@ Libs\Libs.xml
 Layout.lua
 Locale.lua
 Bags.lua
+Chat.lua
 Core.lua
