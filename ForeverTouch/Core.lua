@@ -60,6 +60,72 @@ local function placeEntry(entry)
 	if entry.store == "buttons" then placeRingButton(entry) else placeUtilityButton(entry) end
 end
 
+-- Tooltips -----------------------------------------------------------------------
+-- A tap leaves the cursor on the button, so a normal tooltip would stay open. ForeverTouch shows
+-- the tooltip itself for a few seconds, owned by its own frame: LibActionButton's own tooltip stays
+-- off (LAB_CONFIG.tooltip), because the library calls UpdateTooltip for a button that owns
+-- GameTooltip, which moves it back to the default corner, where the ring is. Only a tooltip that
+-- ForeverTouch owns is ever hidden here, never another addon's or Blizzard's.
+local tipOwner      -- ForeverTouch's frame that owns its tooltips
+local tipWatch      -- the owner whose tooltip hides when the time runs out
+local tipLeft = 0
+
+local function tipAllowed()
+	if unlocked or db.tooltips == "off" then return false end
+	return db.tooltips == "always" or not InCombatLockdown()
+end
+
+local function tooltipFree()
+	return GameTooltip and not (GameTooltip.IsForbidden and GameTooltip:IsForbidden())
+end
+
+local function hideTip()
+	if tipWatch and tooltipFree() and GameTooltip:GetOwner() == tipWatch then GameTooltip:Hide() end
+	tipWatch = nil
+	if tipOwner then tipOwner:SetScript("OnUpdate", nil) end
+end
+
+local function onTipUpdate(_, elapsed)
+	tipLeft = tipLeft - elapsed
+	if tipLeft <= 0 then hideTip() end
+end
+
+-- Hide owner's tooltip after Layout.TIP_TIME; a new touch starts the time again.
+local function watchTip(owner)
+	tipWatch, tipLeft = owner, Layout.TIP_TIME
+	tipOwner:SetScript("OnUpdate", onTipUpdate)
+end
+
+-- Beside the button's group (the ring, or the menu row), on the side away from the screen edge
+-- the group is near, so the tooltip covers neither the buttons nor the finger.
+local function placeTip(group)
+	local x, y = group:GetCenter()
+	local W, H = UIParent:GetSize()
+	local k = group:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	local onRight = x and x * k > W / 2
+	local v = (y and y * k > H / 2) and "TOP" or "BOTTOM"
+	GameTooltip:ClearAllPoints()
+	if onRight then
+		GameTooltip:SetPoint(v .. "RIGHT", group, v .. "LEFT", -Layout.TIP_GAP, 0)
+	else
+		GameTooltip:SetPoint(v .. "LEFT", group, v .. "RIGHT", Layout.TIP_GAP, 0)
+	end
+end
+
+-- fill writes the tooltip's text and returns false when there is nothing to show (an empty slot).
+local function showTip(group, fill)
+	if not tipOwner or not tipAllowed() or not tooltipFree() then return end
+	GameTooltip:SetOwner(tipOwner, "ANCHOR_NONE")
+	placeTip(group)
+	if fill() then
+		GameTooltip:Show()
+		watchTip(tipOwner)
+	else
+		GameTooltip:Hide()
+		tipWatch = nil
+	end
+end
+
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local RING_COLOR = { 0.86, 0.70, 0.30, 0.95 }
 -- Round buttons use ConsolePort 3.3.20's art (Artistic License 2.0, Sebastian Lindfors), copied
@@ -1467,9 +1533,10 @@ local Options = {}        -- the setters, shared with /ft (defined with the slas
 local optionRows = {}     -- { tab = "options" | "advanced", refresh = function }
 local effectsShown = false -- /ft efectos and "Probar brillo de proc"
 local editorTab = "mover"
-local TAB_ROWS = { mover = 0, options = 4, advanced = 4 }
+local TAB_ROWS = { mover = 0, options = 5, advanced = 4 }
 local CAMERA_MODES = { "turn", "orbit", "off" }
 local CAMERA_LABELS = { turn = L.CAMERA_TURN, orbit = L.CAMERA_ORBIT, off = L.CAMERA_OFF }
+local TIP_LABELS = { off = L.TIP_OFF, nocombat = L.TIP_NOCOMBAT, always = L.TIP_ALWAYS }
 
 local function refreshOptions()
 	for _, row in ipairs(optionRows) do row.refresh() end
@@ -1501,7 +1568,7 @@ end
 -- A value between two buttons: - and + for a number, < and > for a list.
 local function stepperRow(tab, index, label, less, more, step, show)
 	local row = optionRow(tab, index, label)
-	local w, box = Layout.EDITOR_STEP_W, 96
+	local w, box = Layout.EDITOR_STEP_W, 128
 	row.more = rowButton(row, more, w, 0, function() step(1) end)
 	row.less = rowButton(row, less, w, -(w + box), function() step(-1) end)
 	local value = row:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
@@ -1550,6 +1617,9 @@ local function buildOptionRows()
 	end, function() return Layout.ShortNumber(db.cameraSpeed) end)
 	toggleRow("options", 4, L.ROW_MINIMAP,
 		function() return not db.minimap.hide end, function(on) Options.setMinimapHidden(not on) end)
+	stepperRow("options", 5, L.ROW_TOOLTIPS, "<", ">", function(dir)
+		Options.setTooltips(Layout.Cycle(Layout.TIP_MODES, db.tooltips, dir))
+	end, function() return TIP_LABELS[db.tooltips] or db.tooltips end)
 	toggleRow("advanced", 1, L.ROW_ROUND,
 		function() return db.round end, function(on) Options.setRound(on) end)
 	toggleRow("advanced", 2, L.ROW_EFFECTS,
@@ -1643,6 +1713,7 @@ local function openEditor(tab)
 		return
 	end
 	unlocked = true
+	hideTip()
 	undo = {}
 	sizeHandles()
 	editor:Show()
@@ -1746,6 +1817,47 @@ end
 
 -- Setup ------------------------------------------------------------------------
 
+-- The 12 ring buttons show their spell or item (LibActionButton's SetTooltip, nothing for an empty
+-- slot); target, bags and map show their name. The game menu button keeps Blizzard's own tooltip,
+-- which hides after the same time.
+local function buildTooltips()
+	tipOwner = CreateFrame("Frame", "ForeverTouchTipOwner", UIParent)
+	tipOwner:SetSize(1, 1)
+	tipOwner:SetPoint("BOTTOMLEFT")
+	for _, entry in ipairs(ringButtons) do
+		local b = entry.button
+		local fill
+		if entry.key == "target" then
+			fill = function() GameTooltip:SetText(L.TIP_TARGET); return true end
+		else
+			fill = function()
+				if not (b.HasAction and b:HasAction()) then return false end
+				b:SetTooltip()
+				return true
+			end
+		end
+		b:HookScript("OnEnter", function() showTip(actions, fill) end)
+		b:HookScript("OnLeave", hideTip)
+	end
+	local names = { bags = L.TIP_BAGS, map = L.TIP_MAP }
+	for _, entry in ipairs(utilityButtons) do
+		local text = names[entry.key]
+		if text then
+			entry.button:HookScript("OnEnter", function()
+				showTip(utility, function() GameTooltip:SetText(text); return true end)
+			end)
+			entry.button:HookScript("OnLeave", hideTip)
+		end
+	end
+	local mmb = _G.MainMenuMicroButton
+	if mmb and menuSlot and mmb:GetParent() == menuSlot then
+		mmb:HookScript("OnEnter", function(self)
+			if not tooltipFree() or GameTooltip:GetOwner() ~= self then return end
+			if tipAllowed() then watchTip(self) else GameTooltip:Hide() end
+		end)
+	end
+end
+
 local function build()
 	if built then return end
 	built = true
@@ -1757,6 +1869,7 @@ local function build()
 	makeMover(toolbar, "toolbar", L.MOVER_TOOLBAR)
 	buildEditor()
 	buildMinimapButton()
+	buildTooltips()
 	applyHud()
 	applyLayout()
 	applyVisibility()
@@ -1807,6 +1920,11 @@ end
 function Options.setCamera(mode)
 	db.camera = mode
 	applyBindings()
+	refreshOptions()
+end
+
+function Options.setTooltips(mode)
+	db.tooltips = mode
 	refreshOptions()
 end
 
@@ -1937,6 +2055,7 @@ FT:SetScript("OnEvent", function(_, event, arg1)
 		end
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		if unlocked then closeEditor(true) end
+		if db.tooltips ~= "always" then hideTip() end
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		runPending()
 	elseif event == "CVAR_UPDATE" and built and LOCK_CVARS[arg1] then

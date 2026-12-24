@@ -110,6 +110,8 @@ check(L.Snap(11) == 8 and L.Snap(12) == 16 and L.Snap(-13) == -16 and L.Snap(5, 
 check(L.StepValue(0.8, 1, 0.1, 0.6, 1.8) == 0.9 and L.StepValue(1.8, 1, 0.1, 0.6, 1.8) == 1.8
 	and L.StepValue(0.6, -1, 0.1, 0.6, 1.8) == 0.6 and L.StepValue(1.25, 1, 0.1, 0.6, 1.8) == 1.35,
 	"option steps go from the current value and stop at the limits")
+check(L.Normalize({ tooltips = "always" }).tooltips == "always" and L.Normalize({ tooltips = "x" }).tooltips == "nocombat"
+	and L.Normalize(nil).tooltips == "nocombat", "tooltip mode saved, bad values fall back to out of combat")
 check(L.ShortNumber(1.2) == "1.2" and L.ShortNumber(1.25) == "1.25" and L.ShortNumber(1) == "1.0", "values shown with one decimal, or two when needed")
 check(L.Cycle({ "a", "b", "c" }, "c", 1) == "a" and L.Cycle({ "a", "b", "c" }, "a", -1) == "c" and L.Cycle({ "a", "b" }, "x", 1) == "a",
 	"option lists wrap around")
@@ -492,6 +494,9 @@ env.LibStub = function(lib, silent)
 		b._protected = true
 		b._states = {}
 		function b:SetState(state, kind, action) self._states[tostring(state)] = { kind, action } end
+		b._hasAction = true
+		function b:HasAction() return self._hasAction end
+		function b:SetTooltip() env.GameTooltip:SetText("action " .. id) end
 		b._level = 3
 		-- The parts of Blizzard's ActionButtonTemplate (Blizzard_ActionBar/Mainline/
 		-- ActionButtonTemplate.xml) and ActionButtonSpellFXTemplate the round skin touches.
@@ -607,8 +612,11 @@ env.BreakUpLargeNumbers = function(n) local s = tostring(n); return (s:reverse()
 env.XP_TEXT = "%s / %s (%d%%)"
 env.EXHAUST_TOOLTIP1 = "\n%s\n%d%% of normal experience gained from monsters."
 local tooltip = { shown = false }
-env.GameTooltip = { SetOwner = function(_, owner, anchor) tooltip.owner, tooltip.anchor = owner, anchor end, SetText = function(_, t) tooltip.text = t end, Show = function() tooltip.shown = true end,
-	Hide = function() tooltip.shown = false end }
+env.GameTooltip = { SetOwner = function(_, owner, anchor) tooltip.owner, tooltip.anchor, tooltip.points = owner, anchor, {} end,
+	SetText = function(_, t) tooltip.text = t end, Show = function() tooltip.shown = true end,
+	Hide = function() tooltip.shown = false end, GetOwner = function() return tooltip.owner end,
+	IsForbidden = function() return false end, ClearAllPoints = function() tooltip.points = {} end,
+	SetPoint = function(_, ...) tooltip.points[#tooltip.points + 1] = { ... } end }
 env.UpdateMicroButtons = function() end -- Blizzard calls it on many events
 env.UpdateMicroButtonsParent = function(parent)
 	for _, name in ipairs(microOrder) do env[name]:SetParent(parent) end
@@ -1178,8 +1186,8 @@ check(#rowsOf() == 0, "no option rows on the Mover tab")
 tap(tabs.options)
 local count = 0
 for _, f in ipairs(frames) do if f._scripts.OnDragStart and visible(f) and f ~= env.ForeverTouchMinimapButton then count = count + 1 end end
-check(#rowsOf() == 4 and count == 0 and E.undo._shown == false and E.reset._shown == false and E._h == L.EditorHeight(4)
-	and E.tabMark._points[1][2] == tabs.options, "Opciones: four rows, no movers or handles, no Deshacer or Restablecer")
+check(#rowsOf() == 5 and count == 0 and E.undo._shown == false and E.reset._shown == false and E._h == L.EditorHeight(5)
+	and E.tabMark._points[1][2] == tabs.options, "Opciones: five rows, no movers or handles, no Deshacer or Restablecer")
 -- Size: - and + in steps of 0.1, shown on the row and kept in step with /ft escala.
 local size = rowNamed("Tamaño de los botones")
 check(size and size.less._w >= 44 and size.less._h >= 36 and size.value._text == "0.8", "size row shows the scale")
@@ -1259,7 +1267,7 @@ tap(tabs.mover)
 -- /ft opciones opens the window on Opciones.
 env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
 slash("opciones")
-check(E._shown and E.tabMark._points[1][2] == tabs.options and #rowsOf() == 4, "/ft opciones opens on Opciones")
+check(E._shown and E.tabMark._points[1][2] == tabs.options and #rowsOf() == 5, "/ft opciones opens on Opciones")
 -- Desactivar: two taps, then the UI reloads to give Blizzard's bars back.
 tap(tabs.advanced)
 local off = rowNamed("Quitar ForeverTouch (recarga)")
@@ -1294,6 +1302,105 @@ do
 	for k in pairs(env.ForeverTouchDB) do env.ForeverTouchDB[k] = nil end
 	for k, v in pairs(saved) do env.ForeverTouchDB[k] = v end
 	env.ForeverTouchDB.utilityButtons.map = nil
+	slash("mover")
+end
+-- Tooltips: shown on a touch by ForeverTouch's own frame, beside the ring, hidden after a few
+-- seconds, on leaving, in combat (by default) or with the editor open; never someone else's.
+do
+	env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
+	local owner = env.ForeverTouchTipOwner
+	local function tick(s) if owner._scripts.OnUpdate then owner._scripts.OnUpdate(owner, s) end end
+	local function enter(b) b._scripts.OnEnter(b) end
+	local b3, b4 = labButtons[3], labButtons[4]
+	check(owner and env.ForeverTouchDB.tooltips == "nocombat" and labButtons[1]._config.tooltip == "disabled",
+		"tooltips out of combat by default, LibActionButton's own tooltip stays off")
+	enter(b3)
+	local tp = tooltip.points[1]
+	check(tooltip.shown and tooltip.owner == owner and tooltip.text == "action 3" and tooltip.anchor == "ANCHOR_NONE",
+		"a touch on a ring button shows its spell, owned by ForeverTouch's frame")
+	check(tp and tp[2] == env.ForeverTouchActions and tp[1]:find("RIGHT$") and tp[3]:find("LEFT$") and tp[4] == -L.TIP_GAP,
+		"the tooltip sits beside the ring, on the side away from the screen edge")
+	tick(1.5)
+	check(tooltip.shown, "still shown after 1.5 seconds")
+	tick(1.6)
+	check(not tooltip.shown and owner._scripts.OnUpdate == nil, "hidden after 3 seconds")
+	enter(b3); tick(2); enter(b4); tick(2)
+	check(tooltip.shown and tooltip.text == "action 4", "a second button starts the time again")
+	tick(1.1)
+	check(not tooltip.shown, "and hides 3 seconds after the second touch")
+	b4._hasAction = false
+	enter(b4)
+	check(not tooltip.shown, "no tooltip for an empty slot")
+	b4._hasAction = true
+	enter(b3); b3._scripts.OnLeave(b3)
+	check(not tooltip.shown, "leaving the button hides it")
+	-- Someone else's tooltip is left alone.
+	enter(b3)
+	local other = env.CreateFrame("Frame", nil, env.UIParent)
+	env.GameTooltip:SetOwner(other, "ANCHOR_TOP"); env.GameTooltip:SetText("other"); env.GameTooltip:Show()
+	tick(3.5)
+	b3._scripts.OnLeave(b3)
+	check(tooltip.shown and tooltip.owner == other, "another owner's tooltip is never hidden")
+	env.GameTooltip:Hide()
+	-- Target, bags and map show their names.
+	enter(env.ForeverTouchTarget)
+	check(tooltip.shown and tooltip.text == Loc.esES.TIP_TARGET, "target button tooltip")
+	enter(env.ForeverTouchBags)
+	check(tooltip.shown and tooltip.text == Loc.esES.TIP_BAGS and tooltip.points[1][2] == env.ForeverTouchUtility, "bags tooltip, beside the menu row")
+	enter(env.ForeverTouchMap)
+	check(tooltip.text == Loc.esES.TIP_MAP, "map tooltip")
+	tick(3.1)
+	-- Combat: out of combat only by default.
+	enter(b3)
+	inCombat = true
+	fire("PLAYER_REGEN_DISABLED")
+	check(not tooltip.shown, "combat hides it")
+	enter(b3)
+	check(not tooltip.shown, "no tooltip in combat by default")
+	env.ForeverTouchDB.tooltips = "always"
+	enter(b3)
+	check(tooltip.shown and tooltip.text == "action 3", "'always' shows it in combat too")
+	fire("PLAYER_REGEN_DISABLED")
+	check(tooltip.shown, "and combat starting leaves it on")
+	tick(3.1)
+	inCombat = false
+	fire("PLAYER_REGEN_ENABLED")
+	env.ForeverTouchDB.tooltips = "off"
+	enter(b3)
+	check(not tooltip.shown, "'off': no tooltips")
+	env.ForeverTouchDB.tooltips = "nocombat"
+	-- None while the editor is open.
+	slash("mover")
+	enter(b3)
+	check(not tooltip.shown, "no tooltips from the ring while the editor is open")
+	env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
+	-- Blizzard's own game menu tooltip hides after the same time.
+	local mmb = env.MainMenuMicroButton
+	env.GameTooltip:SetOwner(mmb, "ANCHOR_RIGHT"); env.GameTooltip:Show()
+	mmb._scripts.OnEnter(mmb)
+	tick(2)
+	check(tooltip.shown and tooltip.owner == mmb, "the game menu's tooltip stays for a moment")
+	tick(1.1)
+	check(not tooltip.shown, "then hides after the same time")
+	env.ForeverTouchDB.tooltips = "off"
+	env.GameTooltip:SetOwner(mmb, "ANCHOR_RIGHT"); env.GameTooltip:Show()
+	mmb._scripts.OnEnter(mmb)
+	check(not tooltip.shown, "with tooltips off it hides at once")
+	env.ForeverTouchDB.tooltips = "nocombat"
+	-- The Opciones row.
+	slash("opciones")
+	local row
+	for _, c in ipairs(env.ForeverTouchEditor._children) do
+		if c.label and c.label._text == Loc.esES.ROW_TOOLTIPS then row = c end
+	end
+	check(row and row.value._text == Loc.esES.TIP_NOCOMBAT, "Opciones has the tooltips row")
+	row.more._scripts.OnClick(row.more)
+	check(env.ForeverTouchDB.tooltips == "always" and row.value._text == Loc.esES.TIP_ALWAYS, "> picks always")
+	row.more._scripts.OnClick(row.more)
+	check(env.ForeverTouchDB.tooltips == "off" and row.value._text == Loc.esES.TIP_OFF, "> again picks off")
+	row.less._scripts.OnClick(row.less); row.less._scripts.OnClick(row.less)
+	check(env.ForeverTouchDB.tooltips == "nocombat", "< goes back")
+	env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
 	slash("mover")
 end
 -- Listo closes it and says how the places are kept; Blizzard's AddOn button opens and closes it.
