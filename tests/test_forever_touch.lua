@@ -42,7 +42,7 @@ check(#missingEn == 0, "every Spanish text has an English one (missing: " .. tab
 check(#badSpec == 0, "both languages use the same %s/%d/%f slots (" .. table.concat(badSpec, " ") .. ")")
 local helpOk = true
 for _, key in ipairs(Loc.HELP) do helpOk = helpOk and Loc.enUS[key] ~= nil and Loc.esES[key] ~= nil end
-check(helpOk and #Loc.HELP == 11, "help lines exist in both languages")
+check(helpOk and #Loc.HELP == 12, "help lines exist in both languages")
 check(Loc.For("esES").ROW_SIZE == Loc.esES.ROW_SIZE and Loc.For("esMX").ROW_SIZE == Loc.esES.ROW_SIZE,
 	"Spanish clients (esES, esMX) get the Spanish texts")
 check(Loc.For("enUS").ROW_SIZE == Loc.enUS.ROW_SIZE and Loc.For("deDE").ROW_SIZE == Loc.enUS.ROW_SIZE
@@ -622,7 +622,11 @@ env.UpdateMicroButtonsParent = function(parent)
 	for _, name in ipairs(microOrder) do env[name]:SetParent(parent) end
 end
 
-local coreNs = { Layout = L, Locale = Loc }
+-- The bags have their own file and tests (tests/test_bags.lua); here only that Core.lua calls them.
+local coreNs = { Layout = L, Locale = Loc, Bags = { log = {} } }
+for _, k in ipairs({ "Start", "Sync", "Refresh", "Slash" }) do
+	coreNs.Bags[k] = function(v) coreNs.Bags.log[#coreNs.Bags.log + 1] = k; coreNs.Bags[k .. "Arg"] = v end
+end
 env.GetLocale = function() return "esES" end -- a Spanish client, so the checks below read Spanish (the user's own client is enUS)
 local chunk = assert(loadfile(ROOT .. "/Core.lua"))
 setfenv(chunk, env)
@@ -1534,8 +1538,14 @@ check(reported, "failed deferred step is reported")
 check(calls.bindings.LEFT == "FOREVERTOUCH_CAMERA_LEFT", "other deferred steps still run")
 slash("camara girar")
 slash("escala 0,8")
+coreNs.Bags.log = {}
 slash("reset")
 check(env.ForeverTouchDB.scale == 1.0 and env.ForeverTouchDB.camera == "turn" and env.ForeverTouchDB.enabled == true, "reset")
+check(table.concat(coreNs.Bags.log, " ") == "Sync Refresh" and coreNs.Bags.StartArg == env.ForeverTouchDB,
+	"the bags start with the saved settings and follow a reset")
+slash("bolsas reset")
+check(coreNs.Bags.log[3] == "Slash" and coreNs.Bags.SlashArg == "reset" and select(1, L.ParseSlash("bags")) == "bags",
+	"/ft bags and /ft bolsas go to the bags")
 -- Reaching the level cap: the handle goes back to the short gold mark (the toolbar stays usable).
 player.level = 60
 env.ForeverTouchXPBar._scripts.OnEvent(env.ForeverTouchXPBar, "PLAYER_LEVEL_UP")

@@ -107,8 +107,25 @@ here are in #13.
 - Placing buttons is done in ForeverTouch's own editor window, like ConsolePort's layout editor
   (user, 2026-12-22: "hay que crear interfaz como console port"). It opens from Blizzard's AddOn
   button by the minimap through the .toc (AddonCompartmentFunc), not LibDBIcon and not
-  AddonCompartmentFrame:RegisterAddon, which writes into Blizzard's table. Bag windows are left to
-  Bagnon (user's choice); the addon does not move them.
+  AddonCompartmentFrame:RegisterAddon, which writes into Blizzard's table.
+- The addon has its own bag window (user, 2026-12-24: "los bags deven ser como bagnon"; read as part
+  of ForeverTouch, not yet confirmed by the user). It replaces the 2026-12-22 choice of leaving the
+  bags to Bagnon. `ForeverTouch/Bags.lua` lays out Blizzard's combined window
+  (ContainerFrameCombinedBags) again instead of building a window with new buttons as Bagnon does:
+  Blizzard's item buttons keep using, equipping, selling and mailing items from Blizzard's code, and
+  every way of opening the bags works without replacing it. Bagnon needs its own item buttons,
+  cooldowns and hooks that read the call stack for that. ConsolePort also keeps Blizzard's window.
+  - Rules in that file (a test checks them): write no field on a Blizzard frame, call no Blizzard
+    Lua function that writes, never show or hide the window from addon code. Hooks run after
+    Blizzard's own layout.
+  - It turns the game's `combinedBags` setting on once and gives the old value back with `/ft bags`
+    or `/ft off`. That change runs Blizzard's code from ours, so the first session after installing
+    needs one `/reload`; not seen in game, only a precaution.
+  - `ForeverTouchBags` needs nothing from it: its secure click on MainMenuBarBackpackButton calls
+    ToggleBag(0), which with combined bags is the whole window.
+  - Left out of what Bagnon has: bank and guild bank windows, other characters' items, item counts in
+    tooltips, filter tabs and rules, skins and colours, its own sorting and locked slots. The key ring
+    (and a reagent bag, if Forever has one) keeps Blizzard's small window.
 - ForeverTouch also has its own round button on the minimap's edge, like Bartender4 (user,
   2026-12-22: "ps obvio debe tener su propio boton"). It is our own code (ForeverTouchMinimapButton,
   Core.lua), not LibDBIcon/LibDataBroker: their licence could not be confirmed. A tap opens or

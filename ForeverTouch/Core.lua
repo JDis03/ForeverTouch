@@ -1874,6 +1874,7 @@ local function build()
 	applyLayout()
 	applyVisibility()
 	applyBindings()
+	ns.Bags.Start(db) -- every bag in one window (Bags.lua)
 end
 
 local HELP = {}
@@ -1973,6 +1974,7 @@ function Options.resetAll()
 	outOfCombat("utility", placeUtility, true)
 	placeMinimapButton()
 	applyLayout(); applyBindings()
+	ns.Bags.Sync(); ns.Bags.Refresh()
 	if unlocked then sizeHandles() end
 	refreshOptions()
 	say(L.RESET_DONE)
@@ -1988,6 +1990,7 @@ function Options.setEnabled(on)
 	end
 	if db.enabled then outOfCombat("hud", applyHud) else closeEditor() end
 	applyVisibility(); applyBindings()
+	ns.Bags.Sync()
 	say(db.enabled and L.ON or L.OFF)
 end
 
@@ -2025,6 +2028,8 @@ local function slash(msg)
 	elseif cmd == "minimap" then
 		Options.setMinimapHidden(not db.minimap.hide)
 		say(db.minimap.hide and L.MINIMAP_HIDDEN or L.MINIMAP_SHOWN)
+	elseif cmd == "bags" then
+		ns.Bags.Slash(arg)
 	elseif cmd == "reset" then
 		Options.resetAll()
 	else

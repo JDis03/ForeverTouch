@@ -41,14 +41,23 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
   else, or after you use one of its buttons. Only that bar takes touches while the toolbar is
   hidden. `/ft off` reloads the UI to give Blizzard's bars back. Bars 4 and up are left as set
   in WoW's options.
+- Bags: all of them in one window that works like Bagnon's, with our own code (`Bags.lua`). It is
+  Blizzard's combined bag window laid out again, so every way of opening the bags opens it and its
+  slots do what Blizzard's do: tap an item to pick it up or put it down, hold it to use, equip or
+  sell it (or put it in a mail), drag it to move it. On top: Blizzard's bag menu, a row with each bag and its
+  free slots (tap a bag to leave it out; drop an item on it to put it there), sort, search, sizes
+  (the gear) and close. Drag the title to move the window; it opens beside the ring until you do.
+  Special bags' free slots are tinted. `/ft bags` goes back to the game's own bags (and again
+  returns), `/ft bags reset` restores its place and size. The bank keeps Blizzard's window. With
+  Bagnon on, or in the game's gamepad interface, ForeverTouch leaves the bags alone.
 - Camera: the arrow keys (MaliBridge's D-pad with "Controller as mouse and keyboard" on).
   `/ft camara girar`: left/right turn the character and up/down tilt the camera;
   `orbitar`: the camera turns without the character; `off`: arrows work as normal.
 - Commands (`/ft` or `/forevertouch`): `/ft` (help), `/ft on`, `/ft off`, `/ft mover`, `/ft fijar`,
-  `/ft escala 1.2`, `/ft camara girar|orbitar|off`, `/ft velocidad 1.5`, `/ft redondo off`, `/ft efectos`, `/ft reset`.
+  `/ft escala 1.2`, `/ft camara girar|orbitar|off`, `/ft velocidad 1.5`, `/ft redondo off`, `/ft efectos`, `/ft bolsas`, `/ft reset`.
   `/ft mover` also moves the toolbar ("Menú y bolsas").
   Every command also has an English name: `/ft edit`, `/ft lock`, `/ft options`, `/ft scale`,
-  `/ft camera turn|orbit|off`, `/ft speed`, `/ft round`, `/ft effects`, `/ft minimap`.
+  `/ft camera turn|orbit|off`, `/ft speed`, `/ft round`, `/ft effects`, `/ft minimap`, `/ft bags`.
 - Tooltips: touching a button shows its spell or item (target, bags and map show their name) for
   3 seconds, beside the ring and away from the finger. Out of combat only by default; the Options
   tab sets off / out of combat / always.

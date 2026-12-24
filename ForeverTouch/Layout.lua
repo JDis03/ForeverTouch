@@ -78,6 +78,7 @@ local function validAnchor(a, default)
 	end
 	return { point = a.point, x = clamp(a.x, -4000, 4000), y = clamp(a.y, -4000, 4000) }
 end
+Layout.ValidAnchor = validAnchor
 
 local function sameAnchor(a, b)
 	return type(a) == "table" and a.point == b.point and a.x == b.x and a.y == b.y
@@ -103,6 +104,7 @@ function Layout.Normalize(db)
 		out.utility = validAnchor(db.utility, nil) or "auto"
 	end
 	out.toolbar = validAnchor(db.toolbar, d.toolbar)
+	if ns.Bags then out.bags = ns.Bags.Normalize(db.bags) end -- Bags.lua adds its own defaults
 	if type(db.minimap) == "table" then
 		local a = db.minimap.angle
 		if type(a) == "number" and a == a and a > -1e6 and a < 1e6 then out.minimap.angle = a % 360 end
@@ -362,6 +364,7 @@ local COMMANDS = {
 	effects = "effects", efectos = "effects",
 	minimap = "minimap", minimapa = "minimap",
 	options = "options", opciones = "options",
+	bags = "bags", bolsas = "bags",
 	reset = "reset",
 }
 
