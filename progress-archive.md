@@ -22,3 +22,28 @@
 **Summary**: Created the ForeverTouch project in /home/dark/Project/ForeverTouch: moved the addon, tests and DroidDeck profile out of the launcher repo, added init.sh, deploy.sh, AGENTS.md, README and feature_list.json (F1 in_progress, F2 MaliBridge fit pending, F3 .icp pending). Initial commit 5bd0b53; launcher repo commit 7bdce90 removes it there.
 **Verified**: ForeverTouch ./init.sh OK (luac5.1 -p all Lua, test_forever_touch.lua 67/67, test_forever_touch_files.py 52/52); launcher ./init.sh OK after removal (aarch64/x86_64 -Werror builds, wtf 35/35, news 26/26, build 14/14). Earlier phone screenshot via ADB tunnel showed MaliBridge's on-screen gamepad; installed APK strings checked with aapt2. deploy.sh not run yet; in-game behaviour still unverified.
 **Completed**: none
+---
+## 2026-12-16 07:28 — ForeverTouch
+**Summary**: Re-reviewed PR #4 at 066fbdb: the 3 code findings are fixed (120x24 handle only takes taps, action buttons hidden once, row laid out only on change). The PR body phone test was not updated despite the reply; posted a follow-up comment listing the missing steps and the AGENTS.md vs HANDOFF.md contradiction.
+**Verified**: Checked out pull/4/head at 066fbdb in a temp worktree: ./init.sh OK (Lua 130/130, files 68/68, deploy 10/10); read the 65906cf..066fbdb diff; confirmed RING_COLOR is defined; gh pr view showed the body lacks the Edit Mode/queue eye steps (only the title was renamed per the timeline). Comment posted: issuecomment-7767383423. Worktree removed. Not tested in game.
+**Completed**: none
+---
+## 2026-12-16 07:32 — ForeverTouch
+**Summary**: Re-checked PR #4 (head 1d56fac: phone test body updated, AGENTS.md MaliBridge rule applied), merged it (4c2224e), synced local main, fixed CRLF working copies of Libs that broke the checksum test, and deployed the addon to the phone for the user's in-game test.
+**Verified**: ./init.sh OK on PR head in a temp worktree and on local main after re-checking out Libs (Lua 130/130, files 68/68, deploy 10/10); gh pr view: MERGED 4c2224e, GitGuardian SUCCESS; ./deploy.sh pushed 11 files; sha256 of Core.lua and Layout.lua on the phone match local. Not tested in game yet.
+**Completed**: none
+---
+## 2026-12-17 07:26 — ForeverTouch
+**Summary**: Reviewed new PRs #5 (hide action bars 2/3 and Blizzard XP bar, own XP bar as toolbar handle) and #6 (Blizzard gold ring art, round proc glow, bigger counts; stacked on #5). Posted review comments: #5 should-fix tooltip anchor and handle height; #6 must-fix square glow coming back via LibButtonGlow OnUpdate.
+**Verified**: Fetched pull/5 and pull/6 heads into temp worktrees: ./init.sh OK on both (#5 Lua 146/146, #6 Lua 168/168; files 68/68; deploy 10/10); confirmed #6 is stacked on #5; read LibActionButton lines 54-58 and 2390-2404 and LibButtonGlow lines 40-74 and 221-262 to confirm the SetAlpha-in-OnUpdate bug; computed row/ring positions with Layout.lua numbers. Comments posted (issuecomment-7802898758, -7802899368). Worktrees removed; local main in sync with origin. Nothing tested in game.
+**Completed**: none
+---
+## 2026-12-17 07:35 — ForeverTouch
+**Summary**: Re-reviewed PR #5 (5991787: tooltip above row, grey touch band, row ends at handle centre, localised XP label) and PR #6 (3e9ecd6: LibButtonGlow OnUpdate set aside while muted), merged both (9eacb4f, 1ba15ff) and deployed to the phone.
+**Verified**: ./init.sh OK on PR #5 head (Lua 151/151) and PR #6 head (Lua 173/173) in temp worktrees and on merged local main (173/173, files 68/68, deploy 10/10); read both fix diffs; gh pr view shows both MERGED; ./deploy.sh pushed 11 files and sha256 of Core.lua/Layout.lua on the phone match local. Not tested in game.
+**Completed**: none
+---
+## 2026-12-17 09:35 — ForeverTouch
+**Summary**: Reviewed PR #7 (menu row centred over XP bar with RowShift, spellCastVFX with round-masked cast fill, PreClick press feedback, /ft efectos), posted review with one minor LoC swipe note, merged (b64d157) and deployed to the phone.
+**Verified**: ./init.sh OK on PR head in temp worktree and on merged main (Lua 181/181, files 68/68, deploy 10/10); read LAB lines 165-172, 243-277, 1740-1755, 2295-2320, 2440-2530; sparse-cloned Gethe/wow-ui-source tag 1.60.1 and confirmed IsAssistedCombatAction, UNIT_SPELLCAST_RETICLE_TARGET and the casting anim template; gh pr view MERGED b64d157; deploy.sh pushed 11 files and phone sha256 of Core.lua/Layout.lua match local. Not tested in game.
+**Completed**: none

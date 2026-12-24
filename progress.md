@@ -6,6 +6,29 @@
 ## 2026-12-23 09:55 — ForeverTouch
 **Summary**: New branch claude/editor-opciones (PR 2 of the editor, user: "vamos con la interfaz y las mejoras"): the editor window gets Mover, Opciones and Avanzado tabs. Opciones: size (- +, 0.1 steps), camera stick (< > girar/orbitar/no), camera speed (- +), minimap button (Sí/No). Avanzado: round buttons (Sí/No, needs /reload), proc glow test (Sí/No), factory settings and turning the addon off (second tap confirms). /ft and the rows share setters (Options.*) and stay in step; /ft opciones opens the Opciones tab. Movers and handles only show on Mover; switching tab mid-drag puts that move back. Leftovers from PR #12 review: the menu row's tab picks its side again after Deshacer/Restablecer/escala (applyLayout), and its "Menú" label is drawn on the tab. Per-button size not included (separate PR).
 **Verified**: ./init.sh OK (Lua 331/331, files 95/95, deploy 10/10). Read ConsolePort_Config Widget/Settings/Settings.lua (Bool 253-307, Number 311-449, Select 844+) and View/Settings/Panel.lua for the row model; combat handling there only in Mover.lua:225-229 and ActionPlacer.lua:486. Not tested in game.
+## 2026-12-24 09:02 — ForeverTouch
+**Summary**: Investigated the user's 'interface error by an addon'. ForeverTouch was the only addon loaded. The logs do not hold the error; the source points to our map button opening the map from addon code in combat. Wrote the suspected cause and a fix in HANDOFF.md. Nothing merged.
+**Verified**: Phone logs of 12/23 21:20-23:20: General.log has 0 [E] lines but stops at 22:54; taint.log 22:59-23:20 has 0 blocked actions, only reads of BINDING_NAME globals; other addons' SavedVariables unchanged since 12/20. Forever 1.60.1 source: SetPassThroughButtons IsProtectedFunction, called for every pin; ZoneTextButton OnClick. The cause is not reproduced. User settings backed up.
+**Completed**: none
+---
+## 2026-12-23 22:34 — ForeverTouch
+**Summary**: The user has been playing with the #13-#15 build and asks for a tooltip on every button. Found the cause (LibActionButton tooltips disabled on purpose for touch) and wrote the spec in HANDOFF.md for the other agent. Nothing merged.
+**Verified**: Read Core.lua at 9559ae1 (LAB_CONFIG.tooltip = disabled; no tooltip code for target, bags, map) and LibActionButton OnEnter/UpdateTooltip. Phone still has 0.2.0-dev.202612231031; its General.log is empty (0 bytes, 21:20), so this session's errors could not be checked.
+**Completed**: none
+---
+## 2026-12-23 10:20 — ForeverTouch
+**Summary**: The user plays in English and wants the addon in English, so PR #14 needs no language setting. Noted on the PR and in HANDOFF.md. Still waiting for the phone test of #13, #14 and #15.
+**Verified**: User statement; Config.wtf textLocale enUS read earlier today. No code changed, nothing merged, no new in-game test.
+**Completed**: none
+---
+## 2026-12-23 10:20 — ForeverTouch
+**Summary**: Reviewed PRs #13, #14 and #15 and posted the reviews. Found that the user's client is English, so PR #14 turns the addon's texts English for them. Nothing merged; waiting for the user's test and language choice.
+**Verified**: Read the three diffs; ./init.sh OK with the three merged locally (342/342, 96/96, 13/13, 11/11); phone files match that merge by sha256 except the .toc's dev version; Config.wtf textLocale enUS; phone log 09:24-09:28: 0 [E] lines, clean exit, SavedVariables unchanged in content; PR #15 check job passed on GitHub. User settings copied to ~/ForeverTouch-backup. What the user tested in game is unknown.
+**Completed**: none
+---
+## 2026-12-23 08:44 — ForeverTouch
+**Summary**: Reviewed PRs #13, #14 and #15 and recorded the state: all open, test copy with the three on the main phone, waiting for the user's in-game test. No addon code changed.
+**Verified**: init.sh OK with the three merged in a scratch worktree (Lua 342/342, files 96/96, deploy 13/13, package 11/11); the phone's Core.lua and Locale.lua match PR #14 by md5; the zip built by package.py passes Nexus's updater test and the launcher's installer under Wine. Not tested in game; the publishing step has never run.
 **Completed**: none
 ---
 ## 2026-12-23 00:41 — ForeverTouch
@@ -129,29 +152,4 @@
 ## 2026-12-17 12:49 — ForeverTouch
 **Summary**: Reviewed PR #8 (ConsolePort-style round buttons with 7 bundled ConsolePort textures), verified art/licence against upstream and APIs against Forever 1.60.1 source, posted review, merged (64b0f30). Deploy failed: ADB tunnel refused.
 **Verified**: ./init.sh OK on PR head and merged main (Lua 208/208, files 85/85, deploy 10/10); cloned seblindfors/ConsolePort: aafe828 is tag 3.3.20, all 7 .blp sha256 match, LICENSE.md diff identical; sparse-cloned Gethe/wow-ui-source 1.60.1: FlipBook, SetDrawBling, SetUsingParentLevel, SetDesaturated, RemoveMaskTexture, template keys and reticle Setup->Show confirmed; LAB Feat_CooldownDurationObject branch confirmed. gh: MERGED 64b0f30. deploy.sh: init OK but adb connect 127.0.0.1:15555 refused, nothing pushed to the phone. Not tested in game.
-**Completed**: none
----
-## 2026-12-17 09:35 — ForeverTouch
-**Summary**: Reviewed PR #7 (menu row centred over XP bar with RowShift, spellCastVFX with round-masked cast fill, PreClick press feedback, /ft efectos), posted review with one minor LoC swipe note, merged (b64d157) and deployed to the phone.
-**Verified**: ./init.sh OK on PR head in temp worktree and on merged main (Lua 181/181, files 68/68, deploy 10/10); read LAB lines 165-172, 243-277, 1740-1755, 2295-2320, 2440-2530; sparse-cloned Gethe/wow-ui-source tag 1.60.1 and confirmed IsAssistedCombatAction, UNIT_SPELLCAST_RETICLE_TARGET and the casting anim template; gh pr view MERGED b64d157; deploy.sh pushed 11 files and phone sha256 of Core.lua/Layout.lua match local. Not tested in game.
-**Completed**: none
----
-## 2026-12-17 07:35 — ForeverTouch
-**Summary**: Re-reviewed PR #5 (5991787: tooltip above row, grey touch band, row ends at handle centre, localised XP label) and PR #6 (3e9ecd6: LibButtonGlow OnUpdate set aside while muted), merged both (9eacb4f, 1ba15ff) and deployed to the phone.
-**Verified**: ./init.sh OK on PR #5 head (Lua 151/151) and PR #6 head (Lua 173/173) in temp worktrees and on merged local main (173/173, files 68/68, deploy 10/10); read both fix diffs; gh pr view shows both MERGED; ./deploy.sh pushed 11 files and sha256 of Core.lua/Layout.lua on the phone match local. Not tested in game.
-**Completed**: none
----
-## 2026-12-17 07:26 — ForeverTouch
-**Summary**: Reviewed new PRs #5 (hide action bars 2/3 and Blizzard XP bar, own XP bar as toolbar handle) and #6 (Blizzard gold ring art, round proc glow, bigger counts; stacked on #5). Posted review comments: #5 should-fix tooltip anchor and handle height; #6 must-fix square glow coming back via LibButtonGlow OnUpdate.
-**Verified**: Fetched pull/5 and pull/6 heads into temp worktrees: ./init.sh OK on both (#5 Lua 146/146, #6 Lua 168/168; files 68/68; deploy 10/10); confirmed #6 is stacked on #5; read LibActionButton lines 54-58 and 2390-2404 and LibButtonGlow lines 40-74 and 221-262 to confirm the SetAlpha-in-OnUpdate bug; computed row/ring positions with Layout.lua numbers. Comments posted (issuecomment-7802898758, -7802899368). Worktrees removed; local main in sync with origin. Nothing tested in game.
-**Completed**: none
----
-## 2026-12-16 07:32 — ForeverTouch
-**Summary**: Re-checked PR #4 (head 1d56fac: phone test body updated, AGENTS.md MaliBridge rule applied), merged it (4c2224e), synced local main, fixed CRLF working copies of Libs that broke the checksum test, and deployed the addon to the phone for the user's in-game test.
-**Verified**: ./init.sh OK on PR head in a temp worktree and on local main after re-checking out Libs (Lua 130/130, files 68/68, deploy 10/10); gh pr view: MERGED 4c2224e, GitGuardian SUCCESS; ./deploy.sh pushed 11 files; sha256 of Core.lua and Layout.lua on the phone match local. Not tested in game yet.
-**Completed**: none
----
-## 2026-12-16 07:28 — ForeverTouch
-**Summary**: Re-reviewed PR #4 at 066fbdb: the 3 code findings are fixed (120x24 handle only takes taps, action buttons hidden once, row laid out only on change). The PR body phone test was not updated despite the reply; posted a follow-up comment listing the missing steps and the AGENTS.md vs HANDOFF.md contradiction.
-**Verified**: Checked out pull/4/head at 066fbdb in a temp worktree: ./init.sh OK (Lua 130/130, files 68/68, deploy 10/10); read the 65906cf..066fbdb diff; confirmed RING_COLOR is defined; gh pr view showed the body lacks the Edit Mode/queue eye steps (only the title was renamed per the timeline). Comment posted: issuecomment-7767383423. Worktree removed. Not tested in game.
 **Completed**: none
