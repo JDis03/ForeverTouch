@@ -24,7 +24,29 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   controller) needs a full-screen screenshot with the controls visible. F3 (DroidDeck .icp) is
   pending.
 
-### Next: a tooltip on every button (new branch and PR, after #13 and #14 are merged)
+### Next, first: open the map and the bags with Blizzard's own code (before publishing #15)
+
+- User report, 2026-12-24: an interface error blamed on an addon, exact text and moment unknown.
+  ForeverTouch was the only addon loaded (nothing else has written SavedVariables since 12-20).
+- Logs: no Lua errors up to 22:54, where General.log stops (the game ran until 23:20). taintLog was
+  on from about 22:59 to 23:20 and shows no blocked action. So the cause is not confirmed.
+- Main suspect, from the 1.60.1 source: `ForeverTouchMap` calls `ToggleWorldMap()` from our code.
+  Every map pin then calls `SetPassThroughButtons` (Blizzard_MapCanvas.lua:331,
+  MapCanvas_DataProviderBase.lua:288-300), a protected function, so opening the map in combat
+  should be blocked and blamed on us. To confirm: `/console taintLog 2`, then open the map in combat.
+- `ForeverTouchBags` calls `ToggleAllBags()` the same way. It may taint the item buttons; not checked.
+- Suggested fix: make both `SecureActionButtonTemplate` buttons with `type = "click"`. The map's
+  `clickbutton` can be `MinimapCluster.ZoneTextButton`, whose OnClick only calls `ToggleWorldMap()`
+  (Mainline/Minimap.lua:110-112). For the bags, a plain click on `MainMenuBarBackpackButton`
+  only toggles the backpack (`ToggleBag`, MainMenuBarBagButtons.lua:69-83), not all the bags, so
+  check that it is enough or find another secure way. Another way is Blizzard's bindings TOGGLEWORLDMAP and
+  OPENALLBAGS, which ConsolePort uses.
+- The row then holds protected buttons: `placeUtility()` in `Options.resetAll` runs at once today
+  and must wait for the end of combat (`outOfCombat`), as `placeRing` does.
+- Tests: neither button calls the globals from our code; `/ft reset` in combat makes no protected
+  call. Then test on the phone, in and out of combat, with taintLog on.
+
+### Next, second: a tooltip on every button (new branch and PR, after #13 and #14 are merged)
 
 User request, 2026-12-23: "le falta el tooltip a cada boton". The two editor fixes that were listed
 here are in #13.
