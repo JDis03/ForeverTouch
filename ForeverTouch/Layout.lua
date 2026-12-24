@@ -32,6 +32,7 @@ Layout.DEFAULTS = {
 	buttons = {},         -- ring buttons the player moved: slot (1-12) or "target" -> { x, y } from the main button
 	utilityButtons = {},  -- bags, map, menu moved one by one: key -> { x, y } from its place in the row
 	minimap = { angle = 200, hide = false }, -- the round button on the minimap's edge (degrees, 0 = right)
+	tooltips = "nocombat", -- a button's tooltip: "off", "nocombat" (out of combat only) or "always"
 }
 
 -- The utility row's buttons, left to right, as keys of utilityButtons.
@@ -92,6 +93,7 @@ function Layout.Normalize(db)
 	if type(db.round) == "boolean" then out.round = db.round end
 	if type(db.scale) == "number" and db.scale == db.scale then out.scale = clamp(db.scale, Layout.SCALE_MIN, Layout.SCALE_MAX) end
 	if db.camera == "turn" or db.camera == "orbit" or db.camera == "off" then out.camera = db.camera end
+	if db.tooltips == "off" or db.tooltips == "nocombat" or db.tooltips == "always" then out.tooltips = db.tooltips end
 	if type(db.cameraSpeed) == "number" and db.cameraSpeed == db.cameraSpeed then
 		out.cameraSpeed = clamp(db.cameraSpeed, Layout.SPEED_MIN, Layout.SPEED_MAX)
 	end
@@ -188,6 +190,9 @@ function Layout.EditorHeight(rows)
 	return Layout.EDITOR_TOP + (rows or 0) * Layout.EDITOR_ROW_H + Layout.EDITOR_BOTTOM
 end
 Layout.EDITOR_H = Layout.EditorHeight(0)
+-- Tooltips: shown for this many seconds after a touch, beside the button's group with this gap.
+Layout.TIP_TIME, Layout.TIP_GAP = 3, 8
+Layout.TIP_MODES = { "off", "nocombat", "always" }
 -- Steps for the - and + buttons of the Opciones tab.
 Layout.SCALE_STEP, Layout.SPEED_STEP = 0.1, 0.1
 -- One step from the current value within [lo, hi], kept to two decimals so repeated taps do not

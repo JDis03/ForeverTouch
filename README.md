@@ -49,6 +49,9 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
   `/ft mover` also moves the toolbar ("Menú y bolsas").
   Every command also has an English name: `/ft edit`, `/ft lock`, `/ft options`, `/ft scale`,
   `/ft camera turn|orbit|off`, `/ft speed`, `/ft round`, `/ft effects`, `/ft minimap`.
+- Tooltips: touching a button shows its spell or item (target, bags and map show their name) for
+  3 seconds, beside the ring and away from the finger. Out of combat only by default; the Options
+  tab sets off / out of combat / always.
 - Language: the texts follow the game client's language (`Locale.lua`): Spanish for esES and esMX,
   English for every other client, and English for any text a language lacks.
 - With WoW's "Lock Action Bars" option on, hold Shift while dragging a spell off a button to
