@@ -1,3 +1,8 @@
+## 2026-12-23 22:34 — ForeverTouch
+**Summary**: The user has been playing with the #13-#15 build and asks for a tooltip on every button. Found the cause (LibActionButton tooltips disabled on purpose for touch) and wrote the spec in HANDOFF.md for the other agent. Nothing merged.
+**Verified**: Read Core.lua at 9559ae1 (LAB_CONFIG.tooltip = disabled; no tooltip code for target, bags, map) and LibActionButton OnEnter/UpdateTooltip. Phone still has 0.2.0-dev.202612231031; its General.log is empty (0 bytes, 21:20), so this session's errors could not be checked.
+**Completed**: none
+---
 ## 2026-12-23 10:20 — ForeverTouch
 **Summary**: The user plays in English and wants the addon in English, so PR #14 needs no language setting. Noted on the PR and in HANDOFF.md. Still waiting for the phone test of #13, #14 and #15.
 **Verified**: User statement; Config.wtf textLocale enUS read earlier today. No code changed, nothing merged, no new in-game test.
@@ -139,9 +144,4 @@
 ## 2026-12-17 09:35 — ForeverTouch
 **Summary**: Reviewed PR #7 (menu row centred over XP bar with RowShift, spellCastVFX with round-masked cast fill, PreClick press feedback, /ft efectos), posted review with one minor LoC swipe note, merged (b64d157) and deployed to the phone.
 **Verified**: ./init.sh OK on PR head in temp worktree and on merged main (Lua 181/181, files 68/68, deploy 10/10); read LAB lines 165-172, 243-277, 1740-1755, 2295-2320, 2440-2530; sparse-cloned Gethe/wow-ui-source tag 1.60.1 and confirmed IsAssistedCombatAction, UNIT_SPELLCAST_RETICLE_TARGET and the casting anim template; gh pr view MERGED b64d157; deploy.sh pushed 11 files and phone sha256 of Core.lua/Layout.lua match local. Not tested in game.
-**Completed**: none
----
-## 2026-12-17 07:35 — ForeverTouch
-**Summary**: Re-reviewed PR #5 (5991787: tooltip above row, grey touch band, row ends at handle centre, localised XP label) and PR #6 (3e9ecd6: LibButtonGlow OnUpdate set aside while muted), merged both (9eacb4f, 1ba15ff) and deployed to the phone.
-**Verified**: ./init.sh OK on PR #5 head (Lua 151/151) and PR #6 head (Lua 173/173) in temp worktrees and on merged local main (173/173, files 68/68, deploy 10/10); read both fix diffs; gh pr view shows both MERGED; ./deploy.sh pushed 11 files and sha256 of Core.lua/Layout.lua on the phone match local. Not tested in game.
 **Completed**: none

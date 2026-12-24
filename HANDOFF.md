@@ -24,14 +24,29 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   controller) needs a full-screen screenshot with the controls visible. F3 (DroidDeck .icp) is
   pending.
 
-### Next: small editor fixes (new branch and PR from `main`)
+### Next: a tooltip on every button (new branch and PR, after #13 and #14 are merged)
 
-- The menu row's tab: `placeTab()` runs when the editor opens and after a drag, but not after
-  "Deshacer", "Restablecer" or `/ft escala`. A row dragged down from the top of the screen and then
-  undone leaves the tab above the screen edge until the editor is reopened. Calling it from
-  `applyLayout` while the editor is open would cover all three. Add a test.
-- The tab's "Menú" text belongs to the mover (frame level 10) but sits over the tab (level 60), so
-  the tab's green should dim it. Create the text on the tab.
+User request, 2026-12-23: "le falta el tooltip a cada boton". The two editor fixes that were listed
+here are in #13.
+
+- Today: `LAB_CONFIG.tooltip = "disabled"` in Core.lua, on purpose. A tap leaves the cursor on the
+  button, so a normal tooltip would stay open. The target, bags and map buttons have none either.
+- Wanted: touching or hovering a button shows its tooltip, and it hides by itself after about 3
+  seconds, on `OnLeave`, or when combat starts. Out of combat only by default. A row in the Options
+  tab picks off / out of combat / always, saved and checked in `Layout.Normalize`, with texts in
+  both languages.
+- The 12 ring buttons show their spell or item (`button:SetTooltip()`; nothing for an empty slot).
+  Target, bags and map show their name. The game menu button already has Blizzard's own tooltip:
+  hide that one after the same time too.
+- Place: not over the ring or under the finger. LibActionButton's `UpdateTooltip` uses the game's
+  default corner when the `UberTooltips` CVar is 1, and that is the bottom right, where the ring is.
+  Anchor it on our own, clear of the ring and on screen wherever the ring was moved.
+- Keep LibActionButton's own tooltip disabled and do not make the button the tooltip's owner:
+  the library calls `UpdateTooltip` for a button that owns GameTooltip, which moves it back to the
+  default corner. Use one of our frames as the owner and hide the tooltip only while we own it.
+- Do not change the bundled library. No tooltips from the ring while the editor is open.
+- Tests: shows and hides after the time; a second button restarts the time; empty slot; combat; the
+  three modes; another owner's tooltip is left alone; the tooltip does not overlap the ring.
 
 ### Earlier
 
