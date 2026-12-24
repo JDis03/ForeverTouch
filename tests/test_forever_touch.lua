@@ -108,7 +108,9 @@ local tx1, ty1 = L.ButtonOffset(nil, "target")
 check(tx1 == tx0 and ty1 == ty0 and select(1, L.ButtonOffset({ [7] = { x = 3, y = 4 } }, 7)) == 3, "target default and saved offsets")
 check(L.Snap(11) == 8 and L.Snap(12) == 16 and L.Snap(-13) == -16 and L.Snap(5, 10) == 10, "editor grid snap")
 check(L.StepValue(0.8, 1, 0.1, 0.6, 1.8) == 0.9 and L.StepValue(1.8, 1, 0.1, 0.6, 1.8) == 1.8
-	and L.StepValue(0.6, -1, 0.1, 0.6, 1.8) == 0.6 and L.StepValue(1.23, 1, 0.1, 0.6, 1.8) == 1.3, "option steps round and stop at the limits")
+	and L.StepValue(0.6, -1, 0.1, 0.6, 1.8) == 0.6 and L.StepValue(1.25, 1, 0.1, 0.6, 1.8) == 1.35,
+	"option steps go from the current value and stop at the limits")
+check(L.ShortNumber(1.2) == "1.2" and L.ShortNumber(1.25) == "1.25" and L.ShortNumber(1) == "1.0", "values shown with one decimal, or two when needed")
 check(L.Cycle({ "a", "b", "c" }, "c", 1) == "a" and L.Cycle({ "a", "b", "c" }, "a", -1) == "c" and L.Cycle({ "a", "b" }, "x", 1) == "a",
 	"option lists wrap around")
 check(L.EditorHeight(4) > L.EditorHeight(0) and L.EDITOR_ROW_H >= 44 and L.EDITOR_STEP_W >= 44, "editor rows and buttons sized for a finger")
@@ -573,6 +575,9 @@ for _, bar in ipairs({ "MultiBarBottomLeft", "MultiBarBottomRight" }) do
 end
 blizz("Frame", "StatusTrackingBarManager", env.UIParent, 800, 14)
 blizz("Frame", "Minimap", env.UIParent, 140, 140)
+-- The zone name button over the minimap (MinimapCluster.ZoneTextButton), which opens the world map.
+blizz("Frame", "MinimapCluster", env.UIParent, 256, 256)
+env.MinimapCluster.ZoneTextButton = blizz("Button", nil, env.MinimapCluster, 152, 23)
 env.Minimap._rect = { 1500, 600, 140, 140 }
 blizz("Frame", "MainStatusTrackingBarContainer", env.StatusTrackingBarManager, 800, 14)
 blizz("Frame", "SecondaryStatusTrackingBarContainer", env.StatusTrackingBarManager, 800, 14)
@@ -610,7 +615,7 @@ env.UpdateMicroButtonsParent = function(parent)
 end
 
 local coreNs = { Layout = L, Locale = Loc }
-env.GetLocale = function() return "esES" end -- the user's client; the checks below read Spanish
+env.GetLocale = function() return "esES" end -- a Spanish client, so the checks below read Spanish (the user's own client is enUS)
 local chunk = assert(loadfile(ROOT .. "/Core.lua"))
 setfenv(chunk, env)
 chunk("ForeverTouch", coreNs)
@@ -778,7 +783,25 @@ gear.ftArt.press:Stop()
 mmb._scripts.OnMouseDown(mmb)
 check(gear.ftArt.press:IsPlaying(), "a tap on it makes the gear's ring spring")
 gear.ftArt.press:Stop()
-check(env.ForeverTouchBags._scripts.OnClick ~= nil and env.ForeverTouchMap._scripts.OnClick ~= nil, "bags and map buttons")
+-- Bags and map open Blizzard's windows through Blizzard's own buttons, with a secure click, so no
+-- addon code opens the world map (its pins call a protected function) or the bags.
+local bagsB, mapB = env.ForeverTouchBags, env.ForeverTouchMap
+check(bagsB._protected and bagsB._attrs.type == "click"
+	and bagsB._attrs.clickbutton == env.MainMenuBarBackpackButton and bagsB._scripts.OnClick == nil,
+	"bags button: a secure click on Blizzard's backpack button")
+check(mapB._protected and mapB._attrs.type == "click"
+	and mapB._attrs.clickbutton == env.MinimapCluster.ZoneTextButton and mapB._scripts.OnClick == nil,
+	"map button: a secure click on the minimap's zone button, which opens the world map")
+do
+	local f = assert(io.open(ROOT .. "/Core.lua"))
+	local src = f:read("*a"):gsub("%-%-[^\n]*", "")
+	f:close()
+	local direct = 0
+	for _ in src:gmatch("ToggleWorldMap%(%)") do direct = direct + 1 end
+	local bagsDirect = 0
+	for _ in src:gmatch("ToggleAllBags%(%)") do bagsDirect = bagsDirect + 1 end
+	check(direct == 1 and bagsDirect == 1, "ToggleWorldMap and ToggleAllBags appear only in the fallback for a missing Blizzard button")
+end
 
 -- Blizzard bars and the menu/bags toolbar.
 local strip, zone = env.ForeverTouchToolbarMenu, env.ForeverTouchToolbar
@@ -1208,7 +1231,8 @@ check(not a1.glow._shown and fx.button._text == "No", "/ft efectos turns it off 
 local resetRow = rowNamed("Valores de fábrica")
 slash("escala 1,2")
 tap(resetRow.button)
-check(near(env.ForeverTouchDB.scale, 1.2) and resetRow.button._text:find("Seguro", 1, true), "first tap only asks")
+check(near(env.ForeverTouchDB.scale, 1.2) and resetRow.button._text:find("Seguro", 1, true)
+	and calls.chat[#calls.chat]:find(Loc.esES.RESET_WARNING, 1, true) ~= nil, "first tap only asks, and warns that the places are erased too")
 tap(resetRow.button)
 check(env.ForeverTouchDB.scale == L.DEFAULTS.scale and env.ForeverTouchDB.enabled == true and resetRow.button._text == "Restablecer todo",
 	"second tap restores the factory settings, keeps the addon on")
@@ -1248,6 +1272,29 @@ env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
 slash("on")
 slash("velocidad 2"); slash("escala 0,8")
 slash("mover")
+end
+-- The menu row holds secure buttons now, so it is protected in combat: /ft reset there changes
+-- nothing protected and places the row's buttons when combat ends.
+do
+	env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
+	check(env.ForeverTouchUtility:IsProtected(), "the menu row is protected (it holds secure buttons)")
+	env.ForeverTouchDB.utilityButtons.map = { x = 40, y = 8 }
+	local saved = L.Copy(env.ForeverTouchDB)
+	local mapB = env.ForeverTouchMap
+	local function mapPlace() local q = mapB._points[#mapB._points]; return q[4], q[5] end
+	local pts = mapB._points -- ClearAllPoints gives the mock a new table
+	inCombat = true
+	local pc = calls.protectedInCombat
+	slash("reset")
+	check(calls.protectedInCombat == pc and mapB._points == pts, "/ft reset in combat makes no protected call and leaves the row alone")
+	inCombat = false
+	fire("PLAYER_REGEN_ENABLED")
+	local ax, ay = mapPlace()
+	check(mapB._points ~= pts and ax == L.UTILITY_SIZE + L.UTILITY_GAP and ay == 0, "the map button is placed after combat")
+	for k in pairs(env.ForeverTouchDB) do env.ForeverTouchDB[k] = nil end
+	for k, v in pairs(saved) do env.ForeverTouchDB[k] = v end
+	env.ForeverTouchDB.utilityButtons.map = nil
+	slash("mover")
 end
 -- Listo closes it and says how the places are kept; Blizzard's AddOn button opens and closes it.
 env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)

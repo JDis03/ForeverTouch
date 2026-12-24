@@ -629,14 +629,6 @@ local function utilityButton(key, name, texture, setup)
 	return button
 end
 
-local function plain(fn)
-	return function(name)
-		local b = CreateFrame("Button", name, utility)
-		b:SetScript("OnClick", function() pcall(fn) end)
-		return b
-	end
-end
-
 -- The game menu button. The game menu is only opened by Blizzard's own code: opened by an addon,
 -- the menu builds its buttons from addon code and the game then blocks Log Out and Exit Game
 -- (Blizzard_GameMenu GameMenuFrame.lua, OnShow -> InitButtons). So Blizzard's game menu button
@@ -687,15 +679,54 @@ local function buildMenuButton()
 	end
 end
 
+-- The bags and map buttons open Blizzard's windows through Blizzard's own buttons, with a secure
+-- "click" (SecureTemplates.lua SECURE_ACTIONS.click: delegate:Click(button)), so the window opens
+-- from Blizzard's code and not ours. Opened from addon code, the world map's pins run tainted and
+-- call SetPassThroughButtons, a protected function (SimpleScriptRegionAPIDocumentation.lua:665-667;
+-- Blizzard_MapCanvas.lua AcquirePin -> CheckMouseButtonPassthrough, MapCanvas_DataProviderBase.lua
+-- :288-300), which the game blocks in combat and blames on the addon. ConsolePort opens both
+-- through the game's key bindings (TOGGLEWORLDMAP, OPENALLBAGS: ConsolePort/Model/Game/
+-- Bindings.lua:135-138), which also run Blizzard's code.
+-- Map: the zone name button over the minimap, whose OnClick only calls ToggleWorldMap()
+-- (Blizzard_Minimap/Mainline/Minimap.lua:110-112). Bags: the backpack button, whose click toggles
+-- the backpack (MainMenuBarBagButtons.lua BagSlotOnClick -> ToggleBag(0); with combined bags that
+-- is every bag, and Bagnon replaces the backpack window with its own).
+local function secureClick(getDelegate, fallback)
+	return function(name)
+		local b = CreateFrame("Button", name, utility, "SecureActionButtonTemplate")
+		b:RegisterForClicks("AnyUp", "AnyDown")
+		local delegate = getDelegate()
+		if delegate then
+			b:SetAttribute("type", "click")
+			b:SetAttribute("clickbutton", delegate)
+		else
+			-- Blizzard's button is missing (another addon removed it): open it from here, out of
+			-- combat only, where nothing is blocked.
+			b:SetScript("OnClick", function()
+				if InCombatLockdown() then say(L.OUT_OF_COMBAT_ONLY) else pcall(fallback) end
+			end)
+		end
+		return b
+	end
+end
+
+local function zoneButton()
+	return _G.MinimapCluster and _G.MinimapCluster.ZoneTextButton
+end
+
+local function backpackButton()
+	return _G.MainMenuBarBackpackButton
+end
+
 local function buildUtility()
 	utility = CreateFrame("Frame", "ForeverTouchUtility", UIParent)
 	utility:SetMovable(true)
 	utility:SetClampedToScreen(true)
 	utility:SetSize(Layout.UtilitySize())
 	utilityButton("bags", "ForeverTouchBags", CP_ART.bags,
-		plain(function() if ToggleAllBags then ToggleAllBags() else OpenAllBags() end end))
+		secureClick(backpackButton, function() if ToggleAllBags then ToggleAllBags() else OpenAllBags() end end))
 	utilityButton("map", "ForeverTouchMap", CP_ART.map,
-		plain(function() ToggleWorldMap() end))
+		secureClick(zoneButton, function() ToggleWorldMap() end))
 	buildMenuButton()
 end
 
@@ -1488,7 +1519,7 @@ local function toggleRow(tab, index, label, get, set)
 end
 
 -- An action that cannot be undone from the window: the first tap asks, the second one does it.
-local function actionRow(tab, index, label, buttonLabel, run)
+local function actionRow(tab, index, label, buttonLabel, run, warning)
 	local row = optionRow(tab, index, label)
 	row.button = rowButton(row, buttonLabel, 168, 0, function()
 		if row.armed then
@@ -1497,6 +1528,7 @@ local function actionRow(tab, index, label, buttonLabel, run)
 		else
 			row.armed = true
 			row.button:SetText(L.CONFIRM)
+			if warning then say(warning) end
 		end
 	end)
 	row.refresh = function()
@@ -1509,20 +1541,20 @@ end
 local function buildOptionRows()
 	stepperRow("options", 1, L.ROW_SIZE, "-", "+", function(dir)
 		Options.setScale(Layout.StepValue(db.scale, dir, Layout.SCALE_STEP, Layout.SCALE_MIN, Layout.SCALE_MAX))
-	end, function() return ("%.1f"):format(db.scale) end)
+	end, function() return Layout.ShortNumber(db.scale) end)
 	stepperRow("options", 2, L.ROW_CAMERA, "<", ">", function(dir)
 		Options.setCamera(Layout.Cycle(CAMERA_MODES, db.camera, dir))
 	end, function() return CAMERA_LABELS[db.camera] or db.camera end)
 	stepperRow("options", 3, L.ROW_SPEED, "-", "+", function(dir)
 		Options.setSpeed(Layout.StepValue(db.cameraSpeed, dir, Layout.SPEED_STEP, Layout.SPEED_MIN, Layout.SPEED_MAX))
-	end, function() return ("%.1f"):format(db.cameraSpeed) end)
+	end, function() return Layout.ShortNumber(db.cameraSpeed) end)
 	toggleRow("options", 4, L.ROW_MINIMAP,
 		function() return not db.minimap.hide end, function(on) Options.setMinimapHidden(not on) end)
 	toggleRow("advanced", 1, L.ROW_ROUND,
 		function() return db.round end, function(on) Options.setRound(on) end)
 	toggleRow("advanced", 2, L.ROW_EFFECTS,
 		function() return effectsShown end, function(on) Options.setEffects(on) end)
-	actionRow("advanced", 3, L.ROW_RESET, L.BUTTON_RESET_ALL, function() Options.resetAll() end)
+	actionRow("advanced", 3, L.ROW_RESET, L.BUTTON_RESET_ALL, function() Options.resetAll() end, L.RESET_WARNING)
 	actionRow("advanced", 4, L.ROW_OFF, L.BUTTON_OFF, function() Options.setEnabled(false) end)
 end
 
@@ -1819,7 +1851,8 @@ function Options.resetAll()
 	db.enabled = enabled
 	undo = {}
 	outOfCombat("ring", placeRing, true)
-	placeUtility()
+	-- The row holds secure buttons (bags, map), so it is protected in combat like the ring.
+	outOfCombat("utility", placeUtility, true)
 	placeMinimapButton()
 	applyLayout(); applyBindings()
 	if unlocked then sizeHandles() end

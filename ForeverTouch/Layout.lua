@@ -190,10 +190,16 @@ end
 Layout.EDITOR_H = Layout.EditorHeight(0)
 -- Steps for the - and + buttons of the Opciones tab.
 Layout.SCALE_STEP, Layout.SPEED_STEP = 0.1, 0.1
--- One step of a value within [lo, hi], rounded to the step so repeated taps do not drift.
+-- One step from the current value within [lo, hi], kept to two decimals so repeated taps do not
+-- drift (1.25 and + gives 1.35, as /ft escala 1.25 left it).
 function Layout.StepValue(v, delta, step, lo, hi)
-	local n = math.floor(v / step + 0.5) + delta
-	return Layout.Clamp(tonumber(("%.2f"):format(n * step)), lo, hi)
+	return Layout.Clamp(tonumber(("%.2f"):format(v + delta * step)), lo, hi)
+end
+-- A value with one decimal, or two when it has them (1.2, 1.25).
+function Layout.ShortNumber(v)
+	local s = ("%.2f"):format(v)
+	if s:sub(-1) == "0" then s = s:sub(1, -2) end
+	return s
 end
 -- The next item of a list after current (dir 1) or before it (dir -1), wrapping around.
 function Layout.Cycle(list, current, dir)
