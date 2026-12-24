@@ -47,5 +47,9 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
 - Commands (`/ft` or `/forevertouch`): `/ft` (help), `/ft on`, `/ft off`, `/ft mover`, `/ft fijar`,
   `/ft escala 1.2`, `/ft camara girar|orbitar|off`, `/ft velocidad 1.5`, `/ft redondo off`, `/ft efectos`, `/ft reset`.
   `/ft mover` also moves the toolbar ("Menú y bolsas").
+  Every command also has an English name: `/ft edit`, `/ft lock`, `/ft options`, `/ft scale`,
+  `/ft camera turn|orbit|off`, `/ft speed`, `/ft round`, `/ft effects`, `/ft minimap`.
+- Language: the texts follow the game client's language (`Locale.lua`): Spanish for esES and esMX,
+  English for every other client, and English for any text a language lacks.
 - With WoW's "Lock Action Bars" option on, hold Shift while dragging a spell off a button to
   remove it (WoW's pick-up modifier).

@@ -21,6 +21,54 @@ load("Layout.lua", ns)
 local L = ns.Layout
 check(L ~= nil, "Layout loaded")
 
+-- Locale ------------------------------------------------------------------------
+load("Locale.lua", ns)
+local Loc = ns.Locale
+check(Loc and Loc.enUS and Loc.esES, "Locale loaded")
+do
+local function specs(s)
+	local out = {}
+	for spec in s:gmatch("%%[%d%.]*[sdf]") do out[#out + 1] = spec end
+	return table.concat(out, ",")
+end
+local missingEs, missingEn, badSpec = {}, {}, {}
+for k, v in pairs(Loc.enUS) do
+	if type(Loc.esES[k]) ~= "string" or Loc.esES[k] == "" then missingEs[#missingEs + 1] = k
+	elseif specs(v) ~= specs(Loc.esES[k]) then badSpec[#badSpec + 1] = k end
+end
+for k in pairs(Loc.esES) do if type(Loc.enUS[k]) ~= "string" then missingEn[#missingEn + 1] = k end end
+check(#missingEs == 0, "every English text has a Spanish one (missing: " .. table.concat(missingEs, " ") .. ")")
+check(#missingEn == 0, "every Spanish text has an English one (missing: " .. table.concat(missingEn, " ") .. ")")
+check(#badSpec == 0, "both languages use the same %s/%d/%f slots (" .. table.concat(badSpec, " ") .. ")")
+local helpOk = true
+for _, key in ipairs(Loc.HELP) do helpOk = helpOk and Loc.enUS[key] ~= nil and Loc.esES[key] ~= nil end
+check(helpOk and #Loc.HELP == 11, "help lines exist in both languages")
+check(Loc.For("esES").ROW_SIZE == Loc.esES.ROW_SIZE and Loc.For("esMX").ROW_SIZE == Loc.esES.ROW_SIZE,
+	"Spanish clients (esES, esMX) get the Spanish texts")
+check(Loc.For("enUS").ROW_SIZE == Loc.enUS.ROW_SIZE and Loc.For("deDE").ROW_SIZE == Loc.enUS.ROW_SIZE
+	and Loc.For(nil).ROW_SIZE == Loc.enUS.ROW_SIZE, "other clients get English")
+Loc.enUS.TEST_ONLY_EN = "only in English"
+check(Loc.For("esES").TEST_ONLY_EN == "only in English" and Loc.For("esES").NO_SUCH_TEXT == "NO_SUCH_TEXT",
+	"a missing text falls back to English, then to its key")
+Loc.enUS.TEST_ONLY_EN = nil
+-- Every text Core.lua asks for exists.
+do
+	local f = assert(io.open(ROOT .. "/Core.lua"))
+	local src = f:read("*a"); f:close()
+	local unknown = {}
+	for key in src:gmatch("[^%w_]L%.([%u_]+)") do
+		if not Loc.enUS[key] then unknown[#unknown + 1] = key end
+	end
+	check(#unknown == 0, "Core.lua only uses texts Locale.lua has (" .. table.concat(unknown, " ") .. ")")
+	local spanishLeft = {}
+	for line in src:gmatch("[^\n]+") do
+		local code = line:gsub("%-%-.*", "")
+		if code:find('say%("') or code:find('SetText%("') then spanishLeft[#spanishLeft + 1] = line end
+	end
+	check(#spanishLeft == 0, "no chat line or label is written in Core.lua itself")
+end
+end
+
 local d = L.Normalize(nil)
 check(d.enabled == true and d.scale == 1.0 and d.camera == "turn" and d.round == true, "defaults")
 check(d.actions ~= L.DEFAULTS.actions, "defaults are copied, not shared")
@@ -561,13 +609,15 @@ env.UpdateMicroButtonsParent = function(parent)
 	for _, name in ipairs(microOrder) do env[name]:SetParent(parent) end
 end
 
-local coreNs = { Layout = L }
+local coreNs = { Layout = L, Locale = Loc }
+env.GetLocale = function() return "esES" end -- the user's client; the checks below read Spanish
 local chunk = assert(loadfile(ROOT .. "/Core.lua"))
 setfenv(chunk, env)
 chunk("ForeverTouch", coreNs)
 
 local FT = env.ForeverTouchFrame
 check(FT and FT._scripts.OnEvent, "event frame created")
+check(env.BINDING_NAME_FOREVERTOUCH_CAMERA_UP == Loc.esES.BINDING_UP, "key binding names in the client's language")
 local fire = function(event, a1) FT._scripts.OnEvent(FT, event, a1) end
 
 -- Saved settings from an older or damaged session.
