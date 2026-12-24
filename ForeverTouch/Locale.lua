@@ -86,6 +86,17 @@ Locale.enUS = {
 	MINIMAP_HIDDEN = "minimap button hidden; /ft minimap shows it again.",
 	MINIMAP_SHOWN = "minimap button shown.",
 
+	BAGS_TITLE = "%s's bags",
+	BAGS_SIZE = "Size",
+	BAGS_COLUMNS = "Columns",
+	BAGS_ON = "all bags in one window; /ft bags again gives the game's own back.",
+	BAGS_OFF = "bags as the game shows them, the next time you open them; /ft bags again puts them in one window.",
+	BAGS_RESET = "bags back to their first size and place.",
+	BAGS_COMBAT = "that waits until combat ends.",
+	BAGS_GAMEPAD = "with the game's gamepad interface the bags stay as the game draws them.",
+	BAGS_BAGNON = "Bagnon is on, so the bags are Bagnon's.",
+	BAGS_MISSING = "can't find the game's bag window.",
+
 	HELP_ONOFF = "|cffffff00/ft on|r or |cffffff00/ft off|r: show or hide the touch buttons (off reloads the interface and gives Blizzard's bars back).",
 	HELP_TOOLBAR = "Bottom: tap the experience bar (the thin golden bar at max level) to see the menu and the bags; they hide a second after you tap elsewhere.",
 	HELP_EDIT = "|cffffff00/ft edit|r (or ForeverTouch's round button on the minimap, or its entry in the AddOns button): opens the editor to drag each button; |cffffff00/ft lock|r closes it.",
@@ -96,6 +107,7 @@ Locale.enUS = {
 	HELP_SPEED = "|cffffff00/ft speed 1.5|r: camera speed.",
 	HELP_ROUND = "|cffffff00/ft round on|r or |cffffff00off|r: round or square buttons (with /reload).",
 	HELP_EFFECTS = "|cffffff00/ft effects|r: shows or hides the proc glow on every button, to see it without waiting for a proc.",
+	HELP_BAGS = "|cffffff00/ft bags|r: all bags in one window, or the game's own; drag its title to move it, and its gear changes the size; |cffffff00/ft bags reset|r: its first size and place.",
 	HELP_RESET = "|cffffff00/ft reset|r: back to the factory place and size.",
 }
 
@@ -173,6 +185,17 @@ Locale.esES = {
 	MINIMAP_HIDDEN = "botón del minimapa oculto; /ft minimapa lo vuelve a mostrar.",
 	MINIMAP_SHOWN = "botón del minimapa visible.",
 
+	BAGS_TITLE = "Bolsas de %s",
+	BAGS_SIZE = "Tamaño",
+	BAGS_COLUMNS = "Columnas",
+	BAGS_ON = "todas las bolsas en una ventana; /ft bolsas otra vez devuelve las del juego.",
+	BAGS_OFF = "bolsas como las muestra el juego, la próxima vez que las abras; /ft bolsas otra vez las junta en una ventana.",
+	BAGS_RESET = "bolsas con el tamaño y el sitio del principio.",
+	BAGS_COMBAT = "eso espera a que termine el combate.",
+	BAGS_GAMEPAD = "con la interfaz de mando del juego, las bolsas se quedan como las dibuja el juego.",
+	BAGS_BAGNON = "Bagnon está activo, así que las bolsas son las de Bagnon.",
+	BAGS_MISSING = "no encuentro la ventana de bolsas del juego.",
+
 	HELP_ONOFF = "|cffffff00/ft on|r o |cffffff00/ft off|r: mostrar u ocultar los botones táctiles (off recarga la interfaz y devuelve las barras de Blizzard).",
 	HELP_TOOLBAR = "Abajo: toca la barra de experiencia (la barrita dorada al nivel máximo) para ver el menú y las bolsas; se esconden un segundo después de tocar fuera.",
 	HELP_EDIT = "|cffffff00/ft mover|r (o el botón redondo de ForeverTouch en el minimapa, o su entrada en el botón de AddOns): abre el editor para arrastrar cada botón; |cffffff00/ft fijar|r lo cierra.",
@@ -183,6 +206,7 @@ Locale.esES = {
 	HELP_SPEED = "|cffffff00/ft velocidad 1.5|r: velocidad de la cámara.",
 	HELP_ROUND = "|cffffff00/ft redondo on|r u |cffffff00off|r: botones redondos o cuadrados (con /reload).",
 	HELP_EFFECTS = "|cffffff00/ft efectos|r: muestra u oculta el brillo de proc en todos los botones, para verlo sin esperar un proc.",
+	HELP_BAGS = "|cffffff00/ft bolsas|r: todas las bolsas en una ventana, o las del juego; arrastra su título para moverla, y su engranaje cambia el tamaño; |cffffff00/ft bolsas reset|r: su tamaño y su sitio del principio.",
 	HELP_RESET = "|cffffff00/ft reset|r: volver a la posición y el tamaño de fábrica.",
 }
 
@@ -192,7 +216,7 @@ Locale.ALIASES = { esMX = "esES" }
 
 -- The help lines, in the order /ft shows them.
 Locale.HELP = { "HELP_ONOFF", "HELP_TOOLBAR", "HELP_EDIT", "HELP_MINIMAP", "HELP_OPTIONS", "HELP_SCALE",
-	"HELP_CAMERA", "HELP_SPEED", "HELP_ROUND", "HELP_EFFECTS", "HELP_RESET" }
+	"HELP_CAMERA", "HELP_SPEED", "HELP_ROUND", "HELP_EFFECTS", "HELP_BAGS", "HELP_RESET" }
 
 -- The texts for a client language: its own, then English, then the key itself, so a missing
 -- text never shows as nothing.

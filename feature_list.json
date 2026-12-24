@@ -26,6 +26,12 @@
       "name": "Controls profile (.icp) for DroidDeck 0.7+ (extras/ForeverTouch-DroidDeck.icp)",
       "status": "pending",
       "notes": "MaliBridge 0.5.7 can import it: Diseños guardados... > Importar (read in the malibridge-v0.5.7 branch). Not tested yet."
+    },
+    {
+      "id": "F4-bags",
+      "name": "Every bag in one window like Bagnon's (own code, Blizzard's combined bag window laid out again): 10 columns, free slots per bag, leave a bag out, search, sort, money, size and columns, movable, tinted special bags, /ft bags and /ft bags reset",
+      "status": "in_progress",
+      "verification": "Offline: init.sh (tests/test_bags.lua against a strict mock of Blizzard's window). Not tested in game: look, touch, use and drag in and out of combat, no blocked actions with taintLog on."
     }
   ]
 }
