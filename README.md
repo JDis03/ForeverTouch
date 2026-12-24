@@ -48,7 +48,8 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
   free slots (tap a bag to leave it out; drop an item on it to put it there), sort, search, sizes
   (the gear) and close. Drag the title to move the window; it opens beside the ring until you do.
   Special bags' free slots are tinted. `/ft bags` goes back to the game's own bags (and again
-  returns), `/ft bags reset` restores its place and size. The bank keeps Blizzard's window. With
+  returns), `/ft bags reset` restores its place and size. The editor window's Bags tab (`/ft opciones`,
+  then Bags) has the same settings: on/off, size, columns, the row of bags and reset. The bank keeps Blizzard's window. With
   Bagnon on, or in the game's gamepad interface, ForeverTouch leaves the bags alone.
 - Camera: the arrow keys (MaliBridge's D-pad with "Controller as mouse and keyboard" on).
   `/ft camara girar`: left/right turn the character and up/down tilt the camera;

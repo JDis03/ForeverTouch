@@ -1533,7 +1533,7 @@ local Options = {}        -- the setters, shared with /ft (defined with the slas
 local optionRows = {}     -- { tab = "options" | "advanced", refresh = function }
 local effectsShown = false -- /ft efectos and "Probar brillo de proc"
 local editorTab = "mover"
-local TAB_ROWS = { mover = 0, options = 5, advanced = 4 }
+local TAB_ROWS = { mover = 0, options = 5, advanced = 4, bags = 5 }
 local CAMERA_MODES = { "turn", "orbit", "off" }
 local CAMERA_LABELS = { turn = L.CAMERA_TURN, orbit = L.CAMERA_ORBIT, off = L.CAMERA_OFF }
 local TIP_LABELS = { off = L.TIP_OFF, nocombat = L.TIP_NOCOMBAT, always = L.TIP_ALWAYS }
@@ -1626,6 +1626,19 @@ local function buildOptionRows()
 		function() return effectsShown end, function(on) Options.setEffects(on) end)
 	actionRow("advanced", 3, L.ROW_RESET, L.BUTTON_RESET_ALL, function() Options.resetAll() end, L.RESET_WARNING)
 	actionRow("advanced", 4, L.ROW_OFF, L.BUTTON_OFF, function() Options.setEnabled(false) end)
+	-- The bag window's settings (Bags.lua): the same values as its own gear and /ft bags.
+	local Bags = ns.Bags
+	toggleRow("bags", 1, L.ROW_BAGS_ON, function() return (Bags.Settings()) end, function(on) Bags.SetOn(on) end)
+	stepperRow("bags", 2, L.ROW_BAGS_SIZE, "-", "+", function(dir)
+		local _, scale = Bags.Settings()
+		Bags.SetScale(Layout.StepValue(scale, dir, Bags.SCALE_STEP, Bags.MIN_SCALE, Bags.MAX_SCALE))
+	end, function() return Layout.ShortNumber(select(2, Bags.Settings())) end)
+	stepperRow("bags", 3, L.BAGS_COLUMNS, "-", "+", function(dir)
+		Bags.SetColumns(select(3, Bags.Settings()) + dir)
+	end, function() return tostring(select(3, Bags.Settings())) end)
+	toggleRow("bags", 4, L.ROW_BAGS_ROW, function() return select(4, Bags.Settings()) end, function(on) Bags.SetRow(on) end)
+	actionRow("bags", 5, L.ROW_BAGS_RESET, L.BUTTON_RESET, function() Bags.Reset() end)
+	Bags.OnChange = refreshOptions
 end
 
 local function selectTab(name)
@@ -1672,12 +1685,14 @@ local function buildEditor()
 	-- Tabs, like the mockup: Mover (drag the buttons), Opciones and Avanzado.
 	editor.tabs = {}
 	local tw = Layout.EDITOR_TAB_W
-	for i, info in ipairs({ { "mover", L.TAB_MOVER, "ForeverTouchEditorTabMover" },
+	local tabList = { { "mover", L.TAB_MOVER, "ForeverTouchEditorTabMover" },
 		{ "options", L.TAB_OPTIONS, "ForeverTouchEditorTabOptions" },
-		{ "advanced", L.TAB_ADVANCED, "ForeverTouchEditorTabAdvanced" } }) do
+		{ "advanced", L.TAB_ADVANCED, "ForeverTouchEditorTabAdvanced" },
+		{ "bags", L.TAB_BAGS, "ForeverTouchEditorTabBags" } }
+	for i, info in ipairs(tabList) do
 		local b = CreateFrame("Button", info[3], editor, "UIPanelButtonTemplate")
 		b:SetSize(tw, 36)
-		b:SetPoint("TOP", editor, "TOP", (i - 2) * (tw + 8), -36)
+		b:SetPoint("TOP", editor, "TOP", (i - (#tabList + 1) / 2) * (tw + 8), -36)
 		b:SetText(info[2])
 		b:SetScript("OnClick", function() if not InCombatLockdown() then selectTab(info[1]) end end)
 		editor.tabs[info[1]] = b

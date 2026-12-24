@@ -749,6 +749,50 @@ check(sets == 0 and chat[#chat]:find(Loc.enUS.BAGS_BAGNON, 1, true), "and /ft ba
 loaded.BagBrother = nil
 clean("gamepad and Bagnon")
 
+-- Settings for the editor window's Bags tab ------------------------------------------------
+-- The tab (Core.lua) reads Bags.Settings and calls the setters; the window's own buttons tell it
+-- through Bags.OnChange, so both show the same values.
+do
+	local changes = 0
+	B.OnChange = function() changes = changes + 1 end
+	run(B.Sync)
+	openBags()
+	tap(gear)
+	local sizes2
+	for _, c in ipairs({ window:GetChildren() }) do if priv[c].owner == "addon" and #{ c:GetChildren() } == 2 then sizes2 = c end end
+	local scaleRow2, columnRow2 = sizes2:GetChildren()
+	tap(scaleRow2.more); tap(columnRow2.more); tap(rowToggle)
+	check(changes == 3, "the window's size, columns and bag row buttons tell the editor")
+	local on, scale, columns, row = B.Settings()
+	check(on == db.bags.on and near(scale, window:GetScale()) and columns == db.bags.columns and row == db.bags.row,
+		"Bags.Settings shows what is on screen")
+	run(B.SetScale, 1.5)
+	check(near(db.bags.scale, 1.5) and near(window:GetScale(), 1.5) and scaleRow2.value:GetText() == "1.5" and changes == 4,
+		"the editor's size changes the open window and its own row")
+	run(B.SetColumns, 12)
+	check(db.bags.columns == 12 and columnRow2.value:GetText() == "12" and changes == 5, "the editor's columns too")
+	run(B.SetColumns, 99)
+	check(db.bags.columns == B.MAX_COLUMNS, "columns stop at the limit")
+	run(B.SetRow, false)
+	check(db.bags.row == false and changes == 7, "the editor turns the bag row off")
+	wellLaid("set from the editor")
+	closeBags()
+	run(B.SetScale, 1.1)
+	check(near(select(2, B.Settings()), 1.1), "with the window closed the tab shows the saved size")
+	inCombat = true
+	local before = db.bags.scale
+	run(B.SetScale, 1.9)
+	check(db.bags.scale == before and chat[#chat]:find(Loc.enUS.BAGS_COMBAT, 1, true), "the editor's changes wait for the end of combat too")
+	inCombat = false
+	run(B.Reset)
+	check(db.bags.scale == 1.3 and db.bags.columns == 10 and db.bags.on and near(select(2, B.Settings()), 1.3), "reset from the editor")
+	run(B.SetOn, false)
+	check(db.bags.on == false and chat[#chat]:find(Loc.enUS.BAGS_OFF, 1, true), "the editor gives the game's bags back")
+	run(B.SetOn, true)
+	B.OnChange = nil
+	clean("editor settings")
+end
+
 -- Texts --------------------------------------------------------------------------------------
 do
 	local f = assert(io.open(ROOT .. "/Bags.lua"))

@@ -150,6 +150,11 @@ here are in #13.
   "tambien los idiomas"): ForeverTouch/Locale.lua holds enUS (base) and esES (also used for esMX),
   picked by GetLocale(); a missing text falls back to English, then to its key. Core.lua writes no
   chat line or label itself (a test checks it). New texts go in both tables.
+- Every setting can be changed by touch in the editor window, not only with /ft (user, 2026-12-24:
+  "ve agregando los ajustes a la interface"). Each new feature brings its rows. The bag window's
+  settings are on the editor's Bags tab; it calls the same Bags.Set*/Reset functions as /ft bags and
+  the bag window's gear, and Bags.OnChange refreshes the tab when the window's own buttons change
+  something. Per-bag hiding and the window's place stay in the bag window (tap a bag, drag the title).
 
 ## Learnings
 
