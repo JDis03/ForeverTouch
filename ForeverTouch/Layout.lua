@@ -185,7 +185,9 @@ Layout.EDITOR_W = 460
 Layout.EDITOR_BUTTON_W = 108
 Layout.EDITOR_TAB_W = 104
 Layout.EDITOR_ROW_H = 48
-Layout.EDITOR_TOP = 92     -- title and tabs
+Layout.EDITOR_TOP = 108    -- title, tabs and the line under them
+Layout.EDITOR_TAB_Y = 52   -- tabs: from the top of the window
+Layout.EDITOR_TAB_H = 44
 Layout.EDITOR_BOTTOM = 60  -- bottom buttons
 Layout.EDITOR_STEP_W = 48  -- the - and + (or < and >) buttons
 function Layout.EditorHeight(rows)

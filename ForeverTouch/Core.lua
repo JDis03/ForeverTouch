@@ -1494,9 +1494,133 @@ end
 
 local closeEditor
 
+-- The editor window's look -------------------------------------------------------
+-- Modelled on ConsolePort 3.3.20's settings windows (own code, no ConsolePort file):
+--   rows: a dark band under each setting, 'perks-list-hover' drawn mirrored
+--     (ConsolePort_Config/Widget/Settings/Settings.xml CPSetting; ConsolePort_Bar/View/Config/Config.lua:7)
+--   tabs: the character select bar's pieces, 'glues-characterselect-tophud-*'
+--     (ConsolePort_Config/Widget/Button/Button.lua CPNavBarButton:SetMiddle)
+--   header line: 'perks-divider' (ConsolePort/Widget/Popup/Popup.xml CPPopupHeaderBaseTemplate)
+--   square buttons: 'common-button-square-gray-up'/'-down' and 'common-icon-redx'
+--     (ConsolePort_Config/Widget/Button/Button.xml CPSquareButtonTemplate, View/Config/Config.xml)
+--   on/off box: a grey or gold square around a black one with a gold dot when on
+--     (ConsolePort_Config/Widget/Settings/Settings.lua, Bool)
+-- Every atlas here is one Forever 1.60.1's own interface uses. If the client lacks one, a plain
+-- colour takes its place, so the window always draws.
+local LOOK = {
+	checked = { 1, 0.7451, 0 },   -- ConsolePort's colour for "on" (Settings.lua COLOR_CHECKED)
+	off = { 0.25, 0.25, 0.25 },   -- its colour for "off"
+	gold = { 1, 0.82, 0 },        -- Blizzard's gold text
+	white = { 1, 1, 1 },
+	grey = { 0.6, 0.6, 0.6 },
+	edge = { 0.45, 0.45, 0.5, 1 },
+	danger = { 1, 0.35, 0.3 },
+}
+
+-- An atlas from the game, mirrored if asked, or a plain colour when the game lacks it.
+local function lookAtlas(tex, atlas, mirror, r, g, b, a)
+	local info = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas)
+	if not info then
+		tex:SetColorTexture(r or 0, g or 0, b or 0, a or 0)
+		return false
+	end
+	if mirror and (info.file or info.filename) then
+		tex:SetTexture(info.file or info.filename)
+		tex:SetTexCoord(info.rightTexCoord, info.leftTexCoord, info.topTexCoord, info.bottomTexCoord)
+	else
+		tex:SetAtlas(atlas)
+	end
+	return true
+end
+
+-- A one pixel frame around a region, as ConsolePort's simple backdrop draws it.
+local function lookEdge(frame, color)
+	local lines = {}
+	for i, side in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+		local line = frame:CreateTexture(nil, "BORDER")
+		line:SetColorTexture(unpack(color or LOOK.edge))
+		line:SetPoint(side[1], frame, side[1], 0, 0)
+		line:SetPoint(side[2], frame, side[2], 0, 0)
+		if i <= 2 then line:SetHeight(1) else line:SetWidth(1) end
+		lines[i] = line
+	end
+	return lines
+end
+
+local function paintEdge(lines, color)
+	for _, line in ipairs(lines) do line:SetColorTexture(unpack(color)) end
+end
+
+-- A flat button for a finger: dark inside, thin frame, gold text, gold wash while pressed.
+local function lookButton(b, font)
+	local bg = b:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(0.05, 0.05, 0.05, 0.75)
+	b.edge = lookEdge(b)
+	local text = b:CreateFontString(nil, "OVERLAY", font or "GameFontNormalMed2")
+	text:SetPoint("CENTER", b, "CENTER", 0, 0)
+	b:SetFontString(text)
+	b.label = text
+	local pushed = b:CreateTexture(nil, "ARTWORK")
+	pushed:SetAllPoints()
+	pushed:SetColorTexture(LOOK.checked[1], LOOK.checked[2], LOOK.checked[3], 0.25)
+	b:SetPushedTexture(pushed)
+	b:SetPushedTextOffset(1, -1)
+	return b
+end
+
+-- ConsolePort's square button (grey stone, pressed in when touched), with a sign or an icon.
+local function lookSquare(b, sign, iconAtlas)
+	local up = b:CreateTexture(nil, "BACKGROUND")
+	up:SetAllPoints()
+	lookAtlas(up, "common-button-square-gray-up", false, 0.12, 0.12, 0.14, 0.95)
+	local down = b:CreateTexture(nil, "BACKGROUND")
+	down:SetAllPoints()
+	lookAtlas(down, "common-button-square-gray-down", false, 0.3, 0.25, 0.05, 0.95)
+	b:SetPushedTexture(down)
+	if iconAtlas then
+		local icon = b:CreateTexture(nil, "ARTWORK")
+		icon:SetSize(24, 24)
+		icon:SetPoint("CENTER", b, "CENTER", 0, 0)
+		if not lookAtlas(icon, iconAtlas) then
+			icon:Hide()
+			sign = sign or "X"
+		end
+		b.icon = icon
+	end
+	local text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+	text:SetPoint("CENTER", b, "CENTER", 0, 1)
+	b:SetFontString(text)
+	b.label = text
+	if sign then b:SetText(sign) end
+	b:SetPushedTextOffset(1, -1)
+	return b
+end
+
+-- ConsolePort's on/off box: grey frame when off; gold frame and gold dot when on.
+local function lookCheck(parent)
+	local border = parent:CreateTexture(nil, "ARTWORK", nil, 1)
+	border:SetSize(26, 26)
+	local fill = parent:CreateTexture(nil, "ARTWORK", nil, 2)
+	fill:SetSize(22, 22)
+	fill:SetPoint("CENTER", border, "CENTER", 0, 0)
+	fill:SetColorTexture(0, 0, 0, 1)
+	local dot = parent:CreateTexture(nil, "ARTWORK", nil, 3)
+	dot:SetSize(14, 14)
+	dot:SetPoint("CENTER", border, "CENTER", 0, 0)
+	dot:SetColorTexture(LOOK.checked[1], LOOK.checked[2], LOOK.checked[3], 1)
+	local check = { border = border, fill = fill, dot = dot }
+	function check.set(on)
+		local c = on and LOOK.checked or LOOK.off
+		border:SetColorTexture(c[1], c[2], c[3], 1)
+		dot:SetShown(on and true or false)
+	end
+	return check
+end
+
 local function editorButton(name, label, x, onClick)
-	local b = CreateFrame("Button", name, editor, "UIPanelButtonTemplate")
-	b:SetSize(Layout.EDITOR_BUTTON_W, 36)
+	local b = lookButton(CreateFrame("Button", name, editor))
+	b:SetSize(Layout.EDITOR_BUTTON_W, 40)
 	b:SetPoint("BOTTOM", editor, "BOTTOM", x, 12)
 	b:SetText(label)
 	b:SetScript("OnClick", onClick)
@@ -1546,8 +1670,14 @@ local function optionRow(tab, index, label)
 	local row = CreateFrame("Frame", nil, editor)
 	row:SetSize(Layout.EDITOR_W - 24, Layout.EDITOR_ROW_H)
 	row:SetPoint("TOPLEFT", editor, "TOPLEFT", 12, -(Layout.EDITOR_TOP + (index - 1) * Layout.EDITOR_ROW_H))
-	local text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	text:SetPoint("LEFT", row, "LEFT", 4, 0)
+	-- ConsolePort's row band: dark on the left, fading out to the right, 4 px apart.
+	local band = row:CreateTexture(nil, "BACKGROUND")
+	band:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -2)
+	band:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 2)
+	lookAtlas(band, "perks-list-hover", true, 1, 1, 1, 0.05)
+	row.band = band
+	local text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightMed2")
+	text:SetPoint("LEFT", row, "LEFT", 14, 0)
 	text:SetText(label)
 	row.label, row.tab = text, tab
 	row:Hide()
@@ -1556,9 +1686,10 @@ local function optionRow(tab, index, label)
 end
 
 -- x is measured from the row's right edge.
-local function rowButton(row, label, width, x, onClick)
-	local b = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-	b:SetSize(width, 36)
+local function rowButton(row, label, width, x, onClick, square)
+	local b = CreateFrame("Button", nil, row)
+	if square then lookSquare(b) else lookButton(b) end
+	b:SetSize(width, square and width or 40)
 	b:SetPoint("RIGHT", row, "RIGHT", x, 0)
 	b:SetText(label)
 	b:SetScript("OnClick", onClick)
@@ -1569,10 +1700,20 @@ end
 local function stepperRow(tab, index, label, less, more, step, show)
 	local row = optionRow(tab, index, label)
 	local w, box = Layout.EDITOR_STEP_W, 128
-	row.more = rowButton(row, more, w, 0, function() step(1) end)
-	row.less = rowButton(row, less, w, -(w + box), function() step(-1) end)
-	local value = row:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	row.more = rowButton(row, more, w, 0, function() step(1) end, true)
+	row.less = rowButton(row, less, w, -(w + box), function() step(-1) end, true)
+	-- The value in a dark box, as ConsolePort's number field.
+	local well = CreateFrame("Frame", nil, row)
+	well:SetSize(box - 8, 40)
+	well:SetPoint("CENTER", row, "RIGHT", -(w + box / 2), 0)
+	local wellBg = well:CreateTexture(nil, "BACKGROUND")
+	wellBg:SetAllPoints()
+	wellBg:SetColorTexture(0.05, 0.05, 0.05, 0.6)
+	lookEdge(well, { 0.3, 0.3, 0.33, 1 })
+	row.well = well
+	local value = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
 	value:SetPoint("CENTER", row, "RIGHT", -(w + box / 2), 0)
+	value:SetWidth(box - 16) -- a long word is cut short inside the box, never over the buttons
 	row.value = value
 	row.refresh = function() value:SetText(show()) end
 	return row
@@ -1580,8 +1721,20 @@ end
 
 local function toggleRow(tab, index, label, get, set)
 	local row = optionRow(tab, index, label)
-	row.button = rowButton(row, "", 120, 0, function() set(not get()) end)
-	row.refresh = function() row.button:SetText(get() and L.YES or L.NO) end
+	local function flip() set(not get()) end
+	row.button = rowButton(row, "", 120, 0, flip)
+	row.check = lookCheck(row.button)
+	row.check.border:SetPoint("LEFT", row.button, "LEFT", 12, 0)
+	row.button.label:ClearAllPoints()
+	row.button.label:SetPoint("CENTER", row.button, "CENTER", 14, 0)
+	-- As in ConsolePort, a tap anywhere on the row turns it on or off.
+	row:EnableMouse(true)
+	row:SetScript("OnMouseUp", flip)
+	row.refresh = function()
+		local on = get() and true or false
+		row.button:SetText(on and L.YES or L.NO)
+		row.check.set(on)
+	end
 	return row
 end
 
@@ -1595,12 +1748,16 @@ local function actionRow(tab, index, label, buttonLabel, run, warning)
 		else
 			row.armed = true
 			row.button:SetText(L.CONFIRM)
+			row.button.label:SetTextColor(unpack(LOOK.danger))
+			paintEdge(row.button.edge, LOOK.danger)
 			if warning then say(warning) end
 		end
 	end)
 	row.refresh = function()
 		row.armed = false
 		row.button:SetText(buttonLabel)
+		row.button.label:SetTextColor(unpack(LOOK.gold))
+		paintEdge(row.button.edge, LOOK.edge)
 	end
 	return row
 end
@@ -1658,30 +1815,64 @@ local function selectTab(name)
 	for _, h in ipairs(handles) do h:SetShown(moving) end
 	editor.undo:SetShown(moving)
 	editor.reset:SetShown(moving)
-	editor.title:SetText(moving and L.TITLE_MOVER or L.TITLE)
+	editor.hint:SetShown(moving)
 	editor:SetHeight(Layout.EditorHeight(TAB_ROWS[name]))
 	for _, row in ipairs(optionRows) do row:SetShown(row.tab == name) end
 	refreshOptions()
 	local tab = editor.tabs[name]
 	editor.tabMark:ClearAllPoints()
-	editor.tabMark:SetPoint("TOPLEFT", tab, "BOTTOMLEFT", 0, -2)
-	editor.tabMark:SetPoint("TOPRIGHT", tab, "BOTTOMRIGHT", 0, -2)
+	editor.tabMark:SetPoint("TOPLEFT", tab, "BOTTOMLEFT", 0, 1)
+	editor.tabMark:SetPoint("TOPRIGHT", tab, "BOTTOMRIGHT", 0, 1)
+	editor.tabLit:ClearAllPoints()
+	editor.tabLit:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, -4)
+	editor.tabLit:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", 0, 0)
+	for key, b in pairs(editor.tabs) do b.label:SetTextColor(unpack(key == name and LOOK.white or LOOK.gold)) end
+	editor.inner:SetShown(not moving)
 end
 
 -- The window sits at the top centre, clear of the ring in the bottom right corner.
 local function buildEditor()
-	editor = CreateFrame("Frame", "ForeverTouchEditor", UIParent)
+	-- A dark panel with the game's tooltip frame, like the bag window's.
+	editor = CreateFrame("Frame", "ForeverTouchEditor", UIParent, "TooltipBackdropTemplate")
 	editor:SetFrameStrata("DIALOG")
 	editor:SetFrameLevel(100)
 	editor:SetSize(Layout.EDITOR_W, Layout.EDITOR_H)
 	editor:SetPoint("TOP", UIParent, "TOP", 0, -60)
 	editor:EnableMouse(true) -- taps on the window do not reach the world
-	local bg = editor:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints()
-	bg:SetColorTexture(0, 0, 0, 0.8)
-	local title = editor:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	title:SetPoint("TOP", editor, "TOP", 0, -12)
+	editor:SetBackdropColor(0.03, 0.03, 0.05, 0.94)
+	editor:SetBackdropBorderColor(0.6, 0.6, 0.65, 1)
+	-- A lighter band behind the title and tabs, and a darker inside behind the rows (ConsolePort's
+	-- inner frame), both over the panel and under every button.
+	local sheen = editor:CreateTexture(nil, "ARTWORK", nil, -8)
+	sheen:SetPoint("TOPLEFT", editor, "TOPLEFT", 4, -4)
+	sheen:SetPoint("TOPRIGHT", editor, "TOPRIGHT", -4, -4)
+	sheen:SetHeight(Layout.EDITOR_TOP - 12)
+	sheen:SetColorTexture(1, 1, 1, 1)
+	sheen:SetGradient("VERTICAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, 0.07))
+	local inner = editor:CreateTexture(nil, "ARTWORK", nil, -7)
+	inner:SetPoint("TOPLEFT", editor, "TOPLEFT", 8, -(Layout.EDITOR_TOP - 6))
+	inner:SetPoint("BOTTOMRIGHT", editor, "BOTTOMRIGHT", -8, Layout.EDITOR_BOTTOM - 4)
+	inner:SetColorTexture(1, 1, 1, 1)
+	inner:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0.45), CreateColor(0.09, 0.09, 0.11, 0.45))
+	editor.inner = inner
+	-- The name in gold, as ConsolePort's windows have theirs; on Mover, what to do beside it.
+	local title = editor:CreateFontString(nil, "OVERLAY", "Fancy22Font")
+	title:SetPoint("TOPLEFT", editor, "TOPLEFT", 16, -16)
+	title:SetTextColor(unpack(LOOK.gold))
+	title:SetText(L.TITLE)
 	editor.title = title
+	local hint = editor:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	hint:SetPoint("LEFT", title, "RIGHT", 12, 0)
+	hint:SetPoint("RIGHT", editor, "RIGHT", -56, 0)
+	hint:SetJustifyH("LEFT")
+	hint:SetText(L.MOVER_HINT)
+	editor.hint = hint
+	-- ConsolePort's close square with the red X; it does what Listo does.
+	local close = lookSquare(CreateFrame("Button", "ForeverTouchEditorClose", editor), nil, "common-icon-redx")
+	close:SetSize(44, 44)
+	close:SetPoint("TOPRIGHT", editor, "TOPRIGHT", -6, -6)
+	close:SetScript("OnClick", function() closeEditor() end)
+	editor.close = close
 	-- Tabs, like the mockup: Mover (drag the buttons), Opciones and Avanzado.
 	editor.tabs = {}
 	local tw = Layout.EDITOR_TAB_W
@@ -1689,18 +1880,45 @@ local function buildEditor()
 		{ "options", L.TAB_OPTIONS, "ForeverTouchEditorTabOptions" },
 		{ "advanced", L.TAB_ADVANCED, "ForeverTouchEditorTabAdvanced" },
 		{ "bags", L.TAB_BAGS, "ForeverTouchEditorTabBags" } }
+	-- The tabs are the character select screen's top bar pieces, side by side, as ConsolePort's
+	-- own bar of sections draws them; the chosen one is lit with a gold line under it.
 	for i, info in ipairs(tabList) do
-		local b = CreateFrame("Button", info[3], editor, "UIPanelButtonTemplate")
-		b:SetSize(tw, 36)
-		b:SetPoint("TOP", editor, "TOP", (i - (#tabList + 1) / 2) * (tw + 8), -36)
+		local b = CreateFrame("Button", info[3], editor)
+		b:SetSize(tw, Layout.EDITOR_TAB_H)
+		b:SetPoint("TOP", editor, "TOP", (i - (#tabList + 1) / 2) * tw, -Layout.EDITOR_TAB_Y)
+		local bg = b:CreateTexture(nil, "BACKGROUND")
+		bg:SetAllPoints()
+		lookAtlas(bg, "glues-characterselect-tophud-middle-bg", false, 0.1, 0.1, 0.12, 0.9)
+		if i < #tabList then
+			local bar = b:CreateTexture(nil, "ARTWORK")
+			bar:SetSize(2, Layout.EDITOR_TAB_H - 8)
+			bar:SetPoint("RIGHT", b, "RIGHT", 1, 0)
+			lookAtlas(bar, "glues-characterselect-tophud-bg-divider", false, 0.4, 0.4, 0.45, 0.8)
+		end
+		local text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalMed2")
+		text:SetPoint("CENTER", b, "CENTER", 0, 0)
+		b:SetFontString(text)
+		b.label = text
 		b:SetText(info[2])
+		b:SetPushedTextOffset(1, -1)
 		b:SetScript("OnClick", function() if not InCombatLockdown() then selectTab(info[1]) end end)
 		editor.tabs[info[1]] = b
 	end
+	local lit = editor:CreateTexture(nil, "ARTWORK")
+	lookAtlas(lit, "glues-characterselect-tophud-selected-middle", false, 1, 0.82, 0, 0.12)
+	editor.tabLit = lit
 	local mark = editor:CreateTexture(nil, "OVERLAY")
 	mark:SetHeight(3)
-	mark:SetColorTexture(1, 0.75, 0, 1) -- ConsolePort's checked gold
+	if not lookAtlas(mark, "glues-characterselect-tophud-selected-line-middle") then
+		mark:SetColorTexture(LOOK.checked[1], LOOK.checked[2], LOOK.checked[3], 1)
+	end
 	editor.tabMark = mark
+	-- ConsolePort's header line under the tabs.
+	local line = editor:CreateTexture(nil, "ARTWORK")
+	line:SetHeight(3)
+	line:SetPoint("TOPLEFT", editor, "TOPLEFT", 16, -(Layout.EDITOR_TAB_Y + Layout.EDITOR_TAB_H + 4))
+	line:SetPoint("TOPRIGHT", editor, "TOPRIGHT", -16, -(Layout.EDITOR_TAB_Y + Layout.EDITOR_TAB_H + 4))
+	lookAtlas(line, "perks-divider", false, 0.6, 0.6, 0.65, 0.5)
 	local step = Layout.EDITOR_BUTTON_W + 8
 	editor.undo = editorButton("ForeverTouchEditorUndo", L.BUTTON_UNDO, -step, function()
 		if InCombatLockdown() then return end
