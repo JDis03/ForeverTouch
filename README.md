@@ -51,11 +51,21 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
   returns), `/ft bags reset` restores its place and size. The editor window's Bags tab (`/ft opciones`,
   then Bags) has the same settings: on/off, size, columns, the row of bags and reset. The bank keeps Blizzard's window. With
   Bagnon on, or in the game's gamepad interface, ForeverTouch leaves the bags alone.
+- Chat: the game's own chat with the look of Glass Forever, with our own code (`Chat.lua`). No window
+  frame: a dark band that fades out behind each message, new messages slide in from below and fade out
+  after a while, a line under the chosen tab and under the writing box (in the channel's colour).
+  For a finger: bigger text, tabs and writing box, drag the messages to read older ones, tap them to
+  bring back the faded ones, and a round button that goes to the newest (gold when something new came
+  in). It only dresses Blizzard's chat window: the text, links, menus, tabs and writing box are still
+  the game's. The editor window's Chat tab has every setting; its first row (or `/ft chat`) gives the
+  game's own look back, and an error in our code does the same by itself. With Glass, Prat,
+  BasicChatMods, Natter, Chattynator or ElvUI on, ForeverTouch leaves the chat alone. The combat log
+  keeps the game's look, and Edit Mode still sets the chat's place and size.
 - Camera: the arrow keys (MaliBridge's D-pad with "Controller as mouse and keyboard" on).
   `/ft camara girar`: left/right turn the character and up/down tilt the camera;
   `orbitar`: the camera turns without the character; `off`: arrows work as normal.
 - Commands (`/ft` or `/forevertouch`): `/ft` (help), `/ft on`, `/ft off`, `/ft mover`, `/ft fijar`,
-  `/ft escala 1.2`, `/ft camara girar|orbitar|off`, `/ft velocidad 1.5`, `/ft redondo off`, `/ft efectos`, `/ft bolsas`, `/ft reset`.
+  `/ft escala 1.2`, `/ft camara girar|orbitar|off`, `/ft velocidad 1.5`, `/ft redondo off`, `/ft efectos`, `/ft bolsas`, `/ft chat`, `/ft reset`.
   `/ft mover` also moves the toolbar ("Menú y bolsas").
   Every command also has an English name: `/ft edit`, `/ft lock`, `/ft options`, `/ft scale`,
   `/ft camera turn|orbit|off`, `/ft speed`, `/ft round`, `/ft effects`, `/ft minimap`, `/ft bags`.

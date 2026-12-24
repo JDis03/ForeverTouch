@@ -13,6 +13,7 @@ find "${HERE}/ForeverTouch" -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
 echo "ok: luac5.1 -p"
 lua5.1 "${HERE}/tests/test_forever_touch.lua" "${HERE}/ForeverTouch"
 lua5.1 "${HERE}/tests/test_bags.lua" "${HERE}/ForeverTouch"
+lua5.1 "${HERE}/tests/test_chat.lua" "${HERE}/ForeverTouch"
 python3 "${HERE}/tests/test_forever_touch_files.py" "${HERE}/ForeverTouch" "${HERE}/extras/ForeverTouch-DroidDeck.icp"
 python3 "${HERE}/tests/test_deploy.py"
 echo "init.sh: OK"

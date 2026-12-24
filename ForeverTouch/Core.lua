@@ -1657,7 +1657,7 @@ local Options = {}        -- the setters, shared with /ft (defined with the slas
 local optionRows = {}     -- { tab = "options" | "advanced", refresh = function }
 local effectsShown = false -- /ft efectos and "Probar brillo de proc"
 local editorTab = "mover"
-local TAB_ROWS = { mover = 0, options = 5, advanced = 4, bags = 5 }
+local TAB_ROWS = { mover = 0, options = 5, advanced = 4, bags = 5, chat = 7 }
 local CAMERA_MODES = { "turn", "orbit", "off" }
 local CAMERA_LABELS = { turn = L.CAMERA_TURN, orbit = L.CAMERA_ORBIT, off = L.CAMERA_OFF }
 local TIP_LABELS = { off = L.TIP_OFF, nocombat = L.TIP_NOCOMBAT, always = L.TIP_ALWAYS }
@@ -1796,6 +1796,27 @@ local function buildOptionRows()
 	toggleRow("bags", 4, L.ROW_BAGS_ROW, function() return select(4, Bags.Settings()) end, function(on) Bags.SetRow(on) end)
 	actionRow("bags", 5, L.ROW_BAGS_RESET, L.BUTTON_RESET, function() Bags.Reset() end)
 	Bags.OnChange = refreshOptions
+	-- The chat's look (Chat.lua). No on the first row gives the game's own chat back.
+	local Chat = ns.Chat
+	toggleRow("chat", 1, L.ROW_CHAT_ON, Chat.IsOn, Chat.SetOn)
+	stepperRow("chat", 2, L.ROW_CHAT_TEXT, "-", "+", function(dir)
+		Chat.SetText(Chat.Settings().text + dir * Chat.TEXT_STEP)
+	end, function() return tostring(Chat.Settings().text) end)
+	stepperRow("chat", 3, L.ROW_CHAT_HOLD, "<", ">", function(dir)
+		Chat.SetHold(Layout.Cycle(Chat.HOLDS, Chat.Settings().hold, dir))
+	end, function()
+		local s = Chat.Settings().hold
+		return s == 0 and L.CHAT_ALWAYS or ("%d s"):format(s)
+	end)
+	stepperRow("chat", 4, L.ROW_CHAT_BACK, "-", "+", function(dir)
+		Chat.SetBack(Layout.StepValue(Chat.Settings().back, dir, Chat.BACK_STEP, Chat.MIN_BACK, Chat.MAX_BACK))
+	end, function() return ("%d%%"):format(Chat.Settings().back * 100 + 0.5) end)
+	toggleRow("chat", 5, L.ROW_CHAT_SLIDE, function() return Chat.Settings().slide end, Chat.SetSlide)
+	toggleRow("chat", 6, L.ROW_CHAT_DRAG, function() return Chat.Settings().drag end, Chat.SetDrag)
+	stepperRow("chat", 7, L.ROW_CHAT_SCALE, "-", "+", function(dir)
+		Chat.SetScale(Layout.StepValue(Chat.Settings().scale, dir, Chat.SCALE_STEP, Chat.MIN_SCALE, Chat.MAX_SCALE))
+	end, function() return Layout.ShortNumber(Chat.Settings().scale) end)
+	Chat.OnChange = refreshOptions
 end
 
 local function selectTab(name)
@@ -1879,7 +1900,8 @@ local function buildEditor()
 	local tabList = { { "mover", L.TAB_MOVER, "ForeverTouchEditorTabMover" },
 		{ "options", L.TAB_OPTIONS, "ForeverTouchEditorTabOptions" },
 		{ "advanced", L.TAB_ADVANCED, "ForeverTouchEditorTabAdvanced" },
-		{ "bags", L.TAB_BAGS, "ForeverTouchEditorTabBags" } }
+		{ "bags", L.TAB_BAGS, "ForeverTouchEditorTabBags" },
+		{ "chat", L.TAB_CHAT, "ForeverTouchEditorTabChat" } }
 	-- The tabs are the character select screen's top bar pieces, side by side, as ConsolePort's
 	-- own bar of sections draws them; the chosen one is lit with a gold line under it.
 	for i, info in ipairs(tabList) do
@@ -2108,6 +2130,7 @@ local function build()
 	applyVisibility()
 	applyBindings()
 	ns.Bags.Start(db) -- every bag in one window (Bags.lua)
+	ns.Chat.Start(db) -- the chat's look (Chat.lua)
 end
 
 local HELP = {}
@@ -2208,6 +2231,7 @@ function Options.resetAll()
 	placeMinimapButton()
 	applyLayout(); applyBindings()
 	ns.Bags.Sync(); ns.Bags.Refresh()
+	ns.Chat.Refresh()
 	if unlocked then sizeHandles() end
 	refreshOptions()
 	say(L.RESET_DONE)
@@ -2224,6 +2248,7 @@ function Options.setEnabled(on)
 	if db.enabled then outOfCombat("hud", applyHud) else closeEditor() end
 	applyVisibility(); applyBindings()
 	ns.Bags.Sync()
+	ns.Chat.Refresh()
 	say(db.enabled and L.ON or L.OFF)
 end
 
@@ -2263,6 +2288,8 @@ local function slash(msg)
 		say(db.minimap.hide and L.MINIMAP_HIDDEN or L.MINIMAP_SHOWN)
 	elseif cmd == "bags" then
 		ns.Bags.Slash(arg)
+	elseif cmd == "chat" then
+		ns.Chat.Slash(arg)
 	elseif cmd == "reset" then
 		Options.resetAll()
 	else

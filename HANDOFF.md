@@ -160,6 +160,33 @@ here are in #13.
   interface uses (tabs from the character select bar, ConsolePort's row band, grey square buttons,
   the gold on/off box); no ConsolePort file was added. A missing atlas falls back to a plain colour.
   New rows use optionRow/stepperRow/toggleRow/actionRow and get the look for free.
+- The chat looks like Glass Forever (user, 2026-12-24: "Como Glass Forever", then "ps haz q no falle":
+  not failing comes before the look). `ForeverTouch/Chat.lua` dresses Blizzard's chat window instead of
+  replacing it as Glass does. Read in Glass Forever 1.3.3 (4b2271a): its errors on Forever came from
+  replacing or wrapping the game's chat code, not from the look. What it does, and what is done here:
+  - It draws every message again and measures its text; in dungeons the text and its height are hidden
+    from addons (overlapping messages, a queue stuck on one message; its 1.0.11). Here the game draws
+    the text, our bands are anchored to its lines, and a hidden height is replaced by a line's height.
+  - It replaces or wraps the message handlers and adds message filters (its 1.0.11, 1.1.1, 1.1.8). Here:
+    no hook, no filter, no replaced function. New messages are noticed with
+    AddOnDisplayRefreshedCallback, one of the functions Blizzard opens to addons as secure
+    (Blizzard_SharedXML/ScrollingMessageFrame.lua:797-962).
+  - It opens, fills or sends from the writing box (its 1.0.8, 1.1.4, 1.1.7, 1.2.2). Here the box only gets
+    other art and a scale.
+  - It anchors the game's chat to its own frame, and Edit Mode saves that (its 1.1.5). Here our frames
+    are anchored to the chat, never the other way round, and nothing in the game's settings is written.
+  - It opens menus and tooltips from its own code with the controller interface on (its 1.3.1). Here
+    links and menus are Blizzard's, and our frames are not children of the chat window, which that
+    interface walks and measures (Blizzard_GamepadSmartNavigation/Utility.lua).
+  - Any error of ours is caught, passed on to the error handler, and gives the game's look back until
+    the next /reload; the chat goes on. Turning the look off leaves the game's chat as it was.
+  - Left out of Glass's look, because it needs the parts that failed: whisper windows and tabs of its
+    own, emote picker, history kept between sessions, colours and icons inside the text, copy window,
+    hiding the game's side buttons and scroll bar, and the fade at the top edge.
+  - Not confirmed in game: everything about it. Look first at links under the finger's frame, tabs after
+    their size changes, and the writing box at the bottom edge (it grows only as far as the screen lets it).
+  - `WOW_SRC=<exported interface source>/Interface/AddOns lua5.1 tests/test_chat.lua ForeverTouch` runs
+    the chat tests on Blizzard's own message window code. That code is not in this repo; do not add it.
 
 ## Learnings
 

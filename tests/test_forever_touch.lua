@@ -42,7 +42,7 @@ check(#missingEn == 0, "every Spanish text has an English one (missing: " .. tab
 check(#badSpec == 0, "both languages use the same %s/%d/%f slots (" .. table.concat(badSpec, " ") .. ")")
 local helpOk = true
 for _, key in ipairs(Loc.HELP) do helpOk = helpOk and Loc.enUS[key] ~= nil and Loc.esES[key] ~= nil end
-check(helpOk and #Loc.HELP == 12, "help lines exist in both languages")
+check(helpOk and #Loc.HELP == 13, "help lines exist in both languages")
 check(Loc.For("esES").ROW_SIZE == Loc.esES.ROW_SIZE and Loc.For("esMX").ROW_SIZE == Loc.esES.ROW_SIZE,
 	"Spanish clients (esES, esMX) get the Spanish texts")
 check(Loc.For("enUS").ROW_SIZE == Loc.enUS.ROW_SIZE and Loc.For("deDE").ROW_SIZE == Loc.enUS.ROW_SIZE
@@ -651,6 +651,7 @@ end
 
 -- The bags have their own file and tests (tests/test_bags.lua); here only that Core.lua calls them.
 local coreNs = { Layout = L, Locale = Loc, Bags = { log = {} } }
+load("Chat.lua", coreNs) -- its settings and math; the chat itself is tested in tests/test_chat.lua
 for _, k in ipairs({ "Start", "Sync", "Refresh", "Slash" }) do
 	coreNs.Bags[k] = function(v) coreNs.Bags.log[#coreNs.Bags.log + 1] = k; coreNs.Bags[k .. "Arg"] = v end
 end
@@ -672,6 +673,17 @@ do
 		B.log[#B.log + 1] = "Reset"
 		B.state.scale, B.state.columns, B.state.row = 1.3, 10, false
 		if B.OnChange then B.OnChange() end
+	end
+end
+-- The chat's look (Chat.lua): the same, with its own settings and limits.
+do
+	local C = coreNs.Chat
+	C.log, C.on, C.state = {}, true, L.Copy(C.DEFAULTS)
+	function C.Settings() return C.state end
+	function C.IsOn() return C.state.on end
+	for _, k in ipairs({ "Start", "Refresh", "Slash" }) do C[k] = function(v) C.log[#C.log + 1] = k; C[k .. "Arg"] = v end end
+	for name, key in pairs({ SetOn = "on", SetText = "text", SetHold = "hold", SetBack = "back", SetSlide = "slide", SetDrag = "drag", SetScale = "scale" }) do
+		C[name] = function(v) C.log[#C.log + 1] = name; C.state[key] = v; if C.OnChange then C.OnChange() end end
 	end
 end
 env.GetLocale = function() return "esES" end -- a Spanish client, so the checks below read Spanish (the user's own client is enUS)
@@ -1339,11 +1351,11 @@ do
 	local tab = env.ForeverTouchEditorTabBags
 	check(tab and tab._w >= 44 and tab._h >= 36, "a Bags tab, big enough for a finger")
 	local fits = true
-	for _, b in ipairs({ env.ForeverTouchEditorTabMover, env.ForeverTouchEditorTabOptions, env.ForeverTouchEditorTabAdvanced, tab }) do
+	for _, b in ipairs({ env.ForeverTouchEditorTabMover, env.ForeverTouchEditorTabOptions, env.ForeverTouchEditorTabAdvanced, tab, env.ForeverTouchEditorTabChat }) do
 		local x = b._points[1][4]
 		if math.abs(x) + b._w / 2 > L.EDITOR_W / 2 then fits = false end
 	end
-	check(fits, "the four tabs fit across the window")
+	check(fits, "the five tabs fit across the window")
 	tab._scripts.OnClick(tab)
 	local rows = {}
 	for _, c in ipairs(E._children) do
@@ -1379,6 +1391,39 @@ do
 		"second tap puts the bag window back to its first size and place")
 	env.ForeverTouchEditorTabMover._scripts.OnClick(env.ForeverTouchEditorTabMover)
 end
+-- Chat tab: every setting of the chat's look, the first row to go back to the game's own chat.
+do
+	local E, C = env.ForeverTouchEditor, coreNs.Chat
+	local tab = env.ForeverTouchEditorTabChat
+	check(tab and tab._w >= 44 and tab._h >= 36, "a Chat tab, big enough for a finger")
+	tab._scripts.OnClick(tab)
+	local rows, count = {}, 0
+	for _, c in ipairs(E._children) do
+		if c._kind == "frame" and c.label and c.refresh and visible(c) then rows[c.label._text] = c; count = count + 1 end
+	end
+	check(count == 7 and E._h == L.EditorHeight(7) and E._h * 1.2 < 768, "Chat tab: seven rows, on the screen")
+	local T = Loc.esES
+	local on, text, hold, back, slide, drag, scale = rows[T.ROW_CHAT_ON], rows[T.ROW_CHAT_TEXT], rows[T.ROW_CHAT_HOLD], rows[T.ROW_CHAT_BACK],
+		rows[T.ROW_CHAT_SLIDE], rows[T.ROW_CHAT_DRAG], rows[T.ROW_CHAT_SCALE]
+	check(on.button._text == "Sí" and text.value._text == "22" and hold.value._text == "20 s" and back.value._text == "40%"
+		and slide.button._text == "Sí" and drag.button._text == "Sí" and scale.value._text == "1.2", "the rows show the chat's settings")
+	on.button._scripts.OnClick(on.button)
+	check(C.state.on == false and on.button._text == "No", "one tap gives the game's own chat back")
+	on.button._scripts.OnClick(on.button)
+	text.more._scripts.OnClick(text.more)
+	check(C.state.text == 24 and text.value._text == "24", "+ makes the text bigger")
+	for _ = 1, 3 do hold.more._scripts.OnClick(hold.more) end
+	check(C.state.hold == 0 and hold.value._text == T.CHAT_ALWAYS, "messages can stay for good")
+	hold.less._scripts.OnClick(hold.less)
+	check(C.state.hold == 60 and hold.value._text == "60 s", "and back")
+	for _ = 1, 20 do back.less._scripts.OnClick(back.less) end
+	check(C.state.back == 0 and back.value._text == "0%", "the dark bands can go")
+	slide.button._scripts.OnClick(slide.button); drag.button._scripts.OnClick(drag.button)
+	check(C.state.slide == false and C.state.drag == false, "the slide and the finger turn off")
+	for _ = 1, 20 do scale.more._scripts.OnClick(scale.more) end
+	check(near(C.state.scale, C.MAX_SCALE) and scale.value._text == "1.6", "tabs and writing box stop at the largest size")
+	env.ForeverTouchEditorTabMover._scripts.OnClick(env.ForeverTouchEditorTabMover)
+end
 -- The editor window's look: ConsolePort's settings windows, drawn with atlases Forever's own
 -- interface uses, big enough for a finger.
 do
@@ -1390,7 +1435,7 @@ do
 	end
 	slash("opciones")
 	check(E._template == "TooltipBackdropTemplate" and E._backdrop and E._backdrop[4] > 0.9, "a dark panel with the game's tooltip frame, like the bag window")
-	local tabs = { env.ForeverTouchEditorTabMover, env.ForeverTouchEditorTabOptions, env.ForeverTouchEditorTabAdvanced, env.ForeverTouchEditorTabBags }
+	local tabs = { env.ForeverTouchEditorTabMover, env.ForeverTouchEditorTabOptions, env.ForeverTouchEditorTabAdvanced, env.ForeverTouchEditorTabBags, env.ForeverTouchEditorTabChat }
 	local plain, bg, gold = true, true, true
 	for _, b in ipairs(tabs) do
 		if b._template then plain = false end
@@ -1705,7 +1750,7 @@ check(reported, "failed deferred step is reported")
 check(calls.bindings.LEFT == "FOREVERTOUCH_CAMERA_LEFT", "other deferred steps still run")
 slash("camara girar")
 slash("escala 0,8")
-coreNs.Bags.log = {}
+coreNs.Bags.log, coreNs.Chat.log = {}, {}
 slash("reset")
 check(env.ForeverTouchDB.scale == 1.0 and env.ForeverTouchDB.camera == "turn" and env.ForeverTouchDB.enabled == true, "reset")
 check(table.concat(coreNs.Bags.log, " ") == "Sync Refresh" and coreNs.Bags.StartArg == env.ForeverTouchDB,
@@ -1713,6 +1758,10 @@ check(table.concat(coreNs.Bags.log, " ") == "Sync Refresh" and coreNs.Bags.Start
 slash("bolsas reset")
 check(coreNs.Bags.log[3] == "Slash" and coreNs.Bags.SlashArg == "reset" and select(1, L.ParseSlash("bags")) == "bags",
 	"/ft bags and /ft bolsas go to the bags")
+check(coreNs.Chat.log[1] == "Refresh" and coreNs.Chat.StartArg == env.ForeverTouchDB and env.ForeverTouchDB.chat.text == L.DEFAULTS.chat.text,
+	"the chat's look starts with the saved settings and follows a reset")
+slash("chat off")
+check(coreNs.Chat.log[#coreNs.Chat.log] == "Slash" and coreNs.Chat.SlashArg == "off", "/ft chat goes to the chat")
 -- Reaching the level cap: the handle goes back to the short gold mark (the toolbar stays usable).
 player.level = 60
 env.ForeverTouchXPBar._scripts.OnEvent(env.ForeverTouchXPBar, "PLAYER_LEVEL_UP")
