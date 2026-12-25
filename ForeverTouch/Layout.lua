@@ -362,6 +362,7 @@ local COMMANDS = {
 	effects = "effects", efectos = "effects",
 	minimap = "minimap", minimapa = "minimap",
 	options = "options", opciones = "options",
+	report = "report", informe = "report",
 	reset = "reset",
 }
 

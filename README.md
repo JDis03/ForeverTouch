@@ -41,6 +41,9 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
   else, or after you use one of its buttons. Only that bar takes touches while the toolbar is
   hidden. `/ft off` reloads the UI to give Blizzard's bars back. Bars 4 and up are left as set
   in WoW's options.
+- `/ft informe` (`/ft report`): the version that is running, how many times the map button opened and
+  closed the map in combat or did nothing, and the last five things of ForeverTouch's that the game
+  blocked. It is saved with the settings (`ForeverTouchReport`), with the call that led to each one.
 - Camera: the arrow keys (MaliBridge's D-pad with "Controller as mouse and keyboard" on).
   `/ft camara girar`: left/right turn the character and up/down tilt the camera;
   `orbitar`: the camera turns without the character; `off`: arrows work as normal.

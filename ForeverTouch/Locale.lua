@@ -85,6 +85,11 @@ Locale.enUS = {
 	EFFECTS_OFF = "test glow off.",
 	MINIMAP_HIDDEN = "minimap button hidden; /ft minimap shows it again.",
 	MINIMAP_SHOWN = "minimap button shown.",
+	REPORT_VERSION = "version %s",
+	REPORT_MAP = "map button in combat: opened %d, closed %d, did nothing %d.",
+	REPORT_MAP_REFUSED = "the map did not open or close in combat. The cause is saved: /ft report.",
+	REPORT_NONE = "the game has blocked nothing of ForeverTouch's.",
+	REPORT_COMBAT = "in combat ",
 
 	HELP_ONOFF = "|cffffff00/ft on|r or |cffffff00/ft off|r: show or hide the touch buttons (off reloads the interface and gives Blizzard's bars back).",
 	HELP_TOOLBAR = "Bottom: tap the experience bar (the thin golden bar at max level) to see the menu and the bags; they hide a second after you tap elsewhere.",
@@ -97,6 +102,7 @@ Locale.enUS = {
 	HELP_ROUND = "|cffffff00/ft round on|r or |cffffff00off|r: round or square buttons (with /reload).",
 	HELP_EFFECTS = "|cffffff00/ft effects|r: shows or hides the proc glow on every button, to see it without waiting for a proc.",
 	HELP_RESET = "|cffffff00/ft reset|r: back to the factory place and size.",
+	HELP_REPORT = "|cffffff00/ft report|r: this version, how the map button does in combat and what the game blocked.",
 }
 
 Locale.esES = {
@@ -172,6 +178,11 @@ Locale.esES = {
 	EFFECTS_OFF = "brillo de prueba apagado.",
 	MINIMAP_HIDDEN = "botón del minimapa oculto; /ft minimapa lo vuelve a mostrar.",
 	MINIMAP_SHOWN = "botón del minimapa visible.",
+	REPORT_VERSION = "versión %s",
+	REPORT_MAP = "botón del mapa en combate: abrió %d, cerró %d, no hizo nada %d.",
+	REPORT_MAP_REFUSED = "el mapa no se abrió o no se cerró en combate. El motivo queda guardado: /ft informe.",
+	REPORT_NONE = "el juego no le ha bloqueado nada a ForeverTouch.",
+	REPORT_COMBAT = "en combate ",
 
 	HELP_ONOFF = "|cffffff00/ft on|r o |cffffff00/ft off|r: mostrar u ocultar los botones táctiles (off recarga la interfaz y devuelve las barras de Blizzard).",
 	HELP_TOOLBAR = "Abajo: toca la barra de experiencia (la barrita dorada al nivel máximo) para ver el menú y las bolsas; se esconden un segundo después de tocar fuera.",
@@ -184,6 +195,7 @@ Locale.esES = {
 	HELP_ROUND = "|cffffff00/ft redondo on|r u |cffffff00off|r: botones redondos o cuadrados (con /reload).",
 	HELP_EFFECTS = "|cffffff00/ft efectos|r: muestra u oculta el brillo de proc en todos los botones, para verlo sin esperar un proc.",
 	HELP_RESET = "|cffffff00/ft reset|r: volver a la posición y el tamaño de fábrica.",
+	HELP_REPORT = "|cffffff00/ft informe|r: esta versión, cómo va el botón del mapa en combate y lo que el juego bloqueó.",
 }
 
 -- Latin American Spanish clients use the Spanish texts (ConsolePort keeps esMX as its own file;
@@ -192,7 +204,7 @@ Locale.ALIASES = { esMX = "esES" }
 
 -- The help lines, in the order /ft shows them.
 Locale.HELP = { "HELP_ONOFF", "HELP_TOOLBAR", "HELP_EDIT", "HELP_MINIMAP", "HELP_OPTIONS", "HELP_SCALE",
-	"HELP_CAMERA", "HELP_SPEED", "HELP_ROUND", "HELP_EFFECTS", "HELP_RESET" }
+	"HELP_CAMERA", "HELP_SPEED", "HELP_ROUND", "HELP_EFFECTS", "HELP_RESET", "HELP_REPORT" }
 
 -- The texts for a client language: its own, then English, then the key itself, so a missing
 -- text never shows as nothing.
