@@ -1,3 +1,8 @@
+## 2026-12-24 23:21 — ForeverTouch
+**Summary**: The user confirmed the lock is for the spells on the ring. Wrote the spec for the other agent in HANDOFF.md (Lock spells setting, hold the minimap button to unlock, auto-lock in combat) and updated its State section to the open PRs.
+**Verified**: Read LibActionButton's OnDragStart, OnReceiveDrag and unlockedpreventdrag code and Core.lua's minimap button at 84c635d. Checked with git merge-tree whether the HANDOFF change conflicts with #21. No addon code changed; nothing tested in game.
+**Completed**: none
+---
 ## 2026-12-24 23:16 — ForeverTouch
 **Summary**: The user asks for a lock on the rings and a shortcut to move, like Bartender4. Compared both addons: the missing part is Bartender's Button Lock with a touch shortcut instead of Shift. Asked the user to confirm which lock they mean.
 **Verified**: Read Core.lua at 84c635d (updateButtonLock follows lockActionBars), LibActionButton OnDragStart (buttonlock, PICKUPACTION) and Bartender4 c47c45d Options.lua (Lock, Button Lock). lockActionBars is not in the phone's Config.wtf. No code changed; nothing tested in game.
@@ -139,9 +144,4 @@
 ## 2026-12-19 07:42 — ForeverTouch
 **Summary**: Reviewed PR #9 (gear is Blizzard's MainMenuMicroButton laid invisible on our button, ConsolePort bag/map/menu icons and shadow, sharp rings, bag row fixes). Posted review: should-fix shadow sized from unscaled LAB width (hidden on ring buttons); minors: gear tooltip on touch, dead _G hooks. Not merged.
 **Verified**: ./init.sh OK on pull/9/head 6332fcb in a temp worktree (Lua 230/230, files 93/93, deploy 10/10); 4 new ConsolePort files sha256 match seblindfors/ConsolePort aafe828; ConsolePort Bindings.lua uses .png names; sparse-cloned Gethe/wow-ui-source 1.60.1 and read MainMenuBarMicroButtons.lua (OnClick IsMouseOver, OnEnable/OnDisable alpha), GameMenuFrame.lua OnShow->InitButtons, MicroMenuContainer.lua (AddButton only in OnLoad), ActionButtonTemplate.xml Size 45. Review comment posted (issuecomment-7865563933). Nothing deployed or tested in game.
-**Completed**: none
----
-## 2026-12-18 10:10 — ForeverTouch
-**Summary**: New branch claude/rosca-iconos-sombra for the user's 2026-12-18 phone test: the gear is Blizzard's own game menu button laid invisible on our round button (a tap is a real click, so the menu opens from Blizzard's code and Log Out/Exit are not blocked); ConsolePort's Bags.png, Map.png and Menu.png replace the Blizzard icons; ring and shadow textures drawn without pixel snapping (CP Skins.lua:25-35); ConsolePort's soft shadow under every round button (CP Database.lua:455, Cluster.lua:201-231 and 341-345); the bag row is laid out again after BagsBar:Layout and a key ring Blizzard hid stays hidden.
-**Verified**: ./init.sh OK (Lua 230/230, files 93/93, deploy 10/10); the 4 new files are byte-identical to ConsolePort 3.3.20 (cmp); read MainMenuBarMicroButtons.lua:2041-2057 (OnClick needs IsMouseOver), :523-536 (OnEnable/OnDisable reset alpha), GameMenuFrame.lua OnShow/InitButtons, Camelot MainMenuBarBagButtons.lua:113-120 and MicroMenuContainer.lua (layout uses MicroMenu's children only). The new tests fail with the fixes taken out. Not tested in game; the Lua error text is still unknown.
 **Completed**: none

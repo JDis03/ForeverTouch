@@ -4,11 +4,12 @@ The project's memory (decisions, learnings, todos) lives in a local memory serve
 in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
 `feature_list.json` and `progress.md`.
 
-## State (2026-12-23)
+## State (2026-12-24)
 
-- PRs #1–#12 are merged. #13 (editor tabs), #14 (languages) and #15 (releases) are open and wait
-  for the user's in-game test. Merge them in that order: merging #15 publishes the public v0.2.0.
-- The phone runs a test copy with the three (`0.2.0-dev.202612231031`), not `main`.
+- PRs #1–#12 are merged. #13, #14, #16, #17, #18, #19, #20 and #21 are open and stacked in that
+  order; #15 (releases) stands apart. All were reviewed with no blockers left and wait for the
+  user's in-game test. Merge #15 last and only when the user says so: it publishes v0.2.0.
+- The phone runs a test copy with all of them (`0.2.0-dev.202612250119`), not `main`.
 - The user's game client is English (`textLocale "enUS"` in Config.wtf), though they write Spanish.
   They want the addon in English too (2026-12-23), so #14 needs no language setting.
 - Once there is a release, the Forever Plus launcher installs the addon where it is missing and
@@ -24,51 +25,31 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   controller) needs a full-screen screenshot with the controls visible. F3 (DroidDeck .icp) is
   pending.
 
-### Next, first: open the map and the bags with Blizzard's own code (before publishing #15)
+### Next: lock the spells on the ring, with a touch shortcut (new branch on top of #21)
 
-- User report, 2026-12-24: an interface error blamed on an addon, exact text and moment unknown.
-  ForeverTouch was the only addon loaded (nothing else has written SavedVariables since 12-20).
-- Logs: no Lua errors up to 22:54, where General.log stops (the game ran until 23:20). taintLog was
-  on from about 22:59 to 23:20 and shows no blocked action. So the cause is not confirmed.
-- Main suspect, from the 1.60.1 source: `ForeverTouchMap` calls `ToggleWorldMap()` from our code.
-  Every map pin then calls `SetPassThroughButtons` (Blizzard_MapCanvas.lua:331,
-  MapCanvas_DataProviderBase.lua:288-300), a protected function, so opening the map in combat
-  should be blocked and blamed on us. To confirm: `/console taintLog 2`, then open the map in combat.
-- `ForeverTouchBags` calls `ToggleAllBags()` the same way. It may taint the item buttons; not checked.
-- Suggested fix: make both `SecureActionButtonTemplate` buttons with `type = "click"`. The map's
-  `clickbutton` can be `MinimapCluster.ZoneTextButton`, whose OnClick only calls `ToggleWorldMap()`
-  (Mainline/Minimap.lua:110-112). For the bags, a plain click on `MainMenuBarBackpackButton`
-  only toggles the backpack (`ToggleBag`, MainMenuBarBagButtons.lua:69-83), not all the bags, so
-  check that it is enough or find another secure way. Another way is Blizzard's bindings TOGGLEWORLDMAP and
-  OPENALLBAGS, which ConsolePort uses.
-- The row then holds protected buttons: `placeUtility()` in `Options.resetAll` runs at once today
-  and must wait for the end of combat (`outOfCombat`), as `placeRing` does.
-- Tests: neither button calls the globals from our code; `/ft reset` in combat makes no protected
-  call. Then test on the phone, in and out of combat, with taintLog on.
+User request, 2026-12-24: "falta el bloqueo de los anillos y el atajo para poder mover como
+bartender", then "hablo de los poderes": the spells, not the places of the buttons (those only move
+with the editor open). Bartender4 calls it Button Lock: locked spells stay on their buttons, and
+holding Shift lets you drag them.
 
-### Next, second: a tooltip on every button (new branch and PR, after #13 and #14 are merged)
-
-User request, 2026-12-23: "le falta el tooltip a cada boton". The two editor fixes that were listed
-here are in #13.
-
-- Today: `LAB_CONFIG.tooltip = "disabled"` in Core.lua, on purpose. A tap leaves the cursor on the
-  button, so a normal tooltip would stay open. The target, bags and map buttons have none either.
-- Wanted: touching or hovering a button shows its tooltip, and it hides by itself after about 3
-  seconds, on `OnLeave`, or when combat starts. Out of combat only by default. A row in the Options
-  tab picks off / out of combat / always, saved and checked in `Layout.Normalize`, with texts in
-  both languages.
-- The 12 ring buttons show their spell or item (`button:SetTooltip()`; nothing for an empty slot).
-  Target, bags and map show their name. The game menu button already has Blizzard's own tooltip:
-  hide that one after the same time too.
-- Place: not over the ring or under the finger. LibActionButton's `UpdateTooltip` uses the game's
-  default corner when the `UberTooltips` CVar is 1, and that is the bottom right, where the ring is.
-  Anchor it on our own, clear of the ring and on screen wherever the ring was moved.
-- Keep LibActionButton's own tooltip disabled and do not make the button the tooltip's owner:
-  the library calls `UpdateTooltip` for a button that owns GameTooltip, which moves it back to the
-  default corner. Use one of our frames as the owner and hide the tooltip only while we own it.
-- Do not change the bundled library. No tooltips from the ring while the editor is open.
-- Tests: shows and hides after the time; a second button restarts the time; empty slot; combat; the
-  three modes; another owner's tooltip is left alone; the tooltip does not overlap the ring.
+- Today: `updateButtonLock` (Core.lua) only copies the game's `lockActionBars` option into
+  LibActionButton's `buttonlock` attribute. There is no setting of our own, and Shift (the
+  PICKUPACTION modifier) is not practical on a phone.
+- Setting: a "Lock spells" row in Options, saved and checked in `Layout.Normalize`, on by default,
+  with texts in both languages. It decides `buttonlock` in place of the game's option; do not write
+  that option. Shift must keep working while locked, as in Bartender4.
+- Touch shortcut: holding ForeverTouch's minimap button for about 1 second unlocks the spells, and
+  holding it again locks them. A right click does the same, in case the launcher turns a long
+  touch into one; a long touch must toggle only once. A short tap still opens the editor, a hold
+  must not open it too, and a drag along the edge must not toggle. Also add `/ft spells`.
+- The unlock is temporary and not saved. While it lasts, show it clearly on the ring (for example a
+  coloured edge on each button) and say it in chat. It ends when combat starts: set the attribute in
+  PLAYER_REGEN_DISABLED, before the lockdown. No unlocking in combat, and none with the editor open.
+- Locking only stops taking spells off. Dropping a spell from the spellbook on a button still works
+  (LibActionButton's OnReceiveDrag does not check `buttonlock`). Do not change the library.
+- While unlocked a tap still casts, on release (LibActionButton's `unlockedpreventdrag`).
+- Tests: default and saved value; the game's option no longer changes it; hold, right click, short
+  tap and edge drag; auto-lock when combat starts; no protected call in combat; `/ft reset`.
 
 ### Earlier
 
