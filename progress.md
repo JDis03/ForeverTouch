@@ -1,3 +1,18 @@
+## 2026-12-24 23:21 — ForeverTouch
+**Summary**: The user confirmed the lock is for the spells on the ring. Wrote the spec for the other agent in HANDOFF.md (Lock spells setting, hold the minimap button to unlock, auto-lock in combat) and updated its State section to the open PRs.
+**Verified**: Read LibActionButton's OnDragStart, OnReceiveDrag and unlockedpreventdrag code and Core.lua's minimap button at 84c635d. Checked with git merge-tree whether the HANDOFF change conflicts with #21. No addon code changed; nothing tested in game.
+**Completed**: none
+---
+## 2026-12-24 23:16 — ForeverTouch
+**Summary**: The user asks for a lock on the rings and a shortcut to move, like Bartender4. Compared both addons: the missing part is Bartender's Button Lock with a touch shortcut instead of Shift. Asked the user to confirm which lock they mean.
+**Verified**: Read Core.lua at 84c635d (updateButtonLock follows lockActionBars), LibActionButton OnDragStart (buttonlock, PICKUPACTION) and Bartender4 c47c45d Options.lua (Lock, Button Lock). lockActionBars is not in the phone's Config.wtf. No code changed; nothing tested in game.
+**Completed**: none
+---
+## 2026-12-24 22:20 — ForeverTouch
+**Summary**: Reviewed the six new stacked PRs #16-#21 (secure map and bags buttons, tooltips, one bag window, Bags tab, editor look, chat look) and found no blockers. Deployed everything with #13-#15 to the phone, unmerged, for one test.
+**Verified**: Read the addon diffs of #16-#21; ./init.sh OK on all eight heads and on 84c635d + main + d32c32e (419, 155, 152, 98, 13, 11); test_chat 152/152 on Blizzard's 1.60.1 ScrollingMessageFrame code; key functions checked in the 1.60.1 source; the user's saved places unchanged through Normalize; 27 phone files match by sha256 except the .toc version. The game was open during the deploy. Not tested in game; not compared with Glass or Bagnon code.
+**Completed**: none
+---
 ## 2026-12-24 20:50 — ForeverTouch
 **Summary**: New branch claude/chat-como-glass-forever on top of claude/ventana-bonita (#20) (user: "Como Glass Forever", "ps haz q no falle"). New ForeverTouch/Chat.lua dresses Blizzard's chat window with Glass Forever's look instead of replacing it: a fading dark band behind each message, slide and fade in, the window's own fading sooner (20 s), no window frame, a gold line under the chosen tab, a line in the channel's colour under the writing box, text 22, tabs and writing box 1.2. Finger: drag to read back, tap to bring back faded messages, round button to the newest. No hooks, filters, replaced functions or fields on Blizzard frames; an error of ours gives the game's look back. Fifth editor tab Chat with seven rows (tabs now 88 wide so five fit in 460), /ft chat. Core.lua only starts it, adds the tab and passes on the command, reset and /ft on/off. Drawing in /mnt/project-files/forevertouch/vista-previa-chat.png (not the game).
 **Verified**: ./init.sh OK (Lua 419/419, bags 155/155, chat 152/152, files 98/98, deploy 10/10). The 152 chat checks also pass on Blizzard's own ScrollingMessageFrame.lua, CircularBuffer.lua and FontableFrameMixin.lua (forever 1.60.1, not in the repo). 17 rules broken on purpose, each makes the tests fail. Read Glass Forever 1.3.3's display code and changelog (not its whisper, options, bubbles, history and copy files in full) and Blizzard's FloatingChatFrame.lua/.xml, ChatFrameEditBox, ChatFrameOverrides.lua and GamepadSmartNavigation. Not tested in game.
@@ -36,6 +51,8 @@
 ## 2026-12-23 09:55 — ForeverTouch
 **Summary**: New branch claude/editor-opciones (PR 2 of the editor, user: "vamos con la interfaz y las mejoras"): the editor window gets Mover, Opciones and Avanzado tabs. Opciones: size (- +, 0.1 steps), camera stick (< > girar/orbitar/no), camera speed (- +), minimap button (Sí/No). Avanzado: round buttons (Sí/No, needs /reload), proc glow test (Sí/No), factory settings and turning the addon off (second tap confirms). /ft and the rows share setters (Options.*) and stay in step; /ft opciones opens the Opciones tab. Movers and handles only show on Mover; switching tab mid-drag puts that move back. Leftovers from PR #12 review: the menu row's tab picks its side again after Deshacer/Restablecer/escala (applyLayout), and its "Menú" label is drawn on the tab. Per-button size not included (separate PR).
 **Verified**: ./init.sh OK (Lua 331/331, files 95/95, deploy 10/10). Read ConsolePort_Config Widget/Settings/Settings.lua (Bool 253-307, Number 311-449, Select 844+) and View/Settings/Panel.lua for the row model; combat handling there only in Mover.lua:225-229 and ActionPlacer.lua:486. Not tested in game.
+**Completed**: none
+---
 ## 2026-12-24 09:02 — ForeverTouch
 **Summary**: Investigated the user's 'interface error by an addon'. ForeverTouch was the only addon loaded. The logs do not hold the error; the source points to our map button opening the map from addon code in combat. Wrote the suspected cause and a fix in HANDOFF.md. Nothing merged.
 **Verified**: Phone logs of 12/23 21:20-23:20: General.log has 0 [E] lines but stops at 22:54; taint.log 22:59-23:20 has 0 blocked actions, only reads of BINDING_NAME globals; other addons' SavedVariables unchanged since 12/20. Forever 1.60.1 source: SetPassThroughButtons IsProtectedFunction, called for every pin; ZoneTextButton OnClick. The cause is not reproduced. User settings backed up.
@@ -167,19 +184,4 @@
 ## 2026-12-19 07:42 — ForeverTouch
 **Summary**: Reviewed PR #9 (gear is Blizzard's MainMenuMicroButton laid invisible on our button, ConsolePort bag/map/menu icons and shadow, sharp rings, bag row fixes). Posted review: should-fix shadow sized from unscaled LAB width (hidden on ring buttons); minors: gear tooltip on touch, dead _G hooks. Not merged.
 **Verified**: ./init.sh OK on pull/9/head 6332fcb in a temp worktree (Lua 230/230, files 93/93, deploy 10/10); 4 new ConsolePort files sha256 match seblindfors/ConsolePort aafe828; ConsolePort Bindings.lua uses .png names; sparse-cloned Gethe/wow-ui-source 1.60.1 and read MainMenuBarMicroButtons.lua (OnClick IsMouseOver, OnEnable/OnDisable alpha), GameMenuFrame.lua OnShow->InitButtons, MicroMenuContainer.lua (AddButton only in OnLoad), ActionButtonTemplate.xml Size 45. Review comment posted (issuecomment-7865563933). Nothing deployed or tested in game.
-**Completed**: none
----
-## 2026-12-18 10:10 — ForeverTouch
-**Summary**: New branch claude/rosca-iconos-sombra for the user's 2026-12-18 phone test: the gear is Blizzard's own game menu button laid invisible on our round button (a tap is a real click, so the menu opens from Blizzard's code and Log Out/Exit are not blocked); ConsolePort's Bags.png, Map.png and Menu.png replace the Blizzard icons; ring and shadow textures drawn without pixel snapping (CP Skins.lua:25-35); ConsolePort's soft shadow under every round button (CP Database.lua:455, Cluster.lua:201-231 and 341-345); the bag row is laid out again after BagsBar:Layout and a key ring Blizzard hid stays hidden.
-**Verified**: ./init.sh OK (Lua 230/230, files 93/93, deploy 10/10); the 4 new files are byte-identical to ConsolePort 3.3.20 (cmp); read MainMenuBarMicroButtons.lua:2041-2057 (OnClick needs IsMouseOver), :523-536 (OnEnable/OnDisable reset alpha), GameMenuFrame.lua OnShow/InitButtons, Camelot MainMenuBarBagButtons.lua:113-120 and MicroMenuContainer.lua (layout uses MicroMenu's children only). The new tests fail with the fixes taken out. Not tested in game; the Lua error text is still unknown.
-**Completed**: none
----
-## 2026-12-17 12:51 — ForeverTouch
-**Summary**: Deployed merged PR #8 (64b0f30, ConsolePort-style round buttons with bundled ConsolePort textures) to the phone after the user reconnected the ADB tunnel.
-**Verified**: adb connect 127.0.0.1:15555 OK; ./deploy.sh ran init.sh OK and pushed 20 files; sha256 of Core.lua, Layout.lua, Media/ConsolePort/Main.blp and RoundLoop.blp on the phone match local. Not tested in game.
-**Completed**: none
----
-## 2026-12-17 12:49 — ForeverTouch
-**Summary**: Reviewed PR #8 (ConsolePort-style round buttons with 7 bundled ConsolePort textures), verified art/licence against upstream and APIs against Forever 1.60.1 source, posted review, merged (64b0f30). Deploy failed: ADB tunnel refused.
-**Verified**: ./init.sh OK on PR head and merged main (Lua 208/208, files 85/85, deploy 10/10); cloned seblindfors/ConsolePort: aafe828 is tag 3.3.20, all 7 .blp sha256 match, LICENSE.md diff identical; sparse-cloned Gethe/wow-ui-source 1.60.1: FlipBook, SetDrawBling, SetUsingParentLevel, SetDesaturated, RemoveMaskTexture, template keys and reticle Setup->Show confirmed; LAB Feat_CooldownDurationObject branch confirmed. gh: MERGED 64b0f30. deploy.sh: init OK but adb connect 127.0.0.1:15555 refused, nothing pushed to the phone. Not tested in game.
 **Completed**: none
