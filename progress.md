@@ -1,3 +1,13 @@
+## 2026-12-25 00:27 — ForeverTouch
+**Summary**: Reviewed the spell lock (d22bc5a, branch claude/project-thread-8jvfp4 on top of #21, no PR opened yet): no blockers. Deployed it to the phone with #13-#21, #15 and main, unmerged, as 0.2.0-dev.202612250327. Waiting for the user's in-game test.
+**Verified**: init.sh OK on d22bc5a (467+155+152+98+10 checks) and on a local merge with main and #15 d32c32e (adds test_deploy 13, test_package 11). Read the Core/Layout/Locale diff. Phone: 27 files, SHA-256 equal except the .toc version line; user settings backed up to ~/ForeverTouch-backup/ForeverTouch-Xjdx-20261225.lua. Not tested in game.
+**Completed**: none
+---
+## 2026-12-25 00:26 — ForeverTouch
+**Summary**: Checked for the 'Lock spells' PR: not opened yet. The user has been playing the #13-#21 build; its log up to 23:14 has no Lua errors and the bag window and chat settings were changed and saved. The game is still open, so taint.log is empty.
+**Verified**: gh pr list: no PR above #21, all heads unchanged; phone General.log 12/24 22:30-23:14: 0 [E] lines, two UI closes logged (22:53, 23:14); SavedVariables 23:14 has bags (scale 1.1, moved) and chat (text 18, hold 10) changed; taint.log 0 bytes (opened 23:15, game running). Blocked actions in combat not checked yet.
+**Completed**: none
+---
 ## 2026-12-24 23:21 — ForeverTouch
 **Summary**: The user confirmed the lock is for the spells on the ring. Wrote the spec for the other agent in HANDOFF.md (Lock spells setting, hold the minimap button to unlock, auto-lock in combat) and updated its State section to the open PRs.
 **Verified**: Read LibActionButton's OnDragStart, OnReceiveDrag and unlockedpreventdrag code and Core.lua's minimap button at 84c635d. Checked with git merge-tree whether the HANDOFF change conflicts with #21. No addon code changed; nothing tested in game.
@@ -134,14 +144,4 @@
 ## 2026-12-19 08:12 — ForeverTouch
 **Summary**: Read the phone logs after the PR #9 test: 64 Lua errors (58 SetCooldown secret-value taint, 3 StatusTrackingManager:228 nil from reparented status containers, 3 Edit Mode secret compares) and taint.log blaming ForeverTouch (ClearTarget blocked in Edit Mode; origins Show hook and ClearFrameSnap). Posted causes and fixes on PR #9 for a separate PR.
 **Verified**: adb pull (read-only) of _forever_/Logs: General.log 64 [E] lines with stacks counted by type and time; taint.log 226 lines read in full; checked Forever 1.60.1 source StatusTrackingManager.lua:215-235 and EditModeSystemTemplates.lua:708-735 against Core.lua hideFrame/STATUS_BARS/hookBlizzard. No Logout/Quit block in taint.log. SetCooldown origin not confirmed. No code changed.
-**Completed**: none
----
-## 2026-12-19 07:57 — ForeverTouch
-**Summary**: Re-reviewed PR #9 fix b053128 (shadow sized with GetScale), deployed PR #9 head to the phone unmerged for the requested phone test, and found the cause of the 'too many AddOn errors' warning: 75 taint errors (SetCooldown secret values) in Blizzard action/gamepad buttons in Logs/General.log; posted analysis on PR #9.
-**Verified**: ./init.sh OK on b053128 worktree (230/230, 93/93, 10/10); read fix diff; merge-tree shows only progress.md conflicts; adb pulled Logs and WTF read-only: 75 [E][Lua] lines with stacks, AddOns.txt shows only ForeverTouch loadable; read Forever 1.60.1 source ActionButton.lua 230-233/534-560/870-912, EditMode HideOverride, GamepadActionBars ActionBarButton.lua; Bartender4 HideBlizzard.lua. deploy.sh pushed 24 files, phone sha256 of Core.lua/Shadow.blp/Menu.png match PR head. Taint line not confirmed (no taint.log yet). Not tested in game.
-**Completed**: none
----
-## 2026-12-19 07:42 — ForeverTouch
-**Summary**: Reviewed PR #9 (gear is Blizzard's MainMenuMicroButton laid invisible on our button, ConsolePort bag/map/menu icons and shadow, sharp rings, bag row fixes). Posted review: should-fix shadow sized from unscaled LAB width (hidden on ring buttons); minors: gear tooltip on touch, dead _G hooks. Not merged.
-**Verified**: ./init.sh OK on pull/9/head 6332fcb in a temp worktree (Lua 230/230, files 93/93, deploy 10/10); 4 new ConsolePort files sha256 match seblindfors/ConsolePort aafe828; ConsolePort Bindings.lua uses .png names; sparse-cloned Gethe/wow-ui-source 1.60.1 and read MainMenuBarMicroButtons.lua (OnClick IsMouseOver, OnEnable/OnDisable alpha), GameMenuFrame.lua OnShow->InitButtons, MicroMenuContainer.lua (AddButton only in OnLoad), ActionButtonTemplate.xml Size 45. Review comment posted (issuecomment-7865563933). Nothing deployed or tested in game.
 **Completed**: none
