@@ -365,6 +365,7 @@ local COMMANDS = {
 	minimap = "minimap", minimapa = "minimap",
 	options = "options", opciones = "options",
 	bags = "bags", bolsas = "bags",
+	report = "report", informe = "report",
 	reset = "reset",
 }
 
