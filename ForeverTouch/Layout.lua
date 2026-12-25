@@ -369,6 +369,7 @@ local COMMANDS = {
 	options = "options", opciones = "options",
 	bags = "bags", bolsas = "bags",
 	chat = "chat",
+	report = "report", informe = "report",
 	reset = "reset",
 }
 

@@ -747,16 +747,22 @@ end
 
 -- The bags and map buttons open Blizzard's windows through Blizzard's own buttons, with a secure
 -- "click" (SecureTemplates.lua SECURE_ACTIONS.click: delegate:Click(button)), so the window opens
--- from Blizzard's code and not ours. Opened from addon code, the world map's pins run tainted and
--- call SetPassThroughButtons, a protected function (SimpleScriptRegionAPIDocumentation.lua:665-667;
--- Blizzard_MapCanvas.lua AcquirePin -> CheckMouseButtonPassthrough, MapCanvas_DataProviderBase.lua
--- :288-300), which the game blocks in combat and blames on the addon. ConsolePort opens both
--- through the game's key bindings (TOGGLEWORLDMAP, OPENALLBAGS: ConsolePort/Model/Game/
+-- from Blizzard's code and not ours. In combat the game refuses the rest: ShowUIPanel and HideUIPanel
+-- start with CheckProtectedFunctionsAllowed (UIParentPanelManager.lua:853-861, 886 and 920), which
+-- turns addon code away before the map shows, with only a chat line and nothing in taint.log. Past
+-- that, the pins of a map opened from addon code would call SetPassThroughButtons, a protected
+-- function (SimpleScriptRegionAPIDocumentation.lua:665-667; Blizzard_MapCanvas.lua AcquirePin ->
+-- CheckMouseButtonPassthrough, MapCanvas_DataProviderBase.lua:288-300). ConsolePort opens both
+-- windows through the game's key bindings (TOGGLEWORLDMAP, OPENALLBAGS: ConsolePort/Model/Game/
 -- Bindings.lua:135-138), which also run Blizzard's code.
 -- Map: the zone name button over the minimap, whose OnClick only calls ToggleWorldMap()
 -- (Blizzard_Minimap/Mainline/Minimap.lua:110-112). Bags: the backpack button, whose click toggles
 -- the backpack (MainMenuBarBagButtons.lua BagSlotOnClick -> ToggleBag(0); with combined bags that
 -- is every bag, and Bagnon replaces the backpack window with its own).
+-- A finger that stays down for 0.3 s reaches the game as a right click (MaliBridge, DirectTouchHold.kt),
+-- and the zone button asks for left clicks only (Camelot/MinimapZoneTextButton.xml sets no others). So
+-- a right click is passed on as a left one, with the names SecureTemplates.lua gives a click on a
+-- friendly unit ("helpbutton"; the unit is the player, who is always one).
 local function secureClick(getDelegate, fallback)
 	return function(name)
 		local b = CreateFrame("Button", name, utility, "SecureActionButtonTemplate")
@@ -765,6 +771,8 @@ local function secureClick(getDelegate, fallback)
 		if delegate then
 			b:SetAttribute("type", "click")
 			b:SetAttribute("clickbutton", delegate)
+			b:SetAttribute("unit", "player")
+			b:SetAttribute("*helpbutton2", "LeftButton")
 		else
 			-- Blizzard's button is missing (another addon removed it): open it from here, out of
 			-- combat only, where nothing is blocked.
@@ -791,8 +799,8 @@ local function buildUtility()
 	utility:SetSize(Layout.UtilitySize())
 	utilityButton("bags", "ForeverTouchBags", CP_ART.bags,
 		secureClick(backpackButton, function() if ToggleAllBags then ToggleAllBags() else OpenAllBags() end end))
-	utilityButton("map", "ForeverTouchMap", CP_ART.map,
-		secureClick(zoneButton, function() ToggleWorldMap() end))
+	ns.Report.Watch(utilityButton("map", "ForeverTouchMap", CP_ART.map,
+		secureClick(zoneButton, function() ToggleWorldMap() end)), say)
 	buildMenuButton()
 end
 
@@ -2283,6 +2291,8 @@ local function slash(msg)
 	elseif cmd == "effects" then
 		if Options.setEffects(not effectsShown) == 0 then return end
 		say(effectsShown and L.EFFECTS_ON or L.EFFECTS_OFF)
+	elseif cmd == "report" then
+		ns.Report.Print(say)
 	elseif cmd == "minimap" then
 		Options.setMinimapHidden(not db.minimap.hide)
 		say(db.minimap.hide and L.MINIMAP_HIDDEN or L.MINIMAP_SHOWN)
@@ -2312,6 +2322,7 @@ FT:SetScript("OnEvent", function(_, event, arg1)
 	if event == "ADDON_LOADED" and arg1 == ADDON then
 		ForeverTouchDB = Layout.Normalize(ForeverTouchDB)
 		db = ForeverTouchDB
+		ns.Report.Start()
 	elseif event == "PLAYER_LOGIN" then
 		outOfCombat("build", build)
 		local loaded = C_AddOns and C_AddOns.IsAddOnLoaded
