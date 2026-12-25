@@ -4,12 +4,13 @@ The project's memory (decisions, learnings, todos) lives in a local memory serve
 in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
 `feature_list.json` and `progress.md`.
 
-## State (2026-12-24)
+## State (2026-12-25)
 
 - PRs #1–#12 are merged. #13, #14, #16, #17, #18, #19, #20 and #21 are open and stacked in that
   order; #15 (releases) stands apart. All were reviewed with no blockers left and wait for the
   user's in-game test. Merge #15 last and only when the user says so: it publishes v0.2.0.
-- The phone runs a test copy with all of them (`0.2.0-dev.202612250119`), not `main`.
+- The phone runs a test copy, not `main`: `0.2.0-dev.202612250327` (2026-12-25 00:27 local), with
+  #13-#21, #15 and the spell lock. It does not have the map fix below.
 - The user's game client is English (`textLocale "enUS"` in Config.wtf), though they write Spanish.
   They want the addon in English too (2026-12-23), so #14 needs no language setting.
 - Once there is a release, the Forever Plus launcher installs the addon where it is missing and
@@ -24,6 +25,39 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
 - F1 stays `in_progress` until its items are confirmed in game. F2 (fit to the MaliBridge
   controller) needs a full-screen screenshot with the controls visible. F3 (DroidDeck .icp) is
   pending.
+
+### The map does not open in combat (fixed in branch claude/project-thread-1316nz, no PR)
+
+User report, 2026-12-25: opening the map in combat shows "Interface action failed because of an AddOn"
+and the map does not open. Line numbers are from Blizzard's 1.60.1.71619 source.
+
+- Where it is: claude/project-thread-1316nz holds the whole stack (#13, #14, #16-#21), the spell lock
+  and main, plus the fix, so installing it tests everything except #15. The fix was made on #16's head
+  (f9e8393) and merged up one PR at a time: 0f7281d (#17), 4ddad84 (#18), 887c880 (#19), 3ac5587 (#20),
+  d08f13f (#21), 9d3e146 (spell lock). The PR branches themselves do not have it yet: each can move
+  forward to its commit once the user says so, and must before #16 is merged.
+- Certain, from the source: `ShowUIPanel` and `HideUIPanel` ask `CheckProtectedFunctionsAllowed`
+  (UIParentPanelManager.lua:853-861, called at 886 and 920). In combat it turns away a call from addon
+  code, prints that message and returns. The map button before #16 called `ToggleWorldMap()` from our
+  code, so it failed like that every time.
+- #16's secure click passes that check, on Blizzard's own files too. Not seen in game.
+- Not known: which build the report comes from. The copy with #16 was on the phone before the session
+  of the report, but the message is printed once per session and names no button.
+- A real fault in #16, fixed: MaliBridge sends a finger that stays still for 0.3 s as a right click
+  only. Blizzard's zone text button registers no clicks of its own (left only by default), so a slow
+  tap may have done nothing. `secureClick` now passes a right click on as a left one ("*helpbutton2";
+  "unit" is there because the game reads that attribute only with a unit).
+- That refusal fires no event and is not in taint.log, so a clean taint.log proves nothing here.
+  `Report.lua` notices it, together with ADDON_ACTION_BLOCKED and ADDON_ACTION_FORBIDDEN for this
+  addon, and counts what each press of the map button in combat did. `/ft report` (`informe`) prints
+  it; `ForeverTouchReport` in the character's SavedVariables file has the stacks once the game is closed
+  from its menu.
+- Phone test: start the game again, tap the map in combat with a quick tap and with a slow one, and close
+  it the same way. Fixed means that it opens and closes each time and `/ft report` shows "did nothing 0"
+  with this build's version. If not, read `ForeverTouchReport`.
+- ConsolePort opens the map with the game's own key binding (TOGGLEWORLDMAP), so it never meets this.
+  Its override of the map pins' `SetPassThroughButtons` is for its own cursor, which runs the pins'
+  scripts from addon code. ForeverTouch does not do that, so it was not copied.
 
 ### Lock the spells on the ring, with a touch shortcut (branch claude/project-thread-8jvfp4, on top of #21, no PR yet)
 
