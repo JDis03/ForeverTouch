@@ -1,3 +1,8 @@
+## 2026-12-25 01:48 — ForeverTouch
+**Summary**: User reported the interface error appears in combat when opening the map. Found the likely cause in Blizzard's source: ShowUIPanel refuses calls from addon code in combat, which the old map button did. PR #16 already replaces that call; commented there. Waiting for the user to say whether the map opens in combat on the current build.
+**Verified**: Read ShowUIPanel, CheckProtectedFunctionsAllowed and SECURE_ACTIONS.click in Gethe/wow-ui-source 1.60.1; main's button calls ToggleWorldMap() from our code, d22bc5a uses the secure click. Phone has 0.2.0-dev.202612250327. taint.log ends 12/24 23:15 with 0 blocked and was not written in the game opened at 00:59, so there is no log of the current error. No code changed, nothing tested in game.
+**Completed**: none
+---
 ## 2026-12-25 00:27 — ForeverTouch
 **Summary**: Reviewed the spell lock (d22bc5a, branch claude/project-thread-8jvfp4 on top of #21, no PR opened yet): no blockers. Deployed it to the phone with #13-#21, #15 and main, unmerged, as 0.2.0-dev.202612250327. Waiting for the user's in-game test.
 **Verified**: init.sh OK on d22bc5a (467+155+152+98+10 checks) and on a local merge with main and #15 d32c32e (adds test_deploy 13, test_package 11). Read the Core/Layout/Locale diff. Phone: 27 files, SHA-256 equal except the .toc version line; user settings backed up to ~/ForeverTouch-backup/ForeverTouch-Xjdx-20261225.lua. Not tested in game.
@@ -139,9 +144,4 @@
 ## 2026-12-19 08:41 — ForeverTouch
 **Summary**: Reviewed PR #10 (stacked on #9): hides Blizzard bars the ConsolePort-on-Forever way to stop the taint errors. No blockers; noted residual OnHide taint to watch and that purge/hide code closely follows ConsolePort (suggest crediting foxlit/Bartender4). Deployed #10 head (includes #9) to the phone unmerged.
 **Verified**: ./init.sh OK on pull/10/head 850edf0 in a temp worktree (Lua 238/238, files 93/93, deploy 10/10); read diff vs #9 head; compared with ConsolePort aafe828 Mainline.lua and CPAPI.Purge; Forever 1.60.1 source: SetAttributeNoHandler documented, MainStatusTrackingBarContainer is child of StatusTrackingBarManager (StatusTrackingBar.xml:35-41), RangeCheck UnregisterFrame writes; GetFrameMetatable/issecurevariable not in generated docs (guarded). Review posted (issuecomment-7866348575). deploy.sh pushed 24 files; phone Core.lua sha256 matches PR head. Not tested in game.
-**Completed**: none
----
-## 2026-12-19 08:12 — ForeverTouch
-**Summary**: Read the phone logs after the PR #9 test: 64 Lua errors (58 SetCooldown secret-value taint, 3 StatusTrackingManager:228 nil from reparented status containers, 3 Edit Mode secret compares) and taint.log blaming ForeverTouch (ClearTarget blocked in Edit Mode; origins Show hook and ClearFrameSnap). Posted causes and fixes on PR #9 for a separate PR.
-**Verified**: adb pull (read-only) of _forever_/Logs: General.log 64 [E] lines with stacks counted by type and time; taint.log 226 lines read in full; checked Forever 1.60.1 source StatusTrackingManager.lua:215-235 and EditModeSystemTemplates.lua:708-735 against Core.lua hideFrame/STATUS_BARS/hookBlizzard. No Logout/Quit block in taint.log. SetCooldown origin not confirmed. No code changed.
 **Completed**: none
