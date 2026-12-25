@@ -52,3 +52,8 @@
 **Summary**: Reviewed PR #8 (ConsolePort-style round buttons with 7 bundled ConsolePort textures), verified art/licence against upstream and APIs against Forever 1.60.1 source, posted review, merged (64b0f30). Deploy failed: ADB tunnel refused.
 **Verified**: ./init.sh OK on PR head and merged main (Lua 208/208, files 85/85, deploy 10/10); cloned seblindfors/ConsolePort: aafe828 is tag 3.3.20, all 7 .blp sha256 match, LICENSE.md diff identical; sparse-cloned Gethe/wow-ui-source 1.60.1: FlipBook, SetDrawBling, SetUsingParentLevel, SetDesaturated, RemoveMaskTexture, template keys and reticle Setup->Show confirmed; LAB Feat_CooldownDurationObject branch confirmed. gh: MERGED 64b0f30. deploy.sh: init OK but adb connect 127.0.0.1:15555 refused, nothing pushed to the phone. Not tested in game.
 **Completed**: none
+---
+## 2026-12-17 12:51 — ForeverTouch
+**Summary**: Deployed merged PR #8 (64b0f30, ConsolePort-style round buttons with bundled ConsolePort textures) to the phone after the user reconnected the ADB tunnel.
+**Verified**: adb connect 127.0.0.1:15555 OK; ./deploy.sh ran init.sh OK and pushed 20 files; sha256 of Core.lua, Layout.lua, Media/ConsolePort/Main.blp and RoundLoop.blp on the phone match local. Not tested in game.
+**Completed**: none

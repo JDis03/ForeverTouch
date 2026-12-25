@@ -1,3 +1,8 @@
+## 2026-12-24 23:16 — ForeverTouch
+**Summary**: The user asks for a lock on the rings and a shortcut to move, like Bartender4. Compared both addons: the missing part is Bartender's Button Lock with a touch shortcut instead of Shift. Asked the user to confirm which lock they mean.
+**Verified**: Read Core.lua at 84c635d (updateButtonLock follows lockActionBars), LibActionButton OnDragStart (buttonlock, PICKUPACTION) and Bartender4 c47c45d Options.lua (Lock, Button Lock). lockActionBars is not in the phone's Config.wtf. No code changed; nothing tested in game.
+**Completed**: none
+---
 ## 2026-12-24 22:20 — ForeverTouch
 **Summary**: Reviewed the six new stacked PRs #16-#21 (secure map and bags buttons, tooltips, one bag window, Bags tab, editor look, chat look) and found no blockers. Deployed everything with #13-#15 to the phone, unmerged, for one test.
 **Verified**: Read the addon diffs of #16-#21; ./init.sh OK on all eight heads and on 84c635d + main + d32c32e (419, 155, 152, 98, 13, 11); test_chat 152/152 on Blizzard's 1.60.1 ScrollingMessageFrame code; key functions checked in the 1.60.1 source; the user's saved places unchanged through Normalize; 27 phone files match by sha256 except the .toc version. The game was open during the deploy. Not tested in game; not compared with Glass or Bagnon code.
@@ -139,9 +144,4 @@
 ## 2026-12-18 10:10 — ForeverTouch
 **Summary**: New branch claude/rosca-iconos-sombra for the user's 2026-12-18 phone test: the gear is Blizzard's own game menu button laid invisible on our round button (a tap is a real click, so the menu opens from Blizzard's code and Log Out/Exit are not blocked); ConsolePort's Bags.png, Map.png and Menu.png replace the Blizzard icons; ring and shadow textures drawn without pixel snapping (CP Skins.lua:25-35); ConsolePort's soft shadow under every round button (CP Database.lua:455, Cluster.lua:201-231 and 341-345); the bag row is laid out again after BagsBar:Layout and a key ring Blizzard hid stays hidden.
 **Verified**: ./init.sh OK (Lua 230/230, files 93/93, deploy 10/10); the 4 new files are byte-identical to ConsolePort 3.3.20 (cmp); read MainMenuBarMicroButtons.lua:2041-2057 (OnClick needs IsMouseOver), :523-536 (OnEnable/OnDisable reset alpha), GameMenuFrame.lua OnShow/InitButtons, Camelot MainMenuBarBagButtons.lua:113-120 and MicroMenuContainer.lua (layout uses MicroMenu's children only). The new tests fail with the fixes taken out. Not tested in game; the Lua error text is still unknown.
-**Completed**: none
----
-## 2026-12-17 12:51 — ForeverTouch
-**Summary**: Deployed merged PR #8 (64b0f30, ConsolePort-style round buttons with bundled ConsolePort textures) to the phone after the user reconnected the ADB tunnel.
-**Verified**: adb connect 127.0.0.1:15555 OK; ./deploy.sh ran init.sh OK and pushed 20 files; sha256 of Core.lua, Layout.lua, Media/ConsolePort/Main.blp and RoundLoop.blp on the phone match local. Not tested in game.
 **Completed**: none
