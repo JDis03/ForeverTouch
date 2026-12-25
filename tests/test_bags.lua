@@ -1,381 +1,16 @@
 -- Offline tests for ForeverTouch's bag window (run by ./init.sh: lua5.1 tests/test_bags.lua ForeverTouch).
--- Bags.lua runs against a mock of Blizzard's combined bag window that lays itself out in the order
--- of Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua (ContainerFrame_GenerateFrame). The mock is
--- strict about the rules that keep item use working in combat: it reports every field addon code
--- writes on a Blizzard frame, every Blizzard Lua function addon code calls, and every widget method
--- or global that the game would not have.
-local ROOT = (arg and arg[1]) or "ForeverTouch"
+-- Bags.lua and Characters.lua run against the game mocked in tests/game_bags.lua.
+setfenv(1, setmetatable({}, { __index = _G }))
+ROOT = (arg and arg[1]) or "ForeverTouch"
 local passed, failed = 0, 0
 local function check(cond, name)
 	if cond then passed = passed + 1 else failed = failed + 1; print("FAIL: " .. name) end
 end
 local function near(a, b) return math.abs(a - b) < 0.01 end
-
-local ns = {}
-local env = {}
-local function load(file, e)
-	local chunk = assert(loadfile(ROOT .. "/" .. file))
-	if e then setfenv(chunk, e) end
-	chunk("ForeverTouch", ns)
-end
-load("Layout.lua")
-load("Locale.lua")
-local L, Loc = ns.Layout, ns.Locale
-
--- The mock game --------------------------------------------------------------------
-local who = "test"        -- "addon" while Bags.lua's code runs, "blizzard" while Blizzard's does
-local broken = {}         -- rule violations
-local function as(name, fn, ...)
-	local old = who
-	who = name
-	local out = { pcall(fn, ...) }
-	who = old
-	if not out[1] then error(out[2], 0) end
-	return unpack(out, 2)
-end
-local function violation(text) broken[#broken + 1] = text end
-local inCombat, protectedWindow = false, false
-
-local WIDGET = {
-	region = { "SetPoint", "ClearAllPoints", "SetAllPoints", "GetNumPoints", "GetPoint", "SetSize", "SetWidth", "SetHeight",
-		"GetWidth", "GetHeight", "GetSize", "GetRect", "Show", "Hide", "SetShown", "IsShown", "SetAlpha", "GetAlpha",
-		"GetParent", "GetEffectiveScale", "IsProtected" },
-	texture = { "SetTexture", "SetColorTexture", "SetDesaturated", "SetBlendMode", "SetAtlas", "SetVertexColor" },
-	font = { "SetText", "GetText", "SetWordWrap" },
-	frame = { "SetScale", "GetScale", "SetParent", "GetChildren", "CreateTexture", "CreateFontString", "SetScript", "GetScript",
-		"HookScript", "RegisterEvent", "UnregisterEvent", "SetFrameLevel", "GetFrameLevel", "EnableMouse", "RegisterForDrag",
-		"StartMoving", "StopMovingOrSizing", "SetUserPlaced", "SetClampedToScreen", "IsClampedToScreen", "GetID", "SetID" },
-	button = { "RegisterForClicks", "SetHighlightTexture", "GetHighlightTexture", "SetText" },
-	editbox = { "SetText", "GetText", "SetFocus", "ClearFocus", "HasFocus" },
-}
-local KINDS = { texture = { "region", "texture" }, font = { "region", "font" }, frame = { "region", "frame" },
-	button = { "region", "frame", "button" }, editbox = { "region", "frame", "editbox" } }
-
-local priv = {} -- object -> its state, outside the object's own fields
-local impl, new = {}, nil
-
-local function fireScript(o, name, ...)
-	for _, h in ipairs(priv[o].scripts[name] or {}) do as(h.who, h.fn, o, ...) end
-end
-
-function impl:SetPoint(point, a, b, c, d)
-	local rel, relPoint, x, y = priv[self].parent, point, 0, 0
-	if type(a) == "table" then
-		rel = a
-		if type(b) == "string" then relPoint, x, y = b, c or 0, d or 0 else x, y = b or 0, c or 0 end
-	elseif type(a) == "number" then x, y = a, b or 0 end
-	local pts = priv[self].points
-	for i, p in ipairs(pts) do if p[1] == point then table.remove(pts, i) break end end
-	pts[#pts + 1] = { point, rel, relPoint, x, y }
-end
-function impl:ClearAllPoints() priv[self].points = {} end
-function impl:SetAllPoints(rel)
-	self:ClearAllPoints()
-	rel = rel or priv[self].parent
-	self:SetPoint("TOPLEFT", rel, "TOPLEFT", 0, 0)
-	self:SetPoint("BOTTOMRIGHT", rel, "BOTTOMRIGHT", 0, 0)
-end
-function impl:GetNumPoints() return #priv[self].points end
-function impl:GetPoint(i) return unpack(priv[self].points[i or 1]) end
-function impl:SetSize(w, h) priv[self].w, priv[self].h = w, h end
-function impl:SetWidth(w) priv[self].w = w end
-function impl:SetHeight(h) priv[self].h = h end
-function impl:GetWidth() return priv[self].w end
-function impl:GetHeight() return priv[self].h end
-function impl:GetSize() return priv[self].w, priv[self].h end
-function impl:GetEffectiveScale()
-	local s, o = 1, self
-	while o do s = s * (priv[o].scale or 1); o = priv[o].parent end
-	return s
-end
-
--- Screen rectangle (left, bottom, right, top), from the points as the game resolves them.
-local function rect(o)
-	local p = priv[o]
-	if p.fixed then return unpack(p.fixed) end
-	local s = o:GetEffectiveScale()
-	local at = {}
-	for _, pt in ipairs(p.points) do
-		if not pt[2] then return nil end
-		local l, b, r, t = rect(pt[2])
-		if not l then return nil end
-		local rx = pt[3]:find("LEFT") and l or pt[3]:find("RIGHT") and r or (l + r) / 2
-		local ry = pt[3]:find("TOP") and t or pt[3]:find("BOTTOM") and b or (b + t) / 2
-		local x, y = rx + pt[4] * s, ry + pt[5] * s
-		if pt[1]:find("LEFT") then at.l = x elseif pt[1]:find("RIGHT") then at.r = x else at.cx = x end
-		if pt[1]:find("TOP") then at.t = y elseif pt[1]:find("BOTTOM") then at.b = y else at.cy = y end
-	end
-	if not next(at) then return nil end
-	local w, h = p.w * s, p.h * s
-	if at.l and at.r then w = at.r - at.l end
-	if at.t and at.b then h = at.t - at.b end
-	local l = at.l or (at.r and at.r - w) or at.cx - w / 2
-	local b = at.b or (at.t and at.t - h) or at.cy - h / 2
-	return l, b, l + w, b + h
-end
-function impl:GetRect()
-	local l, b, r, t = rect(self)
-	if not l then return nil end
-	local s = self:GetEffectiveScale()
-	return l / s, b / s, (r - l) / s, (t - b) / s
-end
-
-local function setShown(o, v)
-	local p = priv[o]
-	v = v and true or false
-	if p.shown == v then return end
-	p.shown = v
-	if p.window and who == "addon" then violation((v and "Show" or "Hide") .. " on Blizzard's window from the addon") end
-	fireScript(o, v and "OnShow" or "OnHide")
-end
-function impl:Show() setShown(self, true) end
-function impl:Hide() setShown(self, false) end
-function impl:SetShown(v) setShown(self, v) end
-function impl:IsShown() return priv[self].shown end
-function impl:SetAlpha(a) priv[self].alpha = a end
-function impl:GetAlpha() return priv[self].alpha end
-function impl:GetParent() return priv[self].parent end
-function impl:SetParent(q)
-	local old = priv[self].parent
-	for i, c in ipairs(old and priv[old].children or {}) do if c == self then table.remove(priv[old].children, i) break end end
-	priv[self].parent = q
-	table.insert(priv[q].children, self)
-end
-function impl:GetChildren() return unpack(priv[self].children) end
-function impl:IsProtected() return priv[self].window == true and protectedWindow, false end
-function impl:SetScale(s) assert(s > 0, "SetScale needs a positive number"); priv[self].scale = s end
-function impl:GetScale() return priv[self].scale end
-function impl:CreateTexture(_, layer) local t = new("texture", self, who); priv[t].layer = layer; return t end
-function impl:CreateFontString() return new("font", self, who) end
-function impl:SetScript(k, fn) priv[self].scripts[k] = { { who = who, fn = fn } } end
-function impl:HookScript(k, fn) local s = priv[self].scripts; s[k] = s[k] or {}; table.insert(s[k], { who = who, fn = fn }) end
-function impl:RegisterEvent(e) priv[self].events[e] = true end
-function impl:SetFrameLevel(l) priv[self].level = l end
-function impl:GetFrameLevel() return priv[self].level end
-function impl:EnableMouse(v) priv[self].mouse = v end
-function impl:StartMoving() assert(priv[self].movable, "StartMoving on a frame that is not movable"); priv[self].moving = true end
-function impl:StopMovingOrSizing() priv[self].moving = false end
-function impl:SetUserPlaced(v) priv[self].userPlaced = v end
-function impl:SetClampedToScreen(v) priv[self].clamped = v end
-function impl:IsClampedToScreen() return priv[self].clamped or false end
-function impl:GetID() return priv[self].id end
-function impl:SetID(v) priv[self].id = v end
-function impl:SetText(t) priv[self].text = t end
-function impl:GetText() return priv[self].text or "" end
-function impl:SetFocus() priv[self].focus = true end
-function impl:ClearFocus() priv[self].focus = false end
-function impl:HasFocus() return priv[self].focus == true end
-function impl:SetTexture(f) priv[self].file = f end
-function impl:SetColorTexture(...) priv[self].color = { ... } end
-function impl:SetDesaturated(v) priv[self].gray = v end
-function impl:SetHighlightTexture() priv[self].hl = priv[self].hl or new("texture", self, who) end
-function impl:GetHighlightTexture() return priv[self].hl end
-
-function new(kind, parent, owner)
-	local o, methods = {}, {}
-	for _, group in ipairs(KINDS[kind]) do for _, m in ipairs(WIDGET[group]) do methods[m] = true end end
-	priv[o] = { kind = kind, parent = parent, owner = owner or who, points = {}, children = {}, scripts = {}, events = {},
-		shown = true, w = 0, h = 0, scale = 1, alpha = 1, level = parent and priv[parent].level + 1 or 0, id = 0 }
-	if parent and kind ~= "texture" and kind ~= "font" then table.insert(priv[parent].children, o) end
-	return setmetatable(o, {
-		__index = function(_, k) if methods[k] then return impl[k] or function() end end end,
-		__newindex = function(t, k, v)
-			if who == "addon" and priv[t].owner ~= "addon" then violation("field " .. tostring(k) .. " written on a Blizzard frame") end
-			rawset(t, k, v)
-		end,
-	})
-end
-
--- What the game blocks on a protected frame in combat.
-for _, k in ipairs({ "SetPoint", "ClearAllPoints", "SetSize", "SetScale", "StartMoving", "Show", "Hide" }) do
-	local fn = impl[k]
-	impl[k] = function(self, ...)
-		if inCombat and protectedWindow and who == "addon" and priv[self].window then violation(k .. " on a protected window in combat") end
-		return fn(self, ...)
-	end
-end
-
--- A Blizzard Lua method or function; addon code may only call the ones that just read.
-local function blizzard(name, fn, readOnly)
-	return function(...)
-		if who == "addon" and not readOnly then violation(name .. " called from the addon") end
-		return as("blizzard", fn, ...)
-	end
-end
-
-local UIParent = new("frame", nil, "blizzard")
-priv[UIParent].w, priv[UIParent].h, priv[UIParent].fixed = 1663, 768, { 0, 0, 1663, 768 }
-
-local chat, cvars, moved = {}, { combinedBags = "0" }, {}
-local bags = { -- slots, free, family
-	[0] = { 16, 3, 0 }, [1] = { 14, 0, 0 }, [2] = { 12, 12, 0 }, [3] = { 6, 2, 1 }, [4] = { 0, 0, 0 } }
-local extended = 4 -- locked slots Blizzard adds to the backpack
-local gamepad, loaded, cursorItem = false, {}, false
-
-local window = new("frame", UIParent, "blizzard")
-priv[window].window, priv[window].movable, priv[window].shown = true, true, false
-local function part(kind, key, w, h, parent)
-	local o = new(kind, parent or window, "blizzard")
-	priv[o].w, priv[o].h = w or 0, h or 0
-	if key then rawset(parent or window, key, o) end
-	return o
-end
-part("frame", "NineSlice"):SetAllPoints(window)
-part("frame", "Bg"):SetAllPoints(window)
-part("frame", "TitleContainer"):SetPoint("TOPLEFT", window, "TOPLEFT", 35, -1)
-part("frame", "PortraitContainer")
-local portrait = part("texture", "portrait", 36, 36, window.PortraitContainer)
-portrait:SetPoint("TOPLEFT", window, "TOPLEFT", -4, 1)
-part("button", "PortraitButton", 40, 40):SetPoint("CENTER", portrait, "CENTER", 3, -3)
-part("button", "CloseButton", 24, 24):SetPoint("TOPRIGHT", window, "TOPRIGHT", 0, 0)
-priv[window.CloseButton].level = 510
-local router = part("button", nil, 200, 20)
-rawset(router, "routeToSibling", "PortraitButton")
-part("frame", "MoneyFrame", 100, 16)
-part("button", "AddSlotsButton", 80, 30)
-local searchBox, sortButton = part("editbox", nil, 150, 18), part("button", nil, 28, 26)
-priv[searchBox].shown, priv[sortButton].shown = false, false
-
-local pool = {}
-local function itemButton(i)
-	if not pool[i] then
-		local b = new("button", window, "blizzard")
-		priv[b].w, priv[b].h = 37, 37
-		part("texture", "EmptyBagIcon", 37, 37, b)
-		rawset(b, "GetBagID", blizzard("GetBagID", function(self) return self.bagID end, true))
-		pool[i] = b
-	end
-	return pool[i]
-end
-
-local function hook(t, name, fn)
-	local old, owner = assert(t[name], "hooksecurefunc: no " .. tostring(name)), who
-	rawset(t, name, function(...)
-		local out = { old(...) }
-		as(owner, fn, ...)
-		return unpack(out)
-	end)
-end
-
--- Blizzard's side, in its own order. slot 1 of the backpack is the last one Blizzard adds.
-rawset(window, "UpdateItemLayout", blizzard("UpdateItemLayout", function(self)
-	for i, b in ipairs(self.Items) do
-		b:ClearAllPoints()
-		b:SetPoint("BOTTOMRIGHT", self.MoneyFrame, "TOPRIGHT", -((i - 1) % 10) * 42, 4 + math.floor((i - 1) / 10) * 42)
-	end
-	self.AddSlotsButton:SetShown(extended > 0)
-end))
-rawset(window, "UpdateSearchBox", blizzard("UpdateSearchBox", function(self)
-	searchBox:SetParent(self)
-	searchBox:ClearAllPoints()
-	searchBox:SetPoint("TOPLEFT", self, "TOPLEFT", 62, -37)
-	searchBox:SetWidth(330)
-	searchBox:Show()
-	sortButton:SetParent(self)
-	sortButton:SetPoint("TOPRIGHT", self, "TOPRIGHT", -9, -34)
-	sortButton:Show()
-end))
-local function syncEmpty(self)
-	for _, b in ipairs(self.Items) do b.EmptyBagIcon:SetShown(not b.hasItem) end
-end
-rawset(window, "UpdateItems", blizzard("UpdateItems", syncEmpty))
-rawset(window, "UpdateCooldowns", blizzard("UpdateCooldowns", syncEmpty))
-env.UpdateContainerFrameAnchors = blizzard("UpdateContainerFrameAnchors", function()
-	if not window:IsShown() then return end
-	window:SetScale(0.9)
-	window:ClearAllPoints()
-	window:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -100, 85)
-end)
-
-local separate = false -- the bags are open in Blizzard's own small windows
-local function openBags()
-	as("blizzard", function()
-		if cvars.combinedBags ~= "1" and not gamepad then separate = true return end
-		local n = 0
-		window.Items = {}
-		for bag = 4, 0, -1 do
-			local size = bags[bag][1] + (bag == 0 and extended or 0)
-			for slot = size, 1, -1 do
-				n = n + 1
-				local b = itemButton(n)
-				b.bagID, b.hasItem = bag, slot <= bags[bag][1] - bags[bag][2]
-				b:SetID(slot)
-				b:Show()
-				window.Items[n] = b
-			end
-		end
-		for i = n + 1, #pool do pool[i]:Hide() end
-		window:SetSize(430, 300)
-		window:Show()
-		window:UpdateItemLayout()
-		env.UpdateContainerFrameAnchors()
-		window.MoneyFrame:ClearAllPoints()
-		window.MoneyFrame:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", 8, 8)
-		window.MoneyFrame:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -8, 8)
-		window:SetSize(430, 300)
-		window:UpdateItemLayout()
-		window:UpdateSearchBox()
-		env.UpdateContainerFrameAnchors()
-		window:UpdateItems() -- when the items' data is loaded
-	end)
-end
-local function closeBags() as("blizzard", function() separate = false; window:Hide(); env.UpdateContainerFrameAnchors() end) end
-
--- The game's globals. Reading a global that is neither here nor in the list below is reported.
-local MAY_BE_NIL = { BackpackTokenFrame = true, BankFrame = true, MerchantFrame = true, MailFrame = true, TradeFrame = true,
-	AuctionHouseFrame = true, GuildBankFrame = true, ForeverTouchActions = true }
-for _, k in ipairs({ "math", "table", "string", "type", "pairs", "ipairs", "tostring", "setmetatable", "select", "unpack" }) do env[k] = _G[k] end
-env._G = setmetatable({}, { __index = function(_, k)
-	local v = rawget(env, k)
-	if v == nil and not MAY_BE_NIL[k] then violation("unknown global " .. tostring(k)) end
-	return v
-end })
-setmetatable(env, { __index = function(_, k) violation("unknown global " .. tostring(k)) end })
-env.UIParent, env.ContainerFrameCombinedBags = UIParent, window
-env.BagItemSearchBox, env.BagItemAutoSortButton = searchBox, sortButton
-env.GetLocale = function() return "enUS" end
-env.UnitName = function() return "Tester" end
-env.InCombatLockdown = function() return inCombat end
-env.DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) chat[#chat + 1] = m end }
-env.InputUtil = { IsGamepadUIEnabled = function() return gamepad end }
-env.C_AddOns = { IsAddOnLoaded = function(n) return loaded[n] == true end }
-env.C_Container = {
-	GetContainerNumSlots = function(b) return bags[b][1] end,
-	GetContainerNumFreeSlots = function(b) return bags[b][2], bags[b][3] end,
-	ContainerIDToInventoryID = function(b) assert(b > 0, "the backpack has no inventory slot"); return 30 + b end,
-}
-env.GetInventoryItemTexture = function(_, id) return bags[id - 30][1] > 0 and "bag" .. id or nil end
-local sets = 0
-env.C_CVar = {
-	GetCVar = function(k) return cvars[k] end,
-	SetCVar = function(k, v)
-		sets = sets + 1
-		local open = window:IsShown() or separate
-		-- Blizzard closes the open bags and opens them again the other way.
-		if open then closeBags() end
-		cvars[k] = v
-		if open then openBags() end
-	end,
-}
-env.CursorHasItem = function() return cursorItem end
-env.PutItemInBackpack = function() moved[#moved + 1] = "put 0" end
-env.PutItemInBag = function(id) moved[#moved + 1] = "put " .. id end
-env.PickupBagFromSlot = function(id) moved[#moved + 1] = "pick " .. id end
-env.CreateFrame = function(kind, name, parent, template)
-	local o = new(kind:lower(), parent, who)
-	if template == "TooltipBackdropTemplate" then
-		rawset(o, "SetBackdropColor", function() end)
-		rawset(o, "SetBackdropBorderColor", function() end)
-	end
-	if name then rawset(env, name, o) end
-	return o
-end
-env.hooksecurefunc = function(t, name, fn)
-	if type(t) == "string" then t, name, fn = env, t, name end
-	hook(t, name, fn)
-end
+setfenv(assert(loadfile((arg and arg[0] or "tests/test_bags.lua"):gsub("[^/]*$", "") .. "game_bags.lua")), getfenv(1))()
 
 as("addon", load, "Bags.lua", env)
+as("addon", load, "Characters.lua", env)
 local B = ns.Bags
 local db = L.Normalize({ enabled = true })
 local function run(fn, ...) return as("addon", fn, ...) end
@@ -385,11 +20,13 @@ local function clean(name) check(#broken == 0, name .. ": " .. table.concat(brok
 -- Settings --------------------------------------------------------------------------
 check(db.bags.on and db.bags.scale == 1.3 and db.bags.columns == 10 and db.bags.anchor == "auto" and not db.bags.row, "defaults, ten columns as Bagnon")
 do
-	local n = L.Normalize({ bags = { on = false, scale = 9, columns = 2.7, row = true, hidden = { [1] = true, [9] = true, x = true, [2] = "y" },
+	local n = L.Normalize({ bags = { on = false, scale = 9, columns = 2.7, row = true, hidden = { [1] = true, [5] = true, [9] = true, x = true, [2] = "y", keys = true },
+		others = "no",
 		anchor = { point = "BAD", x = 1, y = 1 }, before = "0" } }).bags
 	check(n.on == false and n.scale == B.MAX_SCALE and n.columns == B.MIN_COLUMNS and n.row and n.anchor == "auto" and n.before == "0",
 		"broken bag settings go back to good ones")
-	check(n.hidden[1] and not n.hidden[9] and not n.hidden.x and not n.hidden[2], "only bags 0-4 can be left out")
+	check(n.hidden[1] and n.hidden[5] and n.hidden.keys and not n.hidden[9] and not n.hidden.x and not n.hidden[2] and n.others,
+		"only bags 0-5 and the keyring can be left out")
 	local again = L.Normalize(L.Normalize({ bags = { columns = 14, anchor = { point = "TOPLEFT", x = 5, y = -6 } } })).bags
 	check(again.columns == 14 and again.anchor.point == "TOPLEFT" and again.anchor.y == -6, "saved bag settings are read back")
 	check(L.Normalize({}).bags.hidden ~= L.DEFAULTS.bags.hidden, "defaults are copied")
@@ -437,6 +74,11 @@ env.ForeverTouchActions = ring
 local function shownItems()
 	local list = {}
 	for _, b in ipairs(window.Items) do if b:IsShown() then list[#list + 1] = b end end
+	for _, holder in ipairs({ window:GetChildren() }) do
+		for _, b in ipairs(holder:IsShown() and { holder:GetChildren() } or {}) do
+			if priv[b].template and b:IsShown() then list[#list + 1] = b end
+		end
+	end
 	table.sort(list, function(a, b)
 		local la, _, _, ta = rect(a)
 		local lb, _, _, tb = rect(b)
@@ -481,13 +123,16 @@ local function wellLaid(name)
 	for _, b in ipairs(items) do all[#all + 1] = b end
 	for _, b in ipairs(ours()) do all[#all + 1] = b; for _, c in ipairs({ b:GetChildren() }) do all[#all + 1] = c end end
 	for _, c in ipairs({ window:GetChildren() }) do
-		if priv[c].owner == "addon" and priv[c].kind == "frame" and c:IsShown() and #{ c:GetChildren() } > 0 then all[#all + 1] = c end
+		if priv[c].owner == "addon" and priv[c].kind == "frame" and c:IsShown() and #{ c:GetChildren() } > 0
+			and not priv[(c:GetChildren())].template then -- the frames around our item slots have no size
+			all[#all + 1] = c end
 	end
 	local ok, i, j = apart(all)
 	check(ok, name .. ": nothing overlaps (" .. tostring(i) .. ", " .. tostring(j) .. ")")
 	local ordered, last = true, -1
 	for _, b in ipairs(items) do
-		local key = b.bagID * 1000 + b:GetID()
+		local bag = b:GetBagID()
+		local key = (bag == -1 and 99 or bag) * 1000 + b:GetID() -- the keyring last
 		ordered = ordered and key > last
 		last = key
 	end
@@ -542,7 +187,7 @@ clean("slots")
 -- Search and sort -----------------------------------------------------------------------
 local title = env.ForeverTouchBagsTitle
 local search, rowToggle, gear = byIcon("Spyglass"), byIcon("Bag_08"), byIcon("Gear")
-check(search and rowToggle and gear and #ours() == 4, "header: bags, search, sizes and the title")
+check(search and rowToggle and gear and #ours() == 5, "header: other characters, bags, search, sizes and the title")
 check(searchBox:GetAlpha() == 0 and priv[searchBox].mouse == false and searchBox:IsShown() and title:IsShown(), "the search box waits unseen behind the title")
 local texts = {}
 for o, p in pairs(priv) do if p.parent == title and p.kind == "font" then texts[#texts + 1] = p.text end end
@@ -563,7 +208,7 @@ clean("search")
 tap(rowToggle)
 wellLaid("bag row")
 local bagRow
-for _, c in ipairs({ window:GetChildren() }) do if priv[c].owner == "addon" and #{ c:GetChildren() } == 5 then bagRow = c end end
+for _, c in ipairs({ window:GetChildren() }) do if priv[c].owner == "addon" and #{ c:GetChildren() } == 7 then bagRow = c end end
 local bagButtons = { bagRow:GetChildren() }
 check(db.bags.row and bagRow:IsShown() and bagButtons[1].count:GetText() == "3" and bagButtons[5].count:GetText() == "", "the row shows each bag's free slots")
 do
@@ -791,6 +436,140 @@ do
 	run(B.SetOn, true)
 	B.OnChange = nil
 	clean("editor settings")
+end
+
+-- The keyring and the reagent bag ----------------------------------------------------------
+-- Blizzard's window does not hold them: their slots are ours, made from Blizzard's button template.
+do
+	check(B.KeySlots(32, 0) == 0 and B.KeySlots(32, 1) == 4 and B.KeySlots(32, 3) == 4 and B.KeySlots(32, 4) == 8 and B.KeySlots(32, 32) == 32,
+		"the keyring grows by rows of four, with a free slot")
+	local function extra(bag)
+		local list = {}
+		for _, b in ipairs(shownItems()) do if priv[b].template and b:GetBagID() == bag then list[#list + 1] = b end end
+		return list
+	end
+	local function rowButton(icon)
+		for _, b in ipairs({ bagRow:GetChildren() }) do if priv[b.icon].file and priv[b.icon].file:find(icon, 1, true) then return b end end
+	end
+	run(B.Reset); run(B.SetRow, true)
+	openBags()
+	check(#extra(-1) == 0 and #extra(5) == 0, "without keys or a reagent bag there is nothing more")
+	local keys = rowButton("keyring")
+	check(keys and keys.count:GetText() == "32", "the keyring is in the row of bags, with its free slots")
+	-- The first key, with the window open.
+	bags[-1] = { 32, 30, 0, has = { [1] = true, [3] = true } }
+	bags[5] = { 6, 4, 0 }
+	event("BAG_UPDATE_DELAYED")
+	check(#wellLaid("keys and reagents") == 48 + 6 + 4 and #extra(-1) == 4 and #extra(5) == 6, "they come after the bags, the keyring last")
+	check(keys.count:GetText() == "30", "and the row counts them")
+	local k1, k2 = extra(-1)[1], extra(-1)[2]
+	check(priv[k1.icon].file == 1001 and priv[k2.icon].atlas == "bags-item-slot-blank", "a key shows its icon, a free slot is plain")
+	check(k1.Count:GetText() == "" and extra(5)[2].Count:GetText() == "2", "with its count")
+	check(not k1.IconBorder:IsShown() == (1 % 5 < 2) and extra(-1)[3].IconBorder:IsShown() and priv[extra(-1)[3].IconBorder].vertex[1] == 0.3, "and its quality's border")
+	local function tinted(b)
+		for _, p in pairs(priv) do if p.parent == b and p.color and p.shown then return p.color[1] end end
+	end
+	check(tinted(k2) == B.FAMILY_COLORS.keys[1] and tinted(k1) == nil and tinted(extra(5)[6]) == B.FAMILY_COLORS.reagents[1], "free slots tell the two bags apart")
+	check(not k1.BattlepayItemTexture:IsShown() and not k1.NewItemTexture:IsShown() and not k1.IconQuestTexture:IsShown(), "without the shop and new item marks")
+	check(k1:GetFrameLevel() == window.Items[1]:GetFrameLevel(), "at the same depth as the other slots")
+	clean("keyring")
+	-- The click is Blizzard's, also in combat.
+	inCombat = true
+	fireScript(k1, "OnClick", "LeftButton"); fireScript(extra(5)[2], "OnClick", "RightButton")
+	check(table.concat(clicks, ",") == "LeftButton -1 1,RightButton 5 2", "a tap runs Blizzard's code with the right bag and slot")
+	inCombat = false
+	locked["-1:1"], filtered["5:1"] = true, true
+	event("ITEM_LOCK_CHANGED", -1, 1); event("INVENTORY_SEARCH_UPDATE")
+	check(priv[k1.icon].gray and not priv[extra(-1)[3].icon].gray, "a key in the player's hand is grey")
+	check(extra(5)[1].searchOverlay:IsShown() and not extra(5)[2].searchOverlay:IsShown(), "the search darkens what does not match")
+	locked, filtered = {}, {}
+	event("ITEM_LOCK_CHANGED", -1, 1); event("INVENTORY_SEARCH_UPDATE")
+	check(not priv[k1.icon].gray and not extra(5)[1].searchOverlay:IsShown(), "and back")
+	-- Another key fills the row: a new row of slots.
+	bags[-1] = { 32, 28, 0, has = { true, true, true, true } }
+	event("BAG_UPDATE_DELAYED")
+	check(#extra(-1) == 8 and #wellLaid("a second row of keys") == 48 + 6 + 8, "a full row of keys gets another")
+	-- The row's button and the editor hide and show it, and tell each other.
+	local changes = 0
+	B.OnChange = function() changes = changes + 1 end
+	tap(keys)
+	check(#extra(-1) == 0 and db.bags.hidden.keys and select(5, B.Settings()) == false and changes == 1 and priv[keys.icon].gray, "a tap on the keyring hides its slots")
+	closeBags(); openBags()
+	check(#wellLaid("keyring hidden") == 54, "also the next time")
+	run(B.SetKeys, true)
+	check(#extra(-1) == 8 and db.bags.hidden.keys == nil and select(5, B.Settings()) == true and changes == 2, "the editor brings it back")
+	B.OnChange = nil
+	local reagents = bagRow and select(6, bagRow:GetChildren())
+	tap(reagents)
+	check(#extra(5) == 0 and db.bags.hidden[5], "the reagent bag has its button too")
+	tap(reagents)
+	-- With an item in hand.
+	moved, cursorItem = {}, true
+	tap(keys); tap(reagents)
+	check(table.concat(moved, ",") == "slot -1:5,put 35", "a key in hand goes to the first free place of the keyring")
+	bags[-1].has[2] = nil
+	moved = {}
+	tap(keys)
+	check(moved[1] == "slot -1:2", "also when that is between two keys")
+	moved, inCombat = {}, true
+	tap(keys)
+	check(#moved == 0, "not in combat")
+	cursorItem, inCombat = false, false
+	fireScript(keys, "OnDragStart")
+	check(#moved == 0, "the keyring cannot be taken off")
+	clean("keyring buttons")
+
+	-- Blizzard's small windows for the same bags.
+	openSmall(5)
+	local five = smallFor(5)
+	check(five:GetAlpha() == 0 and select(3, rect(five)) < 0 and select(4, rect(five)) < 0, "Blizzard's own reagent window stays out of sight while ours is open")
+	openSmall(-1)
+	check(smallFor(-1):GetAlpha() == 0, "and the keyring's")
+	closeSmall(-1)
+	tap(keys)
+	openSmall(-1)
+	local ring2 = smallFor(-1)
+	check(ring2:GetAlpha() == 1 and inside(ring2, UIParent) and apart({ ring2, window }), "a keyring left out of ours opens beside it")
+	tap(keys)
+	check(ring2:GetAlpha() == 0, "until ours shows it again")
+	closeBags()
+	check(five:GetAlpha() == 1 and ring2:GetAlpha() == 1 and inside(five, UIParent) and inside(ring2, UIParent), "what is still open shows when our window closes")
+	closeAll()
+	priv[merchant].shown = true
+	openBags(); openSmall(5)
+	closeBags()
+	check(smallFor(5):GetAlpha() == 0, "at a merchant it waits unseen for the merchant to close it")
+	openBags()
+	check(smallFor(5):GetAlpha() == 0, "also when our window opens again")
+	priv[merchant].shown = false
+	closeAll()
+	check(five:GetAlpha() == 1, "a closed window is left as Blizzard had it")
+	openBags(); openSmall(5)
+	run(B.SetOn, false)
+	check(cvars.combinedBags == "0" or smallFor(5) == nil or smallFor(5):GetAlpha() == 1, "turned off, nothing of ours is left on it")
+	run(B.SetOn, true)
+	closeAll()
+	clean("small windows")
+	-- Without our window's looks, no slot of ours.
+	run(B.Slash, "off")
+	cvars.combinedBags = "1"
+	openBags()
+	check(#shownItems() == 48 + 4 and #extra(5) == 0, "off: only Blizzard's slots")
+	closeAll()
+	run(B.Slash, "on")
+	openBags()
+	check(#extra(5) == 6 and #extra(-1) == 8, "on: back")
+	-- Everything at once, at the biggest size.
+	bags[5] = { 36, 36, 0 }
+	bags[-1] = { 32, 0, 0 }
+	bags[1], bags[2], bags[4] = { 36, 36, 0 }, { 36, 36, 0 }, { 36, 36, 0 }
+	db.bags.scale = 2
+	closeBags(); openBags()
+	wellLaid("every bag full of slots")
+	bags[1], bags[2], bags[4], bags[5], bags[-1] = { 14, 0, 0 }, { 12, 12, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 32, 32, 0 }
+	run(B.Reset)
+	closeBags()
+	clean("keyring and reagents")
 end
 
 -- Texts --------------------------------------------------------------------------------------

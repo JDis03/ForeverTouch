@@ -668,14 +668,15 @@ end
 do
 	local B = coreNs.Bags
 	B.MIN_SCALE, B.MAX_SCALE, B.SCALE_STEP, B.MIN_COLUMNS, B.MAX_COLUMNS = 0.8, 2.0, 0.1, 8, 20
-	B.state = { on = true, scale = 1.3, columns = 10, row = false }
-	function B.Settings() local s = B.state; return s.on, s.scale, s.columns, s.row end
+	B.state = { on = true, scale = 1.3, columns = 10, row = false, keys = true, others = true }
+	function B.Settings() local s = B.state; return s.on, s.scale, s.columns, s.row, s.keys, s.others end
 	local function set(k) return function(v)
 		B.log[#B.log + 1] = k
 		B.state[k] = v
 		if B.OnChange then B.OnChange() end
 	end end
 	B.SetOn, B.SetScale, B.SetRow = set("on"), set("scale"), set("row")
+	B.SetKeys, B.SetOthers = set("keys"), set("others")
 	B.SetColumns = function(n) set("columns")(math.max(B.MIN_COLUMNS, math.min(B.MAX_COLUMNS, n))) end
 	function B.Reset()
 		B.log[#B.log + 1] = "Reset"
@@ -1466,7 +1467,7 @@ do
 	end
 	local count = 0
 	for _ in pairs(rows) do count = count + 1 end
-	check(count == 5 and E._h == L.EditorHeight(5), "Bags tab: five rows")
+	check(count == 7 and E._h == L.EditorHeight(7), "Bags tab: seven rows")
 	local on, size, cols, row, reset = rows[Loc.esES.ROW_BAGS_ON], rows[Loc.esES.ROW_BAGS_SIZE], rows[Loc.esES.BAGS_COLUMNS],
 		rows[Loc.esES.ROW_BAGS_ROW], rows[Loc.esES.ROW_BAGS_RESET]
 	check(on and size and cols and row and reset and on.button._text == "Sí" and size.value._text == "1.3"
@@ -1482,6 +1483,10 @@ do
 	check(B.state.columns == 9 and cols.value._text == "9", "- takes a column away")
 	row.button._scripts.OnClick(row.button)
 	check(B.state.row == true and row.button._text == "Sí", "the row of equipped bags turns on")
+	local keys, others = rows[Loc.esES.ROW_BAGS_KEYS], rows[Loc.esES.ROW_BAGS_OTHERS]
+	check(keys and others and keys.button._text == "Sí" and others.button._text == "Sí", "the keyring and the other characters are on at first")
+	keys.button._scripts.OnClick(keys.button); others.button._scripts.OnClick(others.button)
+	check(B.state.keys == false and B.state.others == false and keys.button._text == "No" and others.button._text == "No", "and one tap leaves each one out")
 	-- The window's own gear changes a setting: the tab follows.
 	B.state.scale, B.state.columns = 1.6, 12
 	B.OnChange()

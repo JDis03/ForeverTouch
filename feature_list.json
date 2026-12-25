@@ -44,6 +44,12 @@
       "name": "Spells locked on the ring like Bartender4's Button Lock (own setting, on by default) and a touch shortcut to unlock them: hold the minimap button, right-click it or /ft spells; light blue edge on every button while unlocked, locked again by the same, the editor or combat",
       "status": "in_progress",
       "verification": "Offline: init.sh (tests/test_forever_touch.lua). Blizzard's 1.60.1 click code run with the library's: an unlocked tap casts on release. Not tested in game: the hold and the right click through MaliBridge, dragging a spell with a finger, the edge's look, the lock when combat starts."
+    },
+    {
+      "id": "F7-characters",
+      "name": "The keyring and the reagent bag inside the bag window, and what the account's other characters have (bags, keys, bank, worn gear and money as last seen, with the date) from a portrait in its header; both with a row in the editor",
+      "status": "in_progress",
+      "verification": "Offline: init.sh (tests/test_bags.lua and tests/test_characters.lua against a strict mock). Not tested in game: look, taps on keys and reagents in and out of combat, Blizzard's small windows at a merchant, the saved copy after leaving from the game's menu, the bank after opening it."
     }
   ]
 }

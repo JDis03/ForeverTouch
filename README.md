@@ -47,10 +47,21 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
   sell it (or put it in a mail), drag it to move it. On top: Blizzard's bag menu, a row with each bag and its
   free slots (tap a bag to leave it out; drop an item on it to put it there), sort, search, sizes
   (the gear) and close. Drag the title to move the window; it opens beside the ring until you do.
-  Special bags' free slots are tinted. `/ft bags` goes back to the game's own bags (and again
+  Special bags' free slots are tinted. The reagent bag and the keyring are in the same window, after
+  the other bags, each with its button in the row (their slots are our own buttons, which run Blizzard's
+  click). The keyring's slots show once it holds a key. `/ft bags` goes back to the game's own bags (and again
   returns), `/ft bags reset` restores its place and size. The editor window's Bags tab (`/ft opciones`,
-  then Bags) has the same settings: on/off, size, columns, the row of bags and reset. The bank keeps Blizzard's window. With
+  then Bags) has the same settings: on/off, size, columns, the row of bags, the keyring, the other
+  characters' items and reset. The bank keeps Blizzard's window. With
   Bagnon on, or in the game's gamepad interface, ForeverTouch leaves the bags alone.
+- Other characters' items (`Characters.lua`): the portrait, first button of the bag window, lists the
+  account's other characters with their level and money. Tap one to see its bags (with the reagent bag
+  and the keys), its bank and what it wears, with the date of that copy. It is only to look: the items
+  show their tooltip and cannot be moved. The game tells an addon only what the character being played
+  has, so each one is saved while you play it, and its bank while it is open: enter once with each
+  character, open its bank once, and leave from the game's menu so that the game writes the file
+  (`ForeverTouchCharacters`). "Forget" deletes one character's copy; turning the setting off deletes the
+  copy of the one you are playing.
 - Chat: the game's own chat with the look of Glass Forever, with our own code (`Chat.lua`). No window
   frame: a dark band that fades out behind each message, new messages slide in from below and fade out
   after a while, a line under the chosen tab and under the writing box (in the channel's colour).

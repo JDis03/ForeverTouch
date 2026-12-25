@@ -1675,7 +1675,7 @@ local Options = {}        -- the setters, shared with /ft (defined with the slas
 local optionRows = {}     -- { tab = "options" | "advanced", refresh = function }
 local effectsShown = false -- /ft efectos and "Probar brillo de proc"
 local editorTab = "mover"
-local TAB_ROWS = { mover = 0, options = 6, advanced = 4, bags = 5, chat = 7 }
+local TAB_ROWS = { mover = 0, options = 6, advanced = 4, bags = 7, chat = 7 }
 local CAMERA_MODES = { "turn", "orbit", "off" }
 local CAMERA_LABELS = { turn = L.CAMERA_TURN, orbit = L.CAMERA_ORBIT, off = L.CAMERA_OFF }
 local TIP_LABELS = { off = L.TIP_OFF, nocombat = L.TIP_NOCOMBAT, always = L.TIP_ALWAYS }
@@ -1814,7 +1814,9 @@ local function buildOptionRows()
 		Bags.SetColumns(select(3, Bags.Settings()) + dir)
 	end, function() return tostring(select(3, Bags.Settings())) end)
 	toggleRow("bags", 4, L.ROW_BAGS_ROW, function() return select(4, Bags.Settings()) end, function(on) Bags.SetRow(on) end)
-	actionRow("bags", 5, L.ROW_BAGS_RESET, L.BUTTON_RESET, function() Bags.Reset() end)
+	toggleRow("bags", 5, L.ROW_BAGS_KEYS, function() return select(5, Bags.Settings()) end, function(on) Bags.SetKeys(on) end)
+	toggleRow("bags", 6, L.ROW_BAGS_OTHERS, function() return select(6, Bags.Settings()) end, function(on) Bags.SetOthers(on) end)
+	actionRow("bags", 7, L.ROW_BAGS_RESET, L.BUTTON_RESET, function() Bags.Reset() end)
 	Bags.OnChange = refreshOptions
 	-- The chat's look (Chat.lua). No on the first row gives the game's own chat back.
 	local Chat = ns.Chat

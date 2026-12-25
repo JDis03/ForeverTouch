@@ -26,6 +26,19 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   controller) needs a full-screen screenshot with the controls visible. F3 (DroidDeck .icp) is
   pending.
 
+### Keyring, reagent bag and other characters' items (branch claude/llavero-y-otros-pjs, no PR)
+
+On top of claude/project-thread-1316nz (5390dba), so installing it tests everything except #15. Not seen
+in game. New file and new saved file: the game has to be closed and started again, /reload is not enough.
+
+- Phone test: open the bags with the row of bags on. The keyring is the last button; its slots come after
+  the bags once it holds a key. Tap it to hide and show them. Take a key out and put it back, use a
+  reagent, also in combat. Then open a merchant: no small reagent window should show beside ours.
+- Enter with another character and leave from the game's menu; go back to the first one, open the bags,
+  tap the portrait and then the character. Its bank shows after opening it once with it.
+- Worth looking at: `/ft report` with "blocked" at 0 afterwards, and whether the item buttons of the last
+  bags look the same as the others.
+
 ### The map does not open in combat (fixed in branch claude/project-thread-1316nz, no PR)
 
 User report, 2026-12-25: opening the map in combat shows "Interface action failed because of an AddOn"
@@ -139,9 +152,27 @@ the open PRs before it gets its own PR.
     needs one `/reload`; not seen in game, only a precaution.
   - `ForeverTouchBags` needs nothing from it: its secure click on MainMenuBarBackpackButton calls
     ToggleBag(0), which with combined bags is the whole window.
-  - Left out of what Bagnon has: bank and guild bank windows, other characters' items, item counts in
-    tooltips, filter tabs and rules, skins and colours, its own sorting and locked slots. The key ring
-    (and a reagent bag, if Forever has one) keeps Blizzard's small window.
+  - The reagent bag (5) and the keyring (`KEYRING_CONTAINER`, -1 on Forever; saved as "keys" because
+    the number changes) are not in Blizzard's combined window with touch. Their slots are our own
+    `ItemButton`s from ContainerFrameItemButtonTemplate, inside a frame with the bag's number, as
+    Bagnon does for every bag: the template's click reads bag and slot from there and runs Blizzard's
+    code, so no field is written on them (`Bags.PaintSlot` only calls their textures).
+  - Blizzard still opens its small windows for those two bags (at a merchant, with the key that opens
+    every bag). They are moved out of sight, not hidden, while ours shows the bags: hiding one runs
+    Blizzard's list of open bags from addon code. They come back when our window closes, except with a
+    merchant, bank or mail open, whose closing closes them; one left open and unseen would keep the
+    bags from opening at the next merchant (`OpenAllBags` stops if any bag is open).
+  - Left out of what Bagnon has: bank and guild bank windows, item counts in tooltips, filter tabs and
+    rules, skins and colours, its own sorting and locked slots.
+- Other characters' items (user, 2026-12-25: "para el addon falta agregar y lo que tienen los otros
+  pjs", with a picture of Bagnon's keyring button). `ForeverTouch/Characters.lua`, a panel of ours over
+  the bag window; none of its buttons is Blizzard's. `ForeverTouchCharacters` is account-wide, keyed by
+  the character's GUID, with name (and surname), class, level, money and three parts (bags, bank, worn),
+  each with the time it was seen.
+  - Left out: how many of an item each character has in every tooltip (it would run our code on every
+    tooltip of the game, chosen for stability), the account's shared bank and the guild bank (not one
+    character's), mail, currencies, and a search inside the copy.
+  - "Reset everything" and the bags' reset do not touch the saved characters.
 - ForeverTouch also has its own round button on the minimap's edge, like Bartender4 (user,
   2026-12-22: "ps obvio debe tener su propio boton"). It is our own code (ForeverTouchMinimapButton,
   Core.lua), not LibDBIcon/LibDataBroker: their licence could not be confirmed. A tap opens or
