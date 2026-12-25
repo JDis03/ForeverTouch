@@ -42,7 +42,7 @@ check(#missingEn == 0, "every Spanish text has an English one (missing: " .. tab
 check(#badSpec == 0, "both languages use the same %s/%d/%f slots (" .. table.concat(badSpec, " ") .. ")")
 local helpOk = true
 for _, key in ipairs(Loc.HELP) do helpOk = helpOk and Loc.enUS[key] ~= nil and Loc.esES[key] ~= nil end
-check(helpOk and #Loc.HELP == 12, "help lines exist in both languages")
+check(helpOk and #Loc.HELP == 13, "help lines exist in both languages")
 check(Loc.For("esES").ROW_SIZE == Loc.esES.ROW_SIZE and Loc.For("esMX").ROW_SIZE == Loc.esES.ROW_SIZE,
 	"Spanish clients (esES, esMX) get the Spanish texts")
 check(Loc.For("enUS").ROW_SIZE == Loc.enUS.ROW_SIZE and Loc.For("deDE").ROW_SIZE == Loc.enUS.ROW_SIZE
@@ -675,6 +675,18 @@ do
 	end
 end
 env.GetLocale = function() return "esES" end -- a Spanish client, so the checks below read Spanish (the user's own client is enUS)
+-- The world map and what the game does in combat to whoever opens it (game_map.lua; WOW_SRC runs the
+-- same presses on Blizzard's own files).
+calls.map = dofile((arg[0]:match("^(.*)/[^/]*$") or ".") .. "/game_map.lua")
+	.new({ env = env, root = ROOT, src = os.getenv("WOW_SRC"), combat = function() return inCombat end })
+env.date = os.date
+env.debugstack = debug.traceback
+env.C_AddOns = { GetAddOnMetadata = function() return "test-1" end }
+do
+	local report = assert(loadfile(ROOT .. "/Report.lua"))
+	setfenv(report, env)
+	report("ForeverTouch", coreNs)
+end
 local chunk = assert(loadfile(ROOT .. "/Core.lua"))
 setfenv(chunk, env)
 chunk("ForeverTouch", coreNs)
@@ -692,7 +704,7 @@ fire("ADDON_LOADED", "ForeverTouch")
 check(env.ForeverTouchDB.scale == L.SCALE_MAX and env.ForeverTouchDB.camera == "orbit", "settings normalized on load")
 env.ForeverTouchDB.camera = "turn"
 
-env.C_AddOns = { IsAddOnLoaded = function(name) return name == "WoWImito" end }
+env.C_AddOns.IsAddOnLoaded = function(name) return name == "WoWImito" end
 
 -- Login in combat (e.g. /reload while fighting) must wait.
 inCombat = true
@@ -860,6 +872,73 @@ do
 	local bagsDirect = 0
 	for _ in src:gmatch("ToggleAllBags%(%)") do bagsDirect = bagsDirect + 1 end
 	check(direct == 1 and bagsDirect == 1, "ToggleWorldMap and ToggleAllBags appear only in the fallback for a missing Blizzard button")
+end
+-- The map in combat, pressed as a finger does it.
+do
+	local game, report = calls.map, env.ForeverTouchReport
+	local function said(text) return calls.chat[#calls.chat]:find(text, 1, true) ~= nil end
+	local mockSecure = env.issecurevariable
+	env.issecurevariable = function(t, name)
+		if type(t) == "string" then return true end
+		if t == game.map and game.tainted["WorldMapFrame." .. name] then return false, "ForeverTouch" end
+		return true
+	end
+	-- The game's side works as in game: what an addon calls is refused in combat and only there.
+	local addonOpens = setfenv(assert(loadstring("return function(open) open() end", "@" .. ROOT .. "/Core.lua")), env)()
+	inCombat = true
+	addonOpens(env.ToggleWorldMap)
+	check(game.refused == 1 and not game.map:IsShown(), "in combat the game refuses a map opened from addon code, as the old button did")
+	local entry = report.blocked[1]
+	check(#report.blocked == 1 and entry.what == "ShowUIPanel/HideUIPanel" and entry.combat and entry.version == "test-1"
+		and entry.tainted == "" and entry.stack:find("Core.lua", 1, true) ~= nil, "the refusal is written down, with who called")
+	addonOpens(env.ToggleWorldMap)
+	check(#report.blocked == 1 and entry.times == 2, "the same refusal again only adds to its count")
+	local events
+	for _, f in ipairs(frames) do if f._ev and f._ev.ADDON_ACTION_BLOCKED then events = f end end
+	local function blockedCall(addon, what) events._scripts.OnEvent(events, "ADDON_ACTION_BLOCKED", addon, what) end
+	blockedCall("OtherAddon", "Frame:Hide()")
+	check(#report.blocked == 1, "another addon's blocked call is not ours")
+	for i = 1, 7 do blockedCall("ForeverTouch", "Frame:Test" .. i .. "()") end
+	check(#report.blocked == 5 and report.blocked[1].what == "Frame:Test7()", "ForeverTouch's are kept, the last five")
+	env.SlashCmdList.FOREVERTOUCH("informe")
+	check(said("Frame:Test3()") and said("en combate"), "/ft report shows them")
+	for _, mini in ipairs({ false, true }) do
+		for _, onDown in ipairs({ true, false }) do
+			for _, finger in ipairs({ "LeftButton", "RightButton" }) do
+				game.cvars.miniWorldMap, game.cvars.ActionButtonUseKeyDown = mini, onDown
+				local how = (mini and "small" or "full screen") .. (onDown and ", acting on press" or ", acting on release")
+					.. (finger == "LeftButton" and ", a tap" or ", a long touch")
+				local o, c, r = game.opened, game.closed, game.refused
+				game.press(mapB, finger)
+				check(game.opened == o + 1 and game.map:IsShown() and game.refused == r, "the map button opens the map in combat (" .. how .. ")")
+				game.press(mapB, finger)
+				check(game.closed == c + 1 and not game.map:IsShown() and game.refused == r, "and closes it (" .. how .. ")")
+			end
+		end
+	end
+	check(#game.zoneClicks == 16 and table.concat(game.zoneClicks, ""):gsub("LeftButton", "") == "", "Blizzard's zone button only gets left clicks")
+	check(next(game.tainted) == nil, "no field of the map is written from addon code")
+	check(report.map.opened == 8 and report.map.closed == 8 and not report.map.refused, "every press in combat is counted")
+	game.press(bagsB); game.press(bagsB, "RightButton")
+	check(game.bagClicks == 2, "the bags button clicks Blizzard's backpack button once per press, from secure code")
+	inCombat = false
+	game.press(mapB); game.press(mapB)
+	check(report.map.opened == 8, "presses out of combat are not")
+	-- If an addon had spoiled something the game reads on the way, the button says so and the cause is kept.
+	inCombat = true
+	report.blocked = {}
+	game.cvars.miniWorldMap = false
+	game.press(mapB)
+	local spoil = setfenv(assert(loadstring("return function(map) map.isMaximized = true end", "@" .. ROOT .. "/Core.lua")), env)()
+	spoil(game.map)
+	game.press(mapB)
+	check(game.map:IsShown() and report.map.refused == 1 and said(Loc.esES.REPORT_MAP_REFUSED), "a press that does nothing in combat is said and counted")
+	check(report.blocked[1].tainted == "WorldMapFrame.isMaximized (ForeverTouch)", "with the field that addon code had written")
+	inCombat = false
+	game.press(mapB)
+	check(not game.map:IsShown(), "out of combat it closes")
+	game.map.isMaximized = nil
+	env.issecurevariable = mockSecure
 end
 
 -- Blizzard bars and the menu/bags toolbar.
