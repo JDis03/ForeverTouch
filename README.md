@@ -51,6 +51,9 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
   returns), `/ft bags reset` restores its place and size. The editor window's Bags tab (`/ft opciones`,
   then Bags) has the same settings: on/off, size, columns, the row of bags and reset. The bank keeps Blizzard's window. With
   Bagnon on, or in the game's gamepad interface, ForeverTouch leaves the bags alone.
+- `/ft informe` (`/ft report`): the version that is running, how many times the map button opened and
+  closed the map in combat or did nothing, and the last five things of ForeverTouch's that the game
+  blocked. It is saved with the settings (`ForeverTouchReport`), with the call that led to each one.
 - Camera: the arrow keys (MaliBridge's D-pad with "Controller as mouse and keyboard" on).
   `/ft camara girar`: left/right turn the character and up/down tilt the camera;
   `orbitar`: the camera turns without the character; `off`: arrows work as normal.

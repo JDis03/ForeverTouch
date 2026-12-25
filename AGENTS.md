@@ -27,6 +27,8 @@ Touch addon for WoW Forever 1.60.1 (Interface 16001) played on Android through M
   `tests/test_forever_touch_files.py` with XML and library checksum checks, `tests/test_deploy.py`
   with a fake adb). Run it at the start and end of every session. When a library in `Libs/` is
   upgraded on purpose, regenerate `tests/libs.sha256` and update `LICENSES.txt`.
+- The world map tests (`tests/game_map.lua`) also run on Blizzard's own code, which is not in this repo:
+  `WOW_SRC=<exported interface source>/Interface/AddOns lua5.1 tests/test_forever_touch.lua ForeverTouch`.
 - Deploy to the phone: `./deploy.sh` (ADB through the user's tunnel, `adb connect 127.0.0.1:15555`).
   Phone AddOns folder: `/sdcard/wow/World of Warcraft/_forever_/Interface/AddOns`.
 - Work one feature from `feature_list.json` at a time; mark it done only after it is verified

@@ -3,7 +3,7 @@
 ## Notes: Touch action buttons and camera keys for WoW Forever on Android. Type /ft for options.
 ## Author: JDis03
 ## Version: 0.1.0
-## SavedVariablesPerCharacter: ForeverTouchDB
+## SavedVariablesPerCharacter: ForeverTouchDB, ForeverTouchReport
 ## DefaultState: enabled
 ## IconTexture: Interface\AddOns\ForeverTouch\Media\ConsolePort\Main
 ## AddonCompartmentFunc: ForeverTouch_OnAddonCompartmentClick
@@ -12,4 +12,5 @@ Libs\Libs.xml
 Layout.lua
 Locale.lua
 Bags.lua
+Report.lua
 Core.lua
