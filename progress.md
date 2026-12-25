@@ -1,3 +1,8 @@
+## 2026-12-24 22:20 — ForeverTouch
+**Summary**: Reviewed the six new stacked PRs #16-#21 (secure map and bags buttons, tooltips, one bag window, Bags tab, editor look, chat look) and found no blockers. Deployed everything with #13-#15 to the phone, unmerged, for one test.
+**Verified**: Read the addon diffs of #16-#21; ./init.sh OK on all eight heads and on 84c635d + main + d32c32e (419, 155, 152, 98, 13, 11); test_chat 152/152 on Blizzard's 1.60.1 ScrollingMessageFrame code; key functions checked in the 1.60.1 source; the user's saved places unchanged through Normalize; 27 phone files match by sha256 except the .toc version. The game was open during the deploy. Not tested in game; not compared with Glass or Bagnon code.
+**Completed**: none
+---
 ## 2026-12-24 09:02 — ForeverTouch
 **Summary**: Investigated the user's 'interface error by an addon'. ForeverTouch was the only addon loaded. The logs do not hold the error; the source points to our map button opening the map from addon code in combat. Wrote the suspected cause and a fix in HANDOFF.md. Nothing merged.
 **Verified**: Phone logs of 12/23 21:20-23:20: General.log has 0 [E] lines but stops at 22:54; taint.log 22:59-23:20 has 0 blocked actions, only reads of BINDING_NAME globals; other addons' SavedVariables unchanged since 12/20. Forever 1.60.1 source: SetPassThroughButtons IsProtectedFunction, called for every pin; ZoneTextButton OnClick. The cause is not reproduced. User settings backed up.
@@ -139,9 +144,4 @@
 ## 2026-12-17 12:51 — ForeverTouch
 **Summary**: Deployed merged PR #8 (64b0f30, ConsolePort-style round buttons with bundled ConsolePort textures) to the phone after the user reconnected the ADB tunnel.
 **Verified**: adb connect 127.0.0.1:15555 OK; ./deploy.sh ran init.sh OK and pushed 20 files; sha256 of Core.lua, Layout.lua, Media/ConsolePort/Main.blp and RoundLoop.blp on the phone match local. Not tested in game.
-**Completed**: none
----
-## 2026-12-17 12:49 — ForeverTouch
-**Summary**: Reviewed PR #8 (ConsolePort-style round buttons with 7 bundled ConsolePort textures), verified art/licence against upstream and APIs against Forever 1.60.1 source, posted review, merged (64b0f30). Deploy failed: ADB tunnel refused.
-**Verified**: ./init.sh OK on PR head and merged main (Lua 208/208, files 85/85, deploy 10/10); cloned seblindfors/ConsolePort: aafe828 is tag 3.3.20, all 7 .blp sha256 match, LICENSE.md diff identical; sparse-cloned Gethe/wow-ui-source 1.60.1: FlipBook, SetDrawBling, SetUsingParentLevel, SetDesaturated, RemoveMaskTexture, template keys and reticle Setup->Show confirmed; LAB Feat_CooldownDurationObject branch confirmed. gh: MERGED 64b0f30. deploy.sh: init OK but adb connect 127.0.0.1:15555 refused, nothing pushed to the phone. Not tested in game.
 **Completed**: none
