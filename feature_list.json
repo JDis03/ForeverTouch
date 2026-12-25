@@ -38,6 +38,12 @@
       "name": "The game's chat with the look of Glass Forever (own code, Blizzard's chat window dressed, not replaced): dark bands behind the messages, slide in, fade out, gold line under the chosen tab, bigger text, tabs and writing box, finger drag, button to the newest, Chat tab in the editor, /ft chat to go back to the game's own",
       "status": "in_progress",
       "verification": "Offline: init.sh (tests/test_chat.lua against a strict mock, and the same tests on Blizzard's own ScrollingMessageFrame.lua outside the repo). Not tested in game: look and smoothness, finger drag, links, dungeons, combat, whisper windows, controller interface, no blocked actions with taintLog on."
+    },
+    {
+      "id": "F6-spell-lock",
+      "name": "Spells locked on the ring like Bartender4's Button Lock (own setting, on by default) and a touch shortcut to unlock them: hold the minimap button, right-click it or /ft spells; light blue edge on every button while unlocked, locked again by the same, the editor or combat",
+      "status": "in_progress",
+      "verification": "Offline: init.sh (tests/test_forever_touch.lua). Blizzard's 1.60.1 click code run with the library's: an unlocked tap casts on release. Not tested in game: the hold and the right click through MaliBridge, dragging a spell with a finger, the edge's look, the lock when combat starts."
     }
   ]
 }

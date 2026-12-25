@@ -72,6 +72,7 @@ Locale.enUS = {
 	TIP_TARGET = "Target the nearest enemy",
 	TIP_BAGS = "Bags",
 	TIP_MAP = "World map",
+	ROW_LOCK_SPELLS = "Lock spells",
 	ROW_ROUND = "Round buttons (with /reload)",
 	ROW_EFFECTS = "Test the proc glow",
 	ROW_RESET = "Factory settings",
@@ -99,6 +100,13 @@ Locale.enUS = {
 	EFFECTS_OFF = "test glow off.",
 	MINIMAP_HIDDEN = "minimap button hidden; /ft minimap shows it again.",
 	MINIMAP_SHOWN = "minimap button shown.",
+	SPELLS_LOOSE = "spells unlocked: drag them to another button or off the ring. Hold the minimap button again, or type /ft spells, to lock them; combat locks them too.",
+	SPELLS_LOCKED = "spells locked.",
+	SPELLS_COMBAT = "spells locked for combat.",
+	SPELLS_NO_COMBAT = "you can't unlock the spells in combat.",
+	SPELLS_OFF = "the addon is off; use /ft on to unlock the spells.",
+	SPELLS_EDITOR = "close the editor first to unlock the spells.",
+	SPELLS_ALWAYS = "the spells are already unlocked: Lock spells is off in the Options tab.",
 
 	BAGS_TITLE = "%s's bags",
 	BAGS_SIZE = "Size",
@@ -120,7 +128,8 @@ Locale.enUS = {
 	HELP_TOOLBAR = "Bottom: tap the experience bar (the thin golden bar at max level) to see the menu and the bags; they hide a second after you tap elsewhere.",
 	HELP_EDIT = "|cffffff00/ft edit|r (or ForeverTouch's round button on the minimap, or its entry in the AddOns button): opens the editor to drag each button; |cffffff00/ft lock|r closes it.",
 	HELP_MINIMAP = "|cffffff00/ft minimap|r: hides or shows the minimap button (drag it along the edge to move it).",
-	HELP_OPTIONS = "|cffffff00/ft options|r: opens the editor on the Options tab (size, camera, minimap button, tooltips); Advanced has round buttons, a test glow and factory settings; Bags has the bag window's settings, and Chat the chat's.",
+	HELP_SPELLS = "|cffffff00/ft spells|r (or hold ForeverTouch's minimap button for a second): unlocks the ring's spells, with a blue edge, so you can drag them with your finger; again, or combat, locks them.",
+	HELP_OPTIONS = "|cffffff00/ft options|r: opens the editor on the Options tab (size, camera, minimap button, tooltips, spell lock); Advanced has round buttons, a test glow and factory settings; Bags has the bag window's settings, and Chat the chat's.",
 	HELP_SCALE = "|cffffff00/ft scale 1.2|r: size (%.1f to %.1f).",
 	HELP_CAMERA = "|cffffff00/ft camera turn|r, |cffffff00orbit|r or |cffffff00off|r: what the camera stick does.",
 	HELP_SPEED = "|cffffff00/ft speed 1.5|r: camera speed.",
@@ -191,6 +200,7 @@ Locale.esES = {
 	TIP_TARGET = "Seleccionar al enemigo más cercano",
 	TIP_BAGS = "Bolsas",
 	TIP_MAP = "Mapa del mundo",
+	ROW_LOCK_SPELLS = "Bloquear hechizos",
 	ROW_ROUND = "Botones redondos (con /reload)",
 	ROW_EFFECTS = "Probar el brillo de proc",
 	ROW_RESET = "Valores de fábrica",
@@ -218,6 +228,13 @@ Locale.esES = {
 	EFFECTS_OFF = "brillo de prueba apagado.",
 	MINIMAP_HIDDEN = "botón del minimapa oculto; /ft minimapa lo vuelve a mostrar.",
 	MINIMAP_SHOWN = "botón del minimapa visible.",
+	SPELLS_LOOSE = "hechizos desbloqueados: arrástralos a otro botón o fuera del anillo. Mantén otra vez el botón del minimapa, o escribe /ft hechizos, para bloquearlos; el combate también los bloquea.",
+	SPELLS_LOCKED = "hechizos bloqueados.",
+	SPELLS_COMBAT = "hechizos bloqueados por el combate.",
+	SPELLS_NO_COMBAT = "no se pueden desbloquear los hechizos en combate.",
+	SPELLS_OFF = "el addon está desactivado; usa /ft on para desbloquear los hechizos.",
+	SPELLS_EDITOR = "cierra primero el editor para desbloquear los hechizos.",
+	SPELLS_ALWAYS = "los hechizos ya están desbloqueados: Bloquear hechizos está en No en la pestaña Opciones.",
 
 	BAGS_TITLE = "Bolsas de %s",
 	BAGS_SIZE = "Tamaño",
@@ -239,7 +256,8 @@ Locale.esES = {
 	HELP_TOOLBAR = "Abajo: toca la barra de experiencia (la barrita dorada al nivel máximo) para ver el menú y las bolsas; se esconden un segundo después de tocar fuera.",
 	HELP_EDIT = "|cffffff00/ft mover|r (o el botón redondo de ForeverTouch en el minimapa, o su entrada en el botón de AddOns): abre el editor para arrastrar cada botón; |cffffff00/ft fijar|r lo cierra.",
 	HELP_MINIMAP = "|cffffff00/ft minimapa|r: oculta o muestra el botón del minimapa (se arrastra por el borde para cambiarlo de sitio).",
-	HELP_OPTIONS = "|cffffff00/ft opciones|r: abre el editor en la pestaña Opciones (tamaño, cámara, botón del minimapa, textos de ayuda); Avanzado tiene botones redondos, brillo de prueba y valores de fábrica; Bolsas tiene los ajustes de la ventana de bolsas, y Chat los del chat.",
+	HELP_SPELLS = "|cffffff00/ft hechizos|r (o mantén un segundo el botón de ForeverTouch en el minimapa): desbloquea los hechizos del anillo, con un borde azul, para arrastrarlos con el dedo; otra vez, o el combate, los bloquea.",
+	HELP_OPTIONS = "|cffffff00/ft opciones|r: abre el editor en la pestaña Opciones (tamaño, cámara, botón del minimapa, textos de ayuda, bloqueo de hechizos); Avanzado tiene botones redondos, brillo de prueba y valores de fábrica; Bolsas tiene los ajustes de la ventana de bolsas, y Chat los del chat.",
 	HELP_SCALE = "|cffffff00/ft escala 1.2|r: tamaño (%.1f a %.1f).",
 	HELP_CAMERA = "|cffffff00/ft camara girar|r, |cffffff00orbitar|r u |cffffff00off|r: qué hace el stick de cámara.",
 	HELP_SPEED = "|cffffff00/ft velocidad 1.5|r: velocidad de la cámara.",
@@ -255,7 +273,7 @@ Locale.esES = {
 Locale.ALIASES = { esMX = "esES" }
 
 -- The help lines, in the order /ft shows them.
-Locale.HELP = { "HELP_ONOFF", "HELP_TOOLBAR", "HELP_EDIT", "HELP_MINIMAP", "HELP_OPTIONS", "HELP_SCALE",
+Locale.HELP = { "HELP_ONOFF", "HELP_TOOLBAR", "HELP_EDIT", "HELP_MINIMAP", "HELP_SPELLS", "HELP_OPTIONS", "HELP_SCALE",
 	"HELP_CAMERA", "HELP_SPEED", "HELP_ROUND", "HELP_EFFECTS", "HELP_BAGS", "HELP_CHAT", "HELP_RESET" }
 
 -- The texts for a client language: its own, then English, then the key itself, so a missing

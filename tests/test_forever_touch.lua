@@ -42,7 +42,7 @@ check(#missingEn == 0, "every Spanish text has an English one (missing: " .. tab
 check(#badSpec == 0, "both languages use the same %s/%d/%f slots (" .. table.concat(badSpec, " ") .. ")")
 local helpOk = true
 for _, key in ipairs(Loc.HELP) do helpOk = helpOk and Loc.enUS[key] ~= nil and Loc.esES[key] ~= nil end
-check(helpOk and #Loc.HELP == 13, "help lines exist in both languages")
+check(helpOk and #Loc.HELP == 14, "help lines exist in both languages")
 check(Loc.For("esES").ROW_SIZE == Loc.esES.ROW_SIZE and Loc.For("esMX").ROW_SIZE == Loc.esES.ROW_SIZE,
 	"Spanish clients (esES, esMX) get the Spanish texts")
 check(Loc.For("enUS").ROW_SIZE == Loc.enUS.ROW_SIZE and Loc.For("deDE").ROW_SIZE == Loc.enUS.ROW_SIZE
@@ -112,6 +112,8 @@ check(L.StepValue(0.8, 1, 0.1, 0.6, 1.8) == 0.9 and L.StepValue(1.8, 1, 0.1, 0.6
 	"option steps go from the current value and stop at the limits")
 check(L.Normalize({ tooltips = "always" }).tooltips == "always" and L.Normalize({ tooltips = "x" }).tooltips == "nocombat"
 	and L.Normalize(nil).tooltips == "nocombat", "tooltip mode saved, bad values fall back to out of combat")
+check(L.Normalize(nil).lockSpells == true and L.Normalize({}).lockSpells == true and L.Normalize({ lockSpells = false }).lockSpells == false
+	and L.Normalize({ lockSpells = "x" }).lockSpells == true, "spells locked by default, the saved choice kept, bad values fall back to locked")
 check(L.ShortNumber(1.2) == "1.2" and L.ShortNumber(1.25) == "1.25" and L.ShortNumber(1) == "1.0", "values shown with one decimal, or two when needed")
 check(L.Cycle({ "a", "b", "c" }, "c", 1) == "a" and L.Cycle({ "a", "b", "c" }, "a", -1) == "c" and L.Cycle({ "a", "b" }, "x", 1) == "a",
 	"option lists wrap around")
@@ -223,6 +225,7 @@ local function parse(msg) local c, x = L.ParseSlash(msg); return c .. "|" .. x e
 check(parse("") == "help|", "empty slash")
 check(parse("  Escala 1,3 ") == "scale|1,3", "spanish scale with comma")
 check(parse("mover") == "unlock|" and parse("fijar") == "lock|", "mover/fijar")
+check(parse("spells") == "spells|" and parse("hechizos") == "spells|" and parse("Poderes") == "spells|", "/ft spells, in Spanish too")
 check(parse("camara orbitar") == "camera|orbitar" and parse("cámara girar") == "camera|girar", "camera words")
 check(parse("xyz 1") == "help|1", "unknown command")
 check(L.ParseNumber("1,5") == 1.5 and L.ParseNumber(" 2 ") == 2, "numbers with comma or point")
@@ -453,7 +456,12 @@ env.InCombatLockdown = function() return inCombat end
 -- Cursor position in screen pixels, as GetCursorPosition returns it (the editor's drags read it).
 local cursor = { x = 0, y = 0 }
 env.GetCursorPosition = function() return cursor.x, cursor.y end
-env.GetCVarBool = function() return true end
+-- The game's own "Lock Action Bars" is off here: ForeverTouch has its own setting and never reads it.
+-- (Kept in calls, like the clock: this file is close to Lua's limit of 200 local variables.)
+calls.cvarReads = 0
+env.GetCVarBool = function() calls.cvarReads = calls.cvarReads + 1; return false end
+calls.clock = 100 -- GetTime: the same value during a frame, as in game
+env.GetTime = function() return calls.clock end
 env.SlashCmdList = {}
 env.ClearOverrideBindings = function() calls.bindings = {} end
 env.SetOverrideBinding = function(_, _, key, cmd)
@@ -839,7 +847,16 @@ labButtons[3]._scripts.OnMouseDown(labButtons[3])
 labButtons[3].InterruptDisplay:Show(); labButtons[3].TargetReticleAnimFrame:Show()
 check(calls.protectedInCombat == 0, "glow, tap and cast feedback change nothing protected in combat")
 inCombat = false
-check(labButtons[1]._attrs.buttonlock == true, "button lock follows lockActionBars")
+function calls.allLocked(v)
+	for _, b in ipairs(labButtons) do if b._attrs.buttonlock ~= v then return false end end
+	return #labButtons == 12
+end
+check(calls.allLocked(true), "the ring's spells are locked by default, with the game's own option off")
+do
+	local prevent = true
+	for _, b in ipairs(labButtons) do prevent = prevent and b._attrs.unlockedpreventdrag == true end
+	check(prevent, "every ring button casts on release while its spells are unlocked (unlockedpreventdrag)")
+end
 check(env.ForeverTouchTarget._attrs.type == "macro" and env.ForeverTouchTarget._attrs.macrotext == "/targetenemy", "target button")
 -- The gear: Blizzard's own game menu button sits invisible on top of it, so a tap is a click on it.
 local gear, mmb = env.ForeverTouchMenu, env.MainMenuMicroButton
@@ -1249,8 +1266,8 @@ check(#rowsOf() == 0, "no option rows on the Mover tab")
 tap(tabs.options)
 local count = 0
 for _, f in ipairs(frames) do if f._scripts.OnDragStart and visible(f) and f ~= env.ForeverTouchMinimapButton then count = count + 1 end end
-check(#rowsOf() == 5 and count == 0 and E.undo._shown == false and E.reset._shown == false and E._h == L.EditorHeight(5)
-	and E.tabMark._points[1][2] == tabs.options, "Opciones: five rows, no movers or handles, no Deshacer or Restablecer")
+check(#rowsOf() == 6 and count == 0 and E.undo._shown == false and E.reset._shown == false and E._h == L.EditorHeight(6)
+	and E.tabMark._points[1][2] == tabs.options, "Opciones: six rows, no movers or handles, no Deshacer or Restablecer")
 -- Size: - and + in steps of 0.1, shown on the row and kept in step with /ft escala.
 local size = rowNamed("Tamaño de los botones")
 check(size and size.less._w >= 44 and size.less._h >= 36 and size.value._text == "0.8", "size row shows the scale")
@@ -1285,6 +1302,13 @@ tap(mm.button)
 check(env.ForeverTouchDB.minimap.hide == true and env.ForeverTouchMinimapButton._shown == false and mm.button._text == "No", "tap hides the minimap button")
 slash("minimapa")
 check(mm.button._text == "Sí" and env.ForeverTouchMinimapButton._shown == true, "/ft minimapa shows on the row")
+-- Lock spells: the row decides the ring's lock, the game's own option does not.
+local lockRow = rowNamed("Bloquear hechizos")
+check(lockRow and lockRow.button._text == "Sí" and calls.allLocked(true), "lock row: on by default")
+tap(lockRow.button)
+check(env.ForeverTouchDB.lockSpells == false and lockRow.button._text == "No" and calls.allLocked(nil), "No: the spells can always be dragged, and it is saved")
+tap(lockRow.button)
+check(env.ForeverTouchDB.lockSpells == true and lockRow.button._text == "Sí" and calls.allLocked(true), "Sí locks them again")
 -- Avanzado.
 tap(tabs.advanced)
 check(#rowsOf() == 4 and E._h == L.EditorHeight(4) and visible(rowNamed("Botones redondos (con /reload)")), "Avanzado: four rows")
@@ -1330,7 +1354,7 @@ tap(tabs.mover)
 -- /ft opciones opens the window on Opciones.
 env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
 slash("opciones")
-check(E._shown and E.tabMark._points[1][2] == tabs.options and #rowsOf() == 5, "/ft opciones opens on Opciones")
+check(E._shown and E.tabMark._points[1][2] == tabs.options and #rowsOf() == 6, "/ft opciones opens on Opciones")
 -- Desactivar: two taps, then the UI reloads to give Blizzard's bars back.
 tap(tabs.advanced)
 local off = rowNamed("Quitar ForeverTouch (recarga)")
@@ -1720,21 +1744,238 @@ slash("escala inf")
 check(env.ForeverTouchDB.scale == L.SCALE_MAX, "escala inf is clamped")
 slash("escala 0,8")
 
--- CVAR_UPDATE: only "Lock Action Bars" matters; other settings changed in combat stay quiet.
+-- The ring's spells: locked, unlocked for a while by holding the minimap button, by a right click on
+-- it or by /ft spells, and locked again by the same, by the editor or by combat. (In a function of its
+-- own, for the same limit of local variables.)
+function calls.testSpells()
+local mb, E, T = env.ForeverTouchMinimapButton, env.ForeverTouchEditor, Loc.esES
+local function said(text) return calls.chat[#calls.chat]:find(text, 1, true) ~= nil end
+local function run(script, ...) local f = mb._scripts[script]; if f then f(mb, ...) end end
+local function down(button) run("OnMouseDown", button) end
+local function up(button) run("OnMouseUp", button); run("OnClick", button) end
+local function wait(seconds) calls.clock = calls.clock + seconds; run("OnUpdate", seconds) end
+local function editorOpen() return E._shown == true end
+-- The light blue marks a button shows.
+local function marksOn(b)
+	local list = {}
+	for _, c in ipairs(b._children) do
+		local color = c._kind == "texture" and (c._vertex or c._colorTexture)
+		if color and color[1] == 0.25 and color[2] == 0.85 and color[3] == 1 and c._shown then list[#list + 1] = c end
+	end
+	return list
+end
+local function edges()
+	local n = 0
+	for _, b in ipairs(labButtons) do if #marksOn(b) > 0 then n = n + 1 end end
+	return n
+end
+local function loose() return calls.allLocked(nil) and edges() == 12 end
+local function locked() return calls.allLocked(true) and edges() == 0 end
+
+-- A hold. (Button 12 is made square for a moment, to see its mark too.)
+local art12 = labButtons[12].ftArt
+labButtons[12].ftArt = nil
+wait(1)
+down("LeftButton"); wait(0.6)
+check(locked(), "half a hold does nothing")
+wait(0.5)
+check(loose() and said(T.SPELLS_LOOSE), "holding the minimap button for a second unlocks the spells, with an edge on all 12 buttons and a chat line")
+labButtons[12].ftArt = art12
+wait(3)
+up("LeftButton")
+check(loose() and not editorOpen(), "holding on does not lock them again, and lifting the finger does not open the editor")
+local m = marksOn(labButtons[1])
+check(#m == 2 and m[1]._file == MEDIA .. "MainHighlight" and m[1]._desaturated and m[1]._layer == "OVERLAY"
+	and m[1]._sublevel > 2 and m[2]._sublevel < 6 and m[2]._blend == "ADD" and m[1]._w > b1.ftArt.ring._w and m[1]._w < 1.07 * b1.ftArt.ring._w,
+	"the edge is a light blue ring over the gold one and under the proc glow, clear of the next button")
+check(#marksOn(labButtons[12]) == 4, "a square button gets a line on each side")
+check(#marksOn(env.ForeverTouchTarget) == 0, "the target button has no spell to move and no edge")
+wait(5)
+down("LeftButton"); wait(1.1); up("LeftButton")
+check(locked() and said(T.SPELLS_LOCKED) and not editorOpen(), "holding it again locks them")
+
+-- A short tap still opens the editor, and only that.
+wait(5)
+down("LeftButton"); wait(0.3); up("LeftButton")
+check(editorOpen() and locked() and mb._scripts.OnUpdate == nil, "a short tap opens the editor and leaves the spells locked")
+wait(1)
+down("LeftButton"); wait(0.3); up("LeftButton")
+check(not editorOpen() and locked(), "and another one closes it")
+
+-- MaliBridge's long touch: a right click, or the right button for as long as the finger stays.
+wait(5)
+down("RightButton"); wait(0.05); up("RightButton")
+check(loose() and not editorOpen(), "a right click unlocks them, without the editor")
+wait(5)
+down("RightButton"); wait(3); up("RightButton")
+check(locked() and not editorOpen(), "a held right button counts once")
+-- A launcher that sends both for the same touch.
+wait(5)
+down("LeftButton"); wait(0.4); down("RightButton"); up("RightButton")
+check(loose(), "a right click during a touch unlocks them")
+wait(1); up("LeftButton")
+check(loose() and not editorOpen(), "and the hold of that same touch does not lock them again")
+wait(5)
+down("LeftButton"); wait(1.1)
+check(locked(), "the next hold locks them")
+down("RightButton"); up("RightButton")
+wait(0.2); up("LeftButton"); wait(0.1)
+down("RightButton"); up("RightButton")
+check(locked() and not editorOpen(), "a right click late in that touch, or right after it, does not unlock them")
+wait(1)
+down("RightButton"); up("RightButton")
+check(loose(), "a later one is a new touch")
+wait(1)
+down("RightButton"); up("RightButton")
+check(locked(), "and so is the next")
+
+-- A drag along the edge moves the button and nothing else; a finger that moves after a hold does not.
+wait(5)
+local minimap = env.Minimap
+local cx, cy = minimap:GetCenter()
+local ms = minimap:GetEffectiveScale()
+local function finger(dx, dy) cursor.x, cursor.y = (cx + dx) * ms, (cy + dy) * ms end
+env.ForeverTouchDB.minimap.angle = 90
+finger(-100, 0)
+down("LeftButton"); wait(0.2); run("OnDragStart"); wait(3); run("OnDragStop"); up("LeftButton")
+check(env.ForeverTouchDB.minimap.angle == 180 and locked() and not editorOpen() and mb._scripts.OnUpdate == nil,
+	"a slow drag moves the minimap button, without unlocking or opening the editor")
+wait(1)
+down("RightButton"); up("RightButton")
+check(loose(), "a right click after a drag works")
+wait(5)
+finger(0, -100)
+down("LeftButton"); wait(1.1); run("OnDragStart"); wait(0.5); run("OnDragStop"); up("LeftButton")
+check(locked() and env.ForeverTouchDB.minimap.angle == 180 and not editorOpen(), "a finger that slips after the hold does not move the button")
+
+-- A long frame before the touch does not count as part of it, and hiding the button ends it.
+wait(5)
+down("LeftButton"); run("OnUpdate", 4)
+check(locked(), "a slow frame right at the touch is not a hold")
+up("LeftButton"); wait(1); down("LeftButton"); wait(0.1); up("LeftButton")
+check(not editorOpen() and locked(), "two short taps: the editor opened and closed")
+wait(1)
+down("LeftButton"); wait(0.5); run("OnHide")
+check(mb._scripts.OnUpdate == nil, "hiding the button drops the hold")
+wait(3)
+check(locked(), "and it never unlocks")
+
+-- Combat locks them: the event comes just before the game blocks secure buttons.
+slash("hechizos")
+check(loose() and said(T.SPELLS_LOOSE) and env.ForeverTouchDB.lockSpells == true, "/ft hechizos unlocks them; nothing of it is saved")
+local pc = calls.protectedInCombat
+fire("PLAYER_REGEN_DISABLED")
 inCombat = true
-local chatBefore = #calls.chat
-fire("CVAR_UPDATE", "Sound_MasterVolume")
-check(#calls.chat == chatBefore, "unrelated setting in combat prints nothing")
-env.GetCVarBool = function() return false end
-fire("CVAR_UPDATE", "lockActionBars")
-check(#calls.chat == chatBefore + 1 and labButtons[1]._attrs.buttonlock == true, "lock change in combat waits")
+check(locked() and said(T.SPELLS_COMBAT) and calls.protectedInCombat == pc, "combat locks them, before the lockdown")
+down("LeftButton"); wait(1.1); up("LeftButton")
+check(locked() and said(T.SPELLS_NO_COMBAT) and not editorOpen(), "no unlocking in combat")
+slash("spells")
+check(locked() and calls.protectedInCombat == pc, "nor with /ft spells, and nothing protected is touched")
 inCombat = false
 fire("PLAYER_REGEN_ENABLED")
-check(labButtons[1]._attrs.buttonlock == nil, "lock change applied after combat")
-fire("CVAR_UPDATE", "LOCK_ACTIONBAR_TEXT")
-env.GetCVarBool = function() return true end
-fire("CVAR_UPDATE", "LOCK_ACTIONBAR_TEXT")
-check(labButtons[1]._attrs.buttonlock == true, "older clients' lock event name works")
+check(locked(), "they stay locked after combat")
+slash("spells")
+inCombat = true
+fire("PLAYER_REGEN_DISABLED")
+check(calls.protectedInCombat == pc and edges() == 0, "if the lockdown were already on, nothing protected is called")
+inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+check(locked(), "and the lock comes when combat ends")
+
+-- Not with the editor open: opening it locks them, and a hold there only says so.
+slash("spells")
+slash("mover")
+check(editorOpen() and locked(), "opening the editor locks them")
+wait(5)
+down("LeftButton"); wait(1.1); up("LeftButton")
+check(locked() and editorOpen() and said(T.SPELLS_EDITOR), "no unlocking with the editor open, which stays open")
+slash("fijar")
+
+-- The setting off: always unlocked, without the edge; there is nothing to unlock for a while.
+local saved = L.Copy(env.ForeverTouchDB)
+env.ForeverTouchDB.lockSpells = false
+slash("spells")
+check(said(T.SPELLS_ALWAYS) and edges() == 0, "with the setting off /ft spells says they are already unlocked")
+-- /ft reset: back to locked, in combat too (after it).
+slash("reset")
+check(env.ForeverTouchDB.lockSpells == true and locked(), "/ft reset locks them")
+slash("spells")
+slash("reset")
+check(locked(), "and ends an unlock")
+env.ForeverTouchDB.lockSpells = false
+slash("opciones"); slash("fijar")
+for _, b in ipairs(labButtons) do b._attrs.buttonlock = nil end
+inCombat = true
+pc = calls.protectedInCombat
+slash("reset")
+check(calls.protectedInCombat == pc and calls.allLocked(nil), "/ft reset in combat makes no protected call")
+inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+check(locked(), "and locks them when combat ends")
+for k in pairs(env.ForeverTouchDB) do env.ForeverTouchDB[k] = nil end
+for k, v in pairs(saved) do env.ForeverTouchDB[k] = v end
+slash("escala 0,8")
+-- The addon off: /ft off locks them, and there is no unlocking until it is on.
+slash("spells")
+slash("off")
+check(locked(), "/ft off locks them")
+slash("spells")
+check(locked() and said(T.SPELLS_OFF), "no unlocking while the addon is off")
+slash("on")
+
+-- ForeverTouch neither reads nor writes the game's "Lock Action Bars".
+fire("CVAR_UPDATE", "lockActionBars")
+check(locked() and calls.cvarReads == 0 and not FT._ev.CVAR_UPDATE, "the game's own lock option changes nothing")
+do
+	local f = assert(io.open(ROOT .. "/Core.lua"))
+	local src = f:read("*a"):gsub("%-%-[^\n]*", "")
+	f:close()
+	check(not src:find("lockActionBars", 1, true) and not src:find("SetCVar", 1, true), "and ForeverTouch never sets it")
+end
+
+-- What the two attributes do in the bundled library, run from its own secure code: a drag starts only
+-- from an unlocked button or with the pick-up key, a tap on an unlocked button casts on release, and
+-- dropping a spell does not look at the lock.
+do
+	local f = assert(io.open(ROOT .. "/Libs/LibActionButton-1.0/LibActionButton-1.0.lua"))
+	local lib = f:read("*a")
+	f:close()
+	local shift = false
+	local function secure(body, attrs, ...)
+		local self = {}
+		function self:GetAttribute(k) return attrs[k] end
+		function self:SetAttribute(k, v) attrs[k] = v end
+		function self:RunAttribute(_, ...) return ... end
+		local fn = assert(loadstring("local self, button, down, owner = ...\n" .. body))
+		setfenv(fn, setmetatable({ format = string.format, IsModifiedClick = function() return shift end,
+			GetActionInfo = function() return "spell", 7 end }, { __index = _G }))
+		return fn(self, ...)
+	end
+	local drag = lib:match('button:SetAttribute%("OnDragStart", %[%[(.-)%]%]%)')
+	local click = lib:match('WrapScript%(button, "OnClick", %[%[(.-)%]%], %[%[')
+	local drop = lib:match('button:SetAttribute%("OnReceiveDrag", %[%[(.-)%]%]%)')
+	check(drag and click and drop and not drop:find("buttonlock", 1, true), "the library's drag, click and drop code found; dropping ignores the lock")
+	local owner = { GetFrameRef = function() end }
+	local function try()
+		local attrs = L.Copy(labButtons[1]._attrs)
+		attrs.type, attrs.action, attrs.action_field = "action", 1, "action"
+		local kind = secure(drag, attrs)
+		secure(click, attrs, "LeftButton", true, owner)
+		return kind == "action", attrs.useOnKeyDown == false
+	end
+	local drags, onRelease = try()
+	check(not drags and not onRelease, "locked: a drag takes nothing, and a tap casts as the game is set")
+	shift = true
+	drags = try()
+	check(drags, "locked: the pick-up key (Shift) still takes the spell")
+	shift = false
+	slash("spells")
+	drags, onRelease = try()
+	check(drags and onRelease, "unlocked: a drag takes the spell, and a tap casts when the finger lifts")
+	slash("spells")
+end
+end
+calls.testSpells()
 
 -- After combat, an error in one deferred change must not drop the others.
 inCombat = true

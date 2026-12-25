@@ -68,11 +68,15 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
   `/ft escala 1.2`, `/ft camara girar|orbitar|off`, `/ft velocidad 1.5`, `/ft redondo off`, `/ft efectos`, `/ft bolsas`, `/ft chat`, `/ft reset`.
   `/ft mover` also moves the toolbar ("Menú y bolsas").
   Every command also has an English name: `/ft edit`, `/ft lock`, `/ft options`, `/ft scale`,
-  `/ft camera turn|orbit|off`, `/ft speed`, `/ft round`, `/ft effects`, `/ft minimap`, `/ft bags`.
+  `/ft camera turn|orbit|off`, `/ft speed`, `/ft round`, `/ft effects`, `/ft minimap`, `/ft bags`, `/ft spells` (`/ft hechizos`).
 - Tooltips: touching a button shows its spell or item (target, bags and map show their name) for
   3 seconds, beside the ring and away from the finger. Out of combat only by default; the Options
   tab sets off / out of combat / always.
 - Language: the texts follow the game client's language (`Locale.lua`): Spanish for esES and esMX,
   English for every other client, and English for any text a language lacks.
-- With WoW's "Lock Action Bars" option on, hold Shift while dragging a spell off a button to
-  remove it (WoW's pick-up modifier).
+- Spells stay locked on the ring ("Lock spells" in the Options tab, on by default; WoW's own "Lock
+  Action Bars" does not count here). To move one, hold ForeverTouch's minimap button for a second, or
+  right-click it, or type `/ft spells`: every button gets a light blue edge and the spells can be
+  dragged to another button or off the ring. The same again locks them, and so does combat. While they
+  are unlocked a tap casts when the finger lifts. With a keyboard, Shift (WoW's pick-up modifier) drags
+  a locked spell too. Dropping a spell from the spellbook on a button always works.

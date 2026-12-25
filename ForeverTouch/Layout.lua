@@ -33,6 +33,7 @@ Layout.DEFAULTS = {
 	utilityButtons = {},  -- bags, map, menu moved one by one: key -> { x, y } from its place in the row
 	minimap = { angle = 200, hide = false }, -- the round button on the minimap's edge (degrees, 0 = right)
 	tooltips = "nocombat", -- a button's tooltip: "off", "nocombat" (out of combat only) or "always"
+	lockSpells = true,    -- the ring's spells cannot be dragged off their buttons
 }
 
 -- The utility row's buttons, left to right, as keys of utilityButtons.
@@ -95,6 +96,7 @@ function Layout.Normalize(db)
 	if type(db.scale) == "number" and db.scale == db.scale then out.scale = clamp(db.scale, Layout.SCALE_MIN, Layout.SCALE_MAX) end
 	if db.camera == "turn" or db.camera == "orbit" or db.camera == "off" then out.camera = db.camera end
 	if db.tooltips == "off" or db.tooltips == "nocombat" or db.tooltips == "always" then out.tooltips = db.tooltips end
+	if type(db.lockSpells) == "boolean" then out.lockSpells = db.lockSpells end
 	if type(db.cameraSpeed) == "number" and db.cameraSpeed == db.cameraSpeed then
 		out.cameraSpeed = clamp(db.cameraSpeed, Layout.SPEED_MIN, Layout.SPEED_MAX)
 	end
@@ -225,6 +227,9 @@ Layout.EDIT_TAB_H = 28 -- the tab that moves the whole utility row, outside its 
 -- buttons), and where its centre sits for an angle on a minimap of the given width.
 Layout.MINIMAP_BUTTON_SIZE = 36
 Layout.MINIMAP_BUTTON_GAP = 6
+-- Holding it this many seconds unlocks or locks the ring's spells; a click later than TOUCH_END after
+-- the finger lifted belongs to another touch.
+Layout.HOLD_TIME, Layout.TOUCH_END = 1, 0.3
 function Layout.MinimapButtonOffset(angle, minimapWidth)
 	local r = minimapWidth / 2 + Layout.MINIMAP_BUTTON_GAP
 	local a = math.rad(angle)
@@ -367,6 +372,7 @@ local COMMANDS = {
 	effects = "effects", efectos = "effects",
 	minimap = "minimap", minimapa = "minimap",
 	options = "options", opciones = "options",
+	spells = "spells", hechizos = "spells", poderes = "spells",
 	bags = "bags", bolsas = "bags",
 	chat = "chat",
 	reset = "reset",

@@ -12,6 +12,9 @@ ns.FT = FT
 local db
 local built = false
 local unlocked = false
+-- The ring's spells, locked on their buttons or not (Spells.Apply below; the rest after the editor).
+-- loose: the player unlocked them for now; never saved.
+local Spells = { loose = false }
 local hudApplied = false -- Blizzard bars hidden and micro menu/bags taken this session
 local pending = {}
 local actions, utility, toolbar
@@ -612,11 +615,15 @@ local LAB_CONFIG = {
 	spellCastVFX = true,
 }
 
-local function updateButtonLock()
+-- Locked spells stay on their buttons, like Bartender4's Button Lock (own code; read in its
+-- ActionBar.lua:131-133 and Options/Options.lua:44-56): LibActionButton does not start a drag from a
+-- button with "buttonlock" unless the game's pick-up key (Shift) is held. ForeverTouch's own setting
+-- decides it, not the game's "Lock Action Bars". Dropping a spell on a button always works.
+function Spells.Apply()
 	outOfCombat("buttonlock", function()
-		local locked = GetCVarBool and GetCVarBool("lockActionBars")
-		for _, b in ipairs(actions.buttons) do b:SetAttribute("buttonlock", locked and true or nil) end
-	end)
+		local locked = db.lockSpells and not Spells.loose
+		for _, b in ipairs(actions.buttons) do b:SetAttribute("buttonlock", locked or nil) end
+	end, true)
 end
 
 local function buildActions()
@@ -642,6 +649,9 @@ local function buildActions()
 		for page = 1, maxPage do
 			button:SetState(page, "action", Layout.ActionFor(page, p.slot))
 		end
+		-- While the spells are unlocked a tap casts when the finger lifts, so starting a drag does not
+		-- cast (LibActionButton-1.0.lua:541-549, read only without "buttonlock"; Bartender4 sets it too).
+		button:SetAttribute("unlockedpreventdrag", true)
 		trySkin(button)
 		actions.buttons[#actions.buttons + 1] = button
 	end
@@ -672,7 +682,7 @@ local function buildActions()
 		control:ChildUpdate("state", newstate)
 	]])
 	RegisterStateDriver(actions, "page", driver)
-	updateButtonLock()
+	Spells.Apply()
 end
 
 local function utilityButton(key, name, texture, setup)
@@ -1657,7 +1667,7 @@ local Options = {}        -- the setters, shared with /ft (defined with the slas
 local optionRows = {}     -- { tab = "options" | "advanced", refresh = function }
 local effectsShown = false -- /ft efectos and "Probar brillo de proc"
 local editorTab = "mover"
-local TAB_ROWS = { mover = 0, options = 5, advanced = 4, bags = 5, chat = 7 }
+local TAB_ROWS = { mover = 0, options = 6, advanced = 4, bags = 5, chat = 7 }
 local CAMERA_MODES = { "turn", "orbit", "off" }
 local CAMERA_LABELS = { turn = L.CAMERA_TURN, orbit = L.CAMERA_ORBIT, off = L.CAMERA_OFF }
 local TIP_LABELS = { off = L.TIP_OFF, nocombat = L.TIP_NOCOMBAT, always = L.TIP_ALWAYS }
@@ -1777,6 +1787,8 @@ local function buildOptionRows()
 	stepperRow("options", 5, L.ROW_TOOLTIPS, "<", ">", function(dir)
 		Options.setTooltips(Layout.Cycle(Layout.TIP_MODES, db.tooltips, dir))
 	end, function() return TIP_LABELS[db.tooltips] or db.tooltips end)
+	toggleRow("options", 6, L.ROW_LOCK_SPELLS,
+		function() return db.lockSpells end, function(on) Options.setLockSpells(on) end)
 	toggleRow("advanced", 1, L.ROW_ROUND,
 		function() return db.round end, function(on) Options.setRound(on) end)
 	toggleRow("advanced", 2, L.ROW_EFFECTS,
@@ -1960,6 +1972,71 @@ local function buildEditor()
 	for _, entry in ipairs(utilityButtons) do makeHandle(entry) end
 end
 
+-- Unlocking the spells ---------------------------------------------------------------
+-- The touch version of holding Shift: while the spells are unlocked they can be dragged to another
+-- button or off the ring. It lasts until the player locks them again, the editor opens or combat
+-- starts, and it is not saved. Meanwhile every ring button has a light blue edge.
+do
+	local LOOSE_COLOR = { 0.25, 0.85, 1 }
+	local LOOSE_SIZE = 1.06 -- of the ring; the ring's buttons are only 4 units apart
+	local looseMarks
+
+	-- Round buttons: ConsolePort's lit ring in light blue over the gold one, and once more on top as
+	-- light so it stands out. Square ones: a line on each side.
+	local function looseMark(button)
+		local size, marks = button:GetWidth(), {}
+		if button.ftArt then
+			for i, blend in ipairs({ "BLEND", "ADD" }) do
+				local t = button:CreateTexture(nil, "OVERLAY", nil, 2 + i)
+				ringTexture(t, CP_ART.ringLit, size * LOOSE_SIZE)
+				t:SetDesaturated(true)
+				t:SetBlendMode(blend)
+				t:SetVertexColor(unpack(LOOSE_COLOR))
+				marks[i] = t
+			end
+		else
+			for i, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+				local t = button:CreateTexture(nil, "OVERLAY", nil, 3)
+				t:SetColorTexture(unpack(LOOSE_COLOR))
+				t:SetPoint(side, button, side, 0, 0)
+				if i <= 2 then t:SetSize(size, 3) else t:SetSize(3, size) end
+				marks[i] = t
+			end
+		end
+		return marks
+	end
+
+	function Spells.SetLoose(loose)
+		Spells.loose = loose
+		Spells.Apply()
+		if loose and not looseMarks then
+			looseMarks = {}
+			for _, b in ipairs(actions.buttons) do
+				for _, t in ipairs(looseMark(b)) do looseMarks[#looseMarks + 1] = t end
+			end
+		end
+		for _, t in ipairs(looseMarks or {}) do t:SetShown(loose) end
+	end
+
+	-- Ends the unlock, if there is one, and says so.
+	function Spells.Lock(message)
+		if not Spells.loose then return end
+		Spells.SetLoose(false)
+		say(message)
+	end
+
+	function Spells.Toggle()
+		if not built then say(L.LOADING) return end
+		if Spells.loose then return Spells.Lock(L.SPELLS_LOCKED) end
+		if InCombatLockdown() then say(L.SPELLS_NO_COMBAT) return end
+		if not db.enabled then say(L.SPELLS_OFF) return end
+		if unlocked then say(L.SPELLS_EDITOR) return end
+		if not db.lockSpells then say(L.SPELLS_ALWAYS) return end
+		Spells.SetLoose(true)
+		say(L.SPELLS_LOOSE)
+	end
+end
+
 local function openEditor(tab)
 	if InCombatLockdown() then say(L.NO_EDIT_IN_COMBAT) return end
 	if not db.enabled then say(L.EDITOR_OFF) return end
@@ -1967,6 +2044,7 @@ local function openEditor(tab)
 		if tab then selectTab(tab) end
 		return
 	end
+	Spells.Lock(L.SPELLS_LOCKED)
 	unlocked = true
 	hideTip()
 	undo = {}
@@ -2009,7 +2087,8 @@ end
 -- Minimap button -----------------------------------------------------------------
 -- Own code (no LibDBIcon): a round button on the minimap's edge, like the ones Bartender4 and
 -- other addons put there. A tap opens the editor; a drag slides it around the edge and the angle
--- is saved. /ft minimapa hides or shows it.
+-- is saved; holding it for Layout.HOLD_TIME unlocks or locks the ring's spells. /ft minimapa hides
+-- or shows it.
 local minimapButton
 
 local function placeMinimapButton()
@@ -2020,13 +2099,71 @@ local function placeMinimapButton()
 	minimapButton:SetShown(not db.minimap.hide)
 end
 
-local function onMinimapDrag(self)
-	local cx, cy = GetCursorPosition()
-	local s = Minimap:GetEffectiveScale()
-	local mx, my = Minimap:GetCenter()
-	if not mx then return end
-	db.minimap.angle = Layout.AngleFrom(cx / s - mx, cy / s - my)
-	placeMinimapButton()
+-- One touch does one thing: whatever comes first (the hold, a drag or a click) takes it, and the rest
+-- of the same touch does nothing. A right click counts as a hold, because MaliBridge can send a
+-- still finger as one: right button down and up after 0.3 s, and no left button at all
+-- (DirectTouchHold.kt and TouchGestureConfig.kt in the user's DroidDeck fork).
+local function minimapTouch(b)
+	local touch -- the left button's press: { start, taken, lifted }
+	local sliding = false
+
+	local function takeTouch()
+		-- The click comes right after the finger lifts; later than that it is another touch.
+		if touch and touch.lifted and GetTime() - touch.lifted > Layout.TOUCH_END then touch = nil end
+		if touch and touch.taken then return false end
+		if touch then touch.taken = true end
+		return true
+	end
+
+	-- Measured with the game's clock and not by adding up frames: after a long frame the first one
+	-- would count time from before the finger came down.
+	local function onHold(self)
+		if GetTime() - touch.start < Layout.HOLD_TIME then return end
+		self:SetScript("OnUpdate", nil)
+		if takeTouch() then Spells.Toggle() end
+	end
+
+	local function onDrag()
+		local cx, cy = GetCursorPosition()
+		local s = Minimap:GetEffectiveScale()
+		local mx, my = Minimap:GetCenter()
+		if not mx then return end
+		db.minimap.angle = Layout.AngleFrom(cx / s - mx, cy / s - my)
+		placeMinimapButton()
+	end
+
+	b:SetScript("OnMouseDown", function(self, button)
+		if button ~= "LeftButton" then return end
+		touch = { start = GetTime() }
+		self:SetScript("OnUpdate", onHold)
+	end)
+	b:SetScript("OnMouseUp", function(self, button)
+		if button ~= "LeftButton" or not touch then return end
+		touch.lifted = GetTime()
+		if not sliding then self:SetScript("OnUpdate", nil) end
+	end)
+	b:SetScript("OnClick", function(_, button)
+		if not takeTouch() then return end
+		if button == "RightButton" then Spells.Toggle() else toggleEditor() end
+	end)
+	b:SetScript("OnDragStart", function(self)
+		if not takeTouch() then return end -- the finger moved after a hold: the button stays
+		sliding = true
+		self:SetScript("OnUpdate", onDrag)
+	end)
+	b:SetScript("OnDragStop", function(self)
+		if not sliding then return end
+		sliding = false
+		if touch then touch.lifted = GetTime() end
+		self:SetScript("OnUpdate", nil)
+		onDrag()
+		db.minimap.angle = math.floor(db.minimap.angle + 0.5) % 360
+		placeMinimapButton()
+	end)
+	b:SetScript("OnHide", function(self)
+		touch, sliding = nil, false
+		self:SetScript("OnUpdate", nil)
+	end)
 end
 
 local function buildMinimapButton()
@@ -2058,14 +2195,7 @@ local function buildMinimapButton()
 	border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
 	b:SetHighlightTexture(CIRCLE)
 	b:GetHighlightTexture():SetVertexColor(1, 0.85, 0.4, 0.3)
-	b:SetScript("OnClick", function() toggleEditor() end)
-	b:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", onMinimapDrag) end)
-	b:SetScript("OnDragStop", function(self)
-		self:SetScript("OnUpdate", nil)
-		onMinimapDrag(self)
-		db.minimap.angle = math.floor(db.minimap.angle + 0.5) % 360
-		placeMinimapButton()
-	end)
+	minimapTouch(b)
 	minimapButton = b
 	placeMinimapButton()
 end
@@ -2158,10 +2288,6 @@ local function runPending()
 	for key, fn in pairs(todo) do runStep(key, fn) end
 end
 
--- CVAR_UPDATE fires for every setting; only "Lock Action Bars" matters here. Older clients send
--- the option's text key instead of the CVar name.
-local LOCK_CVARS = { lockActionBars = true, LOCK_ACTIONBAR_TEXT = true }
-
 local CAMERA_WORDS = { girar = "turn", turn = "turn", orbitar = "orbit", orbit = "orbit", off = "off", no = "off" }
 local CAMERA_NAMES = { turn = L.CAMERA_TURN, orbit = L.CAMERA_ORBIT, off = "off" } -- off is also the command word
 
@@ -2182,6 +2308,12 @@ end
 
 function Options.setTooltips(mode)
 	db.tooltips = mode
+	refreshOptions()
+end
+
+function Options.setLockSpells(on)
+	db.lockSpells = on and true or false
+	Spells.Apply()
 	refreshOptions()
 end
 
@@ -2230,6 +2362,7 @@ function Options.resetAll()
 	outOfCombat("utility", placeUtility, true)
 	placeMinimapButton()
 	applyLayout(); applyBindings()
+	Spells.SetLoose(false)
 	ns.Bags.Sync(); ns.Bags.Refresh()
 	ns.Chat.Refresh()
 	if unlocked then sizeHandles() end
@@ -2239,6 +2372,7 @@ end
 
 function Options.setEnabled(on)
 	db.enabled = on and true or false
+	if not db.enabled then Spells.Lock(L.SPELLS_LOCKED) end
 	if not db.enabled and hudApplied then
 		-- Blizzard's bars, experience bar, micro menu and bags only go back to normal with a reload.
 		say(L.OFF_RELOAD)
@@ -2286,6 +2420,8 @@ local function slash(msg)
 	elseif cmd == "minimap" then
 		Options.setMinimapHidden(not db.minimap.hide)
 		say(db.minimap.hide and L.MINIMAP_HIDDEN or L.MINIMAP_SHOWN)
+	elseif cmd == "spells" then
+		Spells.Toggle()
 	elseif cmd == "bags" then
 		ns.Bags.Slash(arg)
 	elseif cmd == "chat" then
@@ -2307,7 +2443,6 @@ FT:RegisterEvent("ADDON_LOADED")
 FT:RegisterEvent("PLAYER_LOGIN")
 FT:RegisterEvent("PLAYER_REGEN_ENABLED")
 FT:RegisterEvent("PLAYER_REGEN_DISABLED")
-FT:RegisterEvent("CVAR_UPDATE")
 FT:SetScript("OnEvent", function(_, event, arg1)
 	if event == "ADDON_LOADED" and arg1 == ADDON then
 		ForeverTouchDB = Layout.Normalize(ForeverTouchDB)
@@ -2320,10 +2455,10 @@ FT:SetScript("OnEvent", function(_, event, arg1)
 		end
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		if unlocked then closeEditor(true) end
+		-- The game blocks changes to secure buttons right after this event, not during it.
+		Spells.Lock(L.SPELLS_COMBAT)
 		if db.tooltips ~= "always" then hideTip() end
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		runPending()
-	elseif event == "CVAR_UPDATE" and built and LOCK_CVARS[arg1] then
-		updateButtonLock()
 	end
 end)

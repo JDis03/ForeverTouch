@@ -25,31 +25,32 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   controller) needs a full-screen screenshot with the controls visible. F3 (DroidDeck .icp) is
   pending.
 
-### Next: lock the spells on the ring, with a touch shortcut (new branch on top of #21)
+### Lock the spells on the ring, with a touch shortcut (branch claude/project-thread-8jvfp4, on top of #21, no PR yet)
 
 User request, 2026-12-24: "falta el bloqueo de los anillos y el atajo para poder mover como
 bartender", then "hablo de los poderes": the spells, not the places of the buttons (those only move
-with the editor open). Bartender4 calls it Button Lock: locked spells stay on their buttons, and
-holding Shift lets you drag them.
+with the editor open). Written and tested offline, not seen in game. It waits for the phone test of
+the open PRs before it gets its own PR.
 
-- Today: `updateButtonLock` (Core.lua) only copies the game's `lockActionBars` option into
-  LibActionButton's `buttonlock` attribute. There is no setting of our own, and Shift (the
-  PICKUPACTION modifier) is not practical on a phone.
-- Setting: a "Lock spells" row in Options, saved and checked in `Layout.Normalize`, on by default,
-  with texts in both languages. It decides `buttonlock` in place of the game's option; do not write
-  that option. Shift must keep working while locked, as in Bartender4.
-- Touch shortcut: holding ForeverTouch's minimap button for about 1 second unlocks the spells, and
-  holding it again locks them. A right click does the same, in case the launcher turns a long
-  touch into one; a long touch must toggle only once. A short tap still opens the editor, a hold
-  must not open it too, and a drag along the edge must not toggle. Also add `/ft spells`.
-- The unlock is temporary and not saved. While it lasts, show it clearly on the ring (for example a
-  coloured edge on each button) and say it in chat. It ends when combat starts: set the attribute in
-  PLAYER_REGEN_DISABLED, before the lockdown. No unlocking in combat, and none with the editor open.
-- Locking only stops taking spells off. Dropping a spell from the spellbook on a button still works
-  (LibActionButton's OnReceiveDrag does not check `buttonlock`). Do not change the library.
-- While unlocked a tap still casts, on release (LibActionButton's `unlockedpreventdrag`).
-- Tests: default and saved value; the game's option no longer changes it; hold, right click, short
-  tap and edge drag; auto-lock when combat starts; no protected call in combat; `/ft reset`.
+- Setting: "Lock spells" in Options (`db.lockSpells`, on by default). It decides LibActionButton's
+  `buttonlock` in place of the game's "Lock Action Bars", which ForeverTouch no longer reads
+  (`Spells.Apply`, Core.lua). Shift still takes a locked spell off.
+- Shortcut: hold ForeverTouch's minimap button for 1 second (`Layout.HOLD_TIME`), right-click it or
+  type `/ft spells`. The same locks them again, and so do the editor, `/ft reset`, `/ft off` and
+  combat (PLAYER_REGEN_DISABLED, before the lockdown). Never saved. The 12 buttons show a light blue
+  edge meanwhile.
+- One touch does one thing (`minimapTouch`): the hold, a drag or a click takes it, and the rest of
+  that touch does nothing, up to 0.3 s after the finger lifts.
+- MaliBridge's long touch: with its settings as they come, a finger that stays still for 0.3 s
+  reaches the game as a right click only, with no left button (`DirectTouchHold.kt`,
+  `TouchGestureConfig.kt`, `GesturePrefs.kt`). So on the phone the shortcut may take 0.3 s and not 1,
+  and a slow tap on the minimap button unlocks the spells instead of opening the editor. On the ring,
+  a finger that rests before it moves sends that right click and starts no drag.
+- `unlockedpreventdrag` was not set anywhere: without it, Blizzard's 1.60.1 click code and the
+  library's cast on press while unlocked when the game's key-down option is on. ForeverTouch now sets it on each
+  ring button, as Bartender4 does (ActionBar.lua:133), so an unlocked tap casts on release.
+- Core.lua is close to Lua's limit of 200 local variables in one file (2 free at its end). Put new
+  code in a table or a file of its own, as Bags.lua and Chat.lua do.
 
 ### Earlier
 
@@ -110,8 +111,8 @@ holding Shift lets you drag them.
 - ForeverTouch also has its own round button on the minimap's edge, like Bartender4 (user,
   2026-12-22: "ps obvio debe tener su propio boton"). It is our own code (ForeverTouchMinimapButton,
   Core.lua), not LibDBIcon/LibDataBroker: their licence could not be confirmed. A tap opens or
-  closes the editor, a drag slides it around the edge, db.minimap.angle keeps the place, and
-  /ft minimapa hides or shows it. The AddOn compartment entry and /ft mover stay.
+  closes the editor, holding it unlocks or locks the ring's spells, a drag slides it around the edge,
+  db.minimap.angle keeps the place, and /ft minimapa hides or shows it. The AddOn compartment entry and /ft mover stay.
 - No reload button in the editor (user, 2026-12-23: "Sí, quítalo"). Like Bartender4 (Bar.lua:95-107,
   310-312, AceDB/LibWindow), moves go into ForeverTouchDB at once; the game writes it on logout,
   exit through its menu or /reload, and closing from the launcher loses it for any addon. Forever
@@ -237,8 +238,8 @@ Medium (`ForeverTouch/Core.lua`, `Layout.lua`):
    on `PLAYER_ENTERING_WORLD`.
 5. Fixed in PR #3: `Layout.ParseNumber` rejects NaN for `/ft escala`
    and `/ft velocidad`.
-6. Fixed in PR #3: only `lockActionBars` (or `LOCK_ACTIONBAR_TEXT` on
-   older clients) refreshes the button lock. Not yet checked which name Forever sends.
+6. Fixed in PR #3, and gone since the "Lock spells" setting: ForeverTouch no longer listens to the
+   game's settings.
 7. Entering combat during a drag hides the movers without `StopMovingOrSizing`.
 8. `StartMoving` can make WoW save its own position (user-placed) besides the addon's saved one.
 9. Fixed in PR #3: the after-combat queue runs in a fixed order and
