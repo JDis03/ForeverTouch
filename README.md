@@ -61,6 +61,9 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
   game's own look back, and an error in our code does the same by itself. With Glass, Prat,
   BasicChatMods, Natter, Chattynator or ElvUI on, ForeverTouch leaves the chat alone. The combat log
   keeps the game's look, and Edit Mode still sets the chat's place and size.
+- `/ft informe` (`/ft report`): the version that is running, how many times the map button opened and
+  closed the map in combat or did nothing, and the last five things of ForeverTouch's that the game
+  blocked. It is saved with the settings (`ForeverTouchReport`), with the call that led to each one.
 - Camera: the arrow keys (MaliBridge's D-pad with "Controller as mouse and keyboard" on).
   `/ft camara girar`: left/right turn the character and up/down tilt the camera;
   `orbitar`: the camera turns without the character; `off`: arrows work as normal.

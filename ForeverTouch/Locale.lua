@@ -107,6 +107,11 @@ Locale.enUS = {
 	SPELLS_OFF = "the addon is off; use /ft on to unlock the spells.",
 	SPELLS_EDITOR = "close the editor first to unlock the spells.",
 	SPELLS_ALWAYS = "the spells are already unlocked: Lock spells is off in the Options tab.",
+	REPORT_VERSION = "version %s",
+	REPORT_MAP = "map button in combat: opened %d, closed %d, did nothing %d.",
+	REPORT_MAP_REFUSED = "the map did not open or close in combat. The cause is saved: /ft report.",
+	REPORT_NONE = "the game has blocked nothing of ForeverTouch's.",
+	REPORT_COMBAT = "in combat ",
 
 	BAGS_TITLE = "%s's bags",
 	BAGS_SIZE = "Size",
@@ -138,6 +143,7 @@ Locale.enUS = {
 	HELP_BAGS = "|cffffff00/ft bags|r: all bags in one window, or the game's own; drag its title to move it, and its gear changes the size; |cffffff00/ft bags reset|r: its first size and place.",
 	HELP_CHAT = "|cffffff00/ft chat|r: the chat with ForeverTouch's look, or the game's own; drag the messages with a finger to read older ones, and tap them to bring back the faded ones.",
 	HELP_RESET = "|cffffff00/ft reset|r: back to the factory place and size.",
+	HELP_REPORT = "|cffffff00/ft report|r: this version, how the map button does in combat and what the game blocked.",
 }
 
 Locale.esES = {
@@ -235,6 +241,11 @@ Locale.esES = {
 	SPELLS_OFF = "el addon está desactivado; usa /ft on para desbloquear los hechizos.",
 	SPELLS_EDITOR = "cierra primero el editor para desbloquear los hechizos.",
 	SPELLS_ALWAYS = "los hechizos ya están desbloqueados: Bloquear hechizos está en No en la pestaña Opciones.",
+	REPORT_VERSION = "versión %s",
+	REPORT_MAP = "botón del mapa en combate: abrió %d, cerró %d, no hizo nada %d.",
+	REPORT_MAP_REFUSED = "el mapa no se abrió o no se cerró en combate. El motivo queda guardado: /ft informe.",
+	REPORT_NONE = "el juego no le ha bloqueado nada a ForeverTouch.",
+	REPORT_COMBAT = "en combate ",
 
 	BAGS_TITLE = "Bolsas de %s",
 	BAGS_SIZE = "Tamaño",
@@ -266,6 +277,7 @@ Locale.esES = {
 	HELP_BAGS = "|cffffff00/ft bolsas|r: todas las bolsas en una ventana, o las del juego; arrastra su título para moverla, y su engranaje cambia el tamaño; |cffffff00/ft bolsas reset|r: su tamaño y su sitio del principio.",
 	HELP_CHAT = "|cffffff00/ft chat|r: el chat con el estilo de ForeverTouch, o el del juego; arrastra los mensajes con el dedo para leer los de antes, y tócalos para que vuelvan los que se borraron.",
 	HELP_RESET = "|cffffff00/ft reset|r: volver a la posición y el tamaño de fábrica.",
+	HELP_REPORT = "|cffffff00/ft informe|r: esta versión, cómo va el botón del mapa en combate y lo que el juego bloqueó.",
 }
 
 -- Latin American Spanish clients use the Spanish texts (ConsolePort keeps esMX as its own file;
@@ -274,7 +286,7 @@ Locale.ALIASES = { esMX = "esES" }
 
 -- The help lines, in the order /ft shows them.
 Locale.HELP = { "HELP_ONOFF", "HELP_TOOLBAR", "HELP_EDIT", "HELP_MINIMAP", "HELP_SPELLS", "HELP_OPTIONS", "HELP_SCALE",
-	"HELP_CAMERA", "HELP_SPEED", "HELP_ROUND", "HELP_EFFECTS", "HELP_BAGS", "HELP_CHAT", "HELP_RESET" }
+	"HELP_CAMERA", "HELP_SPEED", "HELP_ROUND", "HELP_EFFECTS", "HELP_BAGS", "HELP_CHAT", "HELP_RESET", "HELP_REPORT" }
 
 -- The texts for a client language: its own, then English, then the key itself, so a missing
 -- text never shows as nothing.

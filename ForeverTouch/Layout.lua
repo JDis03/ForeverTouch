@@ -375,6 +375,7 @@ local COMMANDS = {
 	spells = "spells", hechizos = "spells", poderes = "spells",
 	bags = "bags", bolsas = "bags",
 	chat = "chat",
+	report = "report", informe = "report",
 	reset = "reset",
 }
 
