@@ -1,3 +1,8 @@
+## 2026-12-26 01:43 — ForeverTouch
+**Summary**: Reviewed two new branches without PRs: 5390dba (map fix f9e8393 for long touches, /ft report) and ed2daf1 on top of it (keyring, reagent bag, other characters' items). No blockers. ed2daf1 conflicts with #15 only in ForeverTouch.toc. Deployed ed2daf1 + #15 to the phone, unmerged, as 0.2.0-dev.202612260443. Waiting for the user's in-game test. #16 must get f9e8393 before it is merged.
+**Verified**: init.sh OK on 5390dba (also with WOW_SRC = Blizzard 1.60.1 source), on ed2daf1, and on ed2daf1 + main + #15 with the .toc conflict resolved locally (499+206+119+152+100+13+11 checks, with WOW_SRC). User settings through Layout.Normalize: nothing lost; backup ForeverTouch-Xjdx-20261226.lua. Phone: 29 files, SHA-256 equal except the .toc version line. Phone logs: General.log 12/25 19:54-23:15 has 0 [E]; taint.log not written since 12/25 00:36, so nothing is known about blocked actions. Not tested in game.
+**Completed**: none
+---
 ## 2026-12-25 01:48 — ForeverTouch
 **Summary**: User reported the interface error appears in combat when opening the map. Found the likely cause in Blizzard's source: ShowUIPanel refuses calls from addon code in combat, which the old map button did. PR #16 already replaces that call; commented there. Waiting for the user to say whether the map opens in combat on the current build.
 **Verified**: Read ShowUIPanel, CheckProtectedFunctionsAllowed and SECURE_ACTIONS.click in Gethe/wow-ui-source 1.60.1; main's button calls ToggleWorldMap() from our code, d22bc5a uses the secure click. Phone has 0.2.0-dev.202612250327. taint.log ends 12/24 23:15 with 0 blocked and was not written in the game opened at 00:59, so there is no log of the current error. No code changed, nothing tested in game.
@@ -139,9 +144,4 @@
 ## 2026-12-19 10:50 — ForeverTouch
 **Summary**: PR #9 review fix: the shadow is sized in the parent's units (button width × its scale), so the scaled ring buttons (88 and 58 px drawn from a 45 px template) get ConsolePort's full shadow instead of one hidden under them. Comments corrected: the micro button hooks are a safety net (not globals in 1.60.1), and take() leaves any disabled bag slot hidden.
 **Verified**: ./init.sh OK (Lua 230/230, files 93/93, deploy 10/10); the test now compares with width × scale and fails on the old code (ForeverTouchButton1 and 7); buildActions sets the scale before trySkin (Core.lua:518-525). Not tested in game.
-**Completed**: none
----
-## 2026-12-19 08:41 — ForeverTouch
-**Summary**: Reviewed PR #10 (stacked on #9): hides Blizzard bars the ConsolePort-on-Forever way to stop the taint errors. No blockers; noted residual OnHide taint to watch and that purge/hide code closely follows ConsolePort (suggest crediting foxlit/Bartender4). Deployed #10 head (includes #9) to the phone unmerged.
-**Verified**: ./init.sh OK on pull/10/head 850edf0 in a temp worktree (Lua 238/238, files 93/93, deploy 10/10); read diff vs #9 head; compared with ConsolePort aafe828 Mainline.lua and CPAPI.Purge; Forever 1.60.1 source: SetAttributeNoHandler documented, MainStatusTrackingBarContainer is child of StatusTrackingBarManager (StatusTrackingBar.xml:35-41), RangeCheck UnregisterFrame writes; GetFrameMetatable/issecurevariable not in generated docs (guarded). Review posted (issuecomment-7866348575). deploy.sh pushed 24 files; phone Core.lua sha256 matches PR head. Not tested in game.
 **Completed**: none

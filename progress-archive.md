@@ -77,3 +77,8 @@
 **Summary**: Read the phone logs after the PR #9 test: 64 Lua errors (58 SetCooldown secret-value taint, 3 StatusTrackingManager:228 nil from reparented status containers, 3 Edit Mode secret compares) and taint.log blaming ForeverTouch (ClearTarget blocked in Edit Mode; origins Show hook and ClearFrameSnap). Posted causes and fixes on PR #9 for a separate PR.
 **Verified**: adb pull (read-only) of _forever_/Logs: General.log 64 [E] lines with stacks counted by type and time; taint.log 226 lines read in full; checked Forever 1.60.1 source StatusTrackingManager.lua:215-235 and EditModeSystemTemplates.lua:708-735 against Core.lua hideFrame/STATUS_BARS/hookBlizzard. No Logout/Quit block in taint.log. SetCooldown origin not confirmed. No code changed.
 **Completed**: none
+---
+## 2026-12-19 08:41 — ForeverTouch
+**Summary**: Reviewed PR #10 (stacked on #9): hides Blizzard bars the ConsolePort-on-Forever way to stop the taint errors. No blockers; noted residual OnHide taint to watch and that purge/hide code closely follows ConsolePort (suggest crediting foxlit/Bartender4). Deployed #10 head (includes #9) to the phone unmerged.
+**Verified**: ./init.sh OK on pull/10/head 850edf0 in a temp worktree (Lua 238/238, files 93/93, deploy 10/10); read diff vs #9 head; compared with ConsolePort aafe828 Mainline.lua and CPAPI.Purge; Forever 1.60.1 source: SetAttributeNoHandler documented, MainStatusTrackingBarContainer is child of StatusTrackingBarManager (StatusTrackingBar.xml:35-41), RangeCheck UnregisterFrame writes; GetFrameMetatable/issecurevariable not in generated docs (guarded). Review posted (issuecomment-7866348575). deploy.sh pushed 24 files; phone Core.lua sha256 matches PR head. Not tested in game.
+**Completed**: none
