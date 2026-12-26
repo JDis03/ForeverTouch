@@ -1,0 +1,59 @@
+# Every pull request: health check and the zip as an artifact.
+# On main: when the version in ForeverTouch.toc has no tag yet, publishes it as a release.
+name: ForeverTouch
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forevertouch-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1
+      - run: ./init.sh
+      - id: package
+        run: echo "version=$(python3 package.py)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ForeverTouch
+          path: dist/ForeverTouch.zip
+          if-no-files-found: error
+
+  release:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ForeverTouch
+      - name: Publish a new version
+        run: |
+          set -euo pipefail
+          if [ -n "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .ref")" ]; then
+            echo "$TAG is already published; raise '## Version:' in ForeverTouch.toc to publish again."
+            exit 0
+          fi
+          gh release create "$TAG" ForeverTouch.zip --target "$GITHUB_SHA" --title "ForeverTouch $TAG" --generate-notes --latest

@@ -9,13 +9,21 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
 - `extras/ForeverTouch-DroidDeck.icp`: on-screen controls profile for DroidDeck. MaliBridge 0.5.7
   can import it from "Diseños guardados…" → "Importar" (not tested yet).
 - `tests/`: offline tests (mock WoW API) run by `./init.sh`.
-- `deploy.sh`: runs `init.sh` and copies the addon to the phone over ADB.
+- `deploy.sh`: runs `init.sh` and copies the addon to the phone over ADB, marked as a test copy.
+- `package.py`: builds `dist/ForeverTouch.zip`, the file a release carries.
 
 ## Install by hand
 
 1. Copy `ForeverTouch/` to `World of Warcraft/_forever_/Interface/AddOns/`.
 2. In MaliBridge, set the touch mode to direct touch, so a tap clicks where you touch.
 3. On the character screen, under AddOns, enable ForeverTouch and disable the WoW Imito addons.
+
+## Publish a version
+
+Raise `## Version:` in `ForeverTouch/ForeverTouch.toc` (three numbers) in the pull request. When it
+is merged into `main`, GitHub Actions runs `init.sh` and publishes the release `vX.Y.Z` with
+`ForeverTouch.zip`. A merge that keeps the version publishes nothing. Nexus installs the newest
+release on its own; a copy put there by `deploy.sh` stays until a version is published after it.
 
 ## In game
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Health check for the ForeverTouch addon: Lua 5.1 syntax (WoW's Lua), offline unit and
-# smoke tests against a strict mock WoW API, file checks (XML, library checksums) and a deploy.sh
-# test against a fake adb. Run at the start and end of every session.
+# smoke tests against a strict mock WoW API, file checks (XML, library checksums), a deploy.sh
+# test against a fake adb and a check of the release zip. Run at the start and end of every session.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
@@ -14,4 +14,5 @@ echo "ok: luac5.1 -p"
 lua5.1 "${HERE}/tests/test_forever_touch.lua" "${HERE}/ForeverTouch"
 python3 "${HERE}/tests/test_forever_touch_files.py" "${HERE}/ForeverTouch" "${HERE}/extras/ForeverTouch-DroidDeck.icp"
 python3 "${HERE}/tests/test_deploy.py"
+python3 "${HERE}/tests/test_package.py"
 echo "init.sh: OK"

@@ -4,6 +4,7 @@
 Checks that a good push replaces the addon and that a failed push leaves the old one in place.
 deploy.sh is copied next to a stub init.sh, so this test does not run the health check again."""
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -79,6 +80,11 @@ with tempfile.TemporaryDirectory() as t:
     check(not (cur / "old-version.txt").exists(), "old files removed")
     check(not (cur / "ForeverTouch").exists(), "addon not nested one folder too deep")
     check(sorted(p.name for p in addons.iterdir()) == ["ForeverTouch"], "no .new or .old folders left")
+    toc = (cur / "ForeverTouch.toc").read_text(encoding="utf-8")
+    source = (work / "ForeverTouch" / "ForeverTouch.toc").read_text(encoding="utf-8")
+    check(re.search(r"^## Version: \d+\.\d+\.\d+-dev\.\d{12}$", toc, re.MULTILINE), "phone copy is marked as a test copy")
+    check(re.sub(r"-dev\.\d{12}", "", toc) == source, "nothing else in the .toc changes")
+    check("-dev" not in source, "the .toc in the repo keeps its version")
 
 with tempfile.TemporaryDirectory() as t:
     work, bin_dir, phone, addons = setup(Path(t))
