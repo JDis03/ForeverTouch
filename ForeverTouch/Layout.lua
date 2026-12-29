@@ -32,6 +32,8 @@ Layout.DEFAULTS = {
 	buttons = {},         -- ring buttons the player moved: slot (1-12) or "target" -> { x, y } from the main button
 	utilityButtons = {},  -- bags, map, menu moved one by one: key -> { x, y } from its place in the row
 	minimap = { angle = 200, hide = false }, -- the round button on the minimap's edge (degrees, 0 = right)
+	tooltips = "nocombat", -- a button's tooltip: "off", "nocombat" (out of combat only) or "always"
+	lockSpells = true,    -- the ring's spells cannot be dragged off their buttons
 }
 
 -- The utility row's buttons, left to right, as keys of utilityButtons.
@@ -77,6 +79,7 @@ local function validAnchor(a, default)
 	end
 	return { point = a.point, x = clamp(a.x, -4000, 4000), y = clamp(a.y, -4000, 4000) }
 end
+Layout.ValidAnchor = validAnchor
 
 local function sameAnchor(a, b)
 	return type(a) == "table" and a.point == b.point and a.x == b.x and a.y == b.y
@@ -92,6 +95,8 @@ function Layout.Normalize(db)
 	if type(db.round) == "boolean" then out.round = db.round end
 	if type(db.scale) == "number" and db.scale == db.scale then out.scale = clamp(db.scale, Layout.SCALE_MIN, Layout.SCALE_MAX) end
 	if db.camera == "turn" or db.camera == "orbit" or db.camera == "off" then out.camera = db.camera end
+	if db.tooltips == "off" or db.tooltips == "nocombat" or db.tooltips == "always" then out.tooltips = db.tooltips end
+	if type(db.lockSpells) == "boolean" then out.lockSpells = db.lockSpells end
 	if type(db.cameraSpeed) == "number" and db.cameraSpeed == db.cameraSpeed then
 		out.cameraSpeed = clamp(db.cameraSpeed, Layout.SPEED_MIN, Layout.SPEED_MAX)
 	end
@@ -101,6 +106,8 @@ function Layout.Normalize(db)
 		out.utility = validAnchor(db.utility, nil) or "auto"
 	end
 	out.toolbar = validAnchor(db.toolbar, d.toolbar)
+	if ns.Bags then out.bags = ns.Bags.Normalize(db.bags) end -- Bags.lua adds its own defaults
+	if ns.Chat then out.chat = ns.Chat.Normalize(db.chat) end -- and so does Chat.lua
 	if type(db.minimap) == "table" then
 		local a = db.minimap.angle
 		if type(a) == "number" and a == a and a > -1e6 and a < 1e6 then out.minimap.angle = a % 360 end
@@ -175,14 +182,54 @@ end
 -- larger than the button it moves (ConsolePort snaps its moved frames to a grid too).
 Layout.EDIT_SNAP = 8
 Layout.EDIT_GRAB = 1.4
-Layout.EDITOR_W, Layout.EDITOR_H = 360, 96
+-- Editor window: a title, the Mover/Opciones/Avanzado tabs, the tab's rows and the bottom buttons.
+-- Every control is at least 36 units tall and 44 wide, for a finger.
+Layout.EDITOR_W = 460
 Layout.EDITOR_BUTTON_W = 108
+Layout.EDITOR_TAB_W = 88
+Layout.EDITOR_ROW_H = 48
+Layout.EDITOR_TOP = 108    -- title, tabs and the line under them
+Layout.EDITOR_TAB_Y = 52   -- tabs: from the top of the window
+Layout.EDITOR_TAB_H = 44
+Layout.EDITOR_BOTTOM = 60  -- bottom buttons
+Layout.EDITOR_STEP_W = 48  -- the - and + (or < and >) buttons
+function Layout.EditorHeight(rows)
+	return Layout.EDITOR_TOP + (rows or 0) * Layout.EDITOR_ROW_H + Layout.EDITOR_BOTTOM
+end
+Layout.EDITOR_H = Layout.EditorHeight(0)
+-- Tooltips: shown for this many seconds after a touch, beside the button's group with this gap.
+Layout.TIP_TIME, Layout.TIP_GAP = 3, 8
+Layout.TIP_MODES = { "off", "nocombat", "always" }
+-- Steps for the - and + buttons of the Opciones tab.
+Layout.SCALE_STEP, Layout.SPEED_STEP = 0.1, 0.1
+-- One step from the current value within [lo, hi], kept to two decimals so repeated taps do not
+-- drift (1.25 and + gives 1.35, as /ft escala 1.25 left it).
+function Layout.StepValue(v, delta, step, lo, hi)
+	return Layout.Clamp(tonumber(("%.2f"):format(v + delta * step)), lo, hi)
+end
+-- A value with one decimal, or two when it has them (1.2, 1.25).
+function Layout.ShortNumber(v)
+	local s = ("%.2f"):format(v)
+	if s:sub(-1) == "0" then s = s:sub(1, -2) end
+	return s
+end
+-- The next item of a list after current (dir 1) or before it (dir -1), wrapping around.
+function Layout.Cycle(list, current, dir)
+	local n = #list
+	for i, v in ipairs(list) do
+		if v == current then return list[(i - 1 + dir) % n + 1] end
+	end
+	return list[1]
+end
 Layout.EDIT_TAB_H = 28 -- the tab that moves the whole utility row, outside its buttons' grab circles
 
 -- The minimap button: its size (easy to tap, a little bigger than Blizzard's 31 px minimap
 -- buttons), and where its centre sits for an angle on a minimap of the given width.
 Layout.MINIMAP_BUTTON_SIZE = 36
 Layout.MINIMAP_BUTTON_GAP = 6
+-- Holding it this many seconds unlocks or locks the ring's spells; a click later than TOUCH_END after
+-- the finger lifted belongs to another touch.
+Layout.HOLD_TIME, Layout.TOUCH_END = 1, 0.3
 function Layout.MinimapButtonOffset(angle, minimapWidth)
 	local r = minimapWidth / 2 + Layout.MINIMAP_BUTTON_GAP
 	local a = math.rad(angle)
@@ -313,6 +360,19 @@ function Layout.CameraBindings(mode)
 	return {}
 end
 
+-- The key of the hand button in Nexus's "WoW touch" controls: it talks, loots and uses what is near.
+Layout.INTERACT_KEY = "F"
+
+-- Whether the hand may take the key, given the command the player's own bindings give it: yes unless
+-- the player put an ability, macro or addon button there (the game's own use of F, assisting the target, gives way).
+function Layout.InteractTakes(command)
+	if type(command) ~= "string" then return true end
+	for _, kind in ipairs({ "ACTIONBUTTON", "MULTIACTIONBAR", "SPELL ", "MACRO ", "ITEM ", "CLICK " }) do
+		if command:sub(1, #kind) == kind then return false end
+	end
+	return true
+end
+
 -- "/ft scale 1.2" -> "scale", "1.2". Unknown commands become "help".
 local COMMANDS = {
 	[""] = "help", help = "help", ayuda = "help",
@@ -324,6 +384,11 @@ local COMMANDS = {
 	round = "round", redondo = "round",
 	effects = "effects", efectos = "effects",
 	minimap = "minimap", minimapa = "minimap",
+	options = "options", opciones = "options",
+	spells = "spells", hechizos = "spells", poderes = "spells",
+	bags = "bags", bolsas = "bags",
+	chat = "chat",
+	report = "report", informe = "report",
 	reset = "reset",
 }
 

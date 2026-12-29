@@ -21,6 +21,54 @@ load("Layout.lua", ns)
 local L = ns.Layout
 check(L ~= nil, "Layout loaded")
 
+-- Locale ------------------------------------------------------------------------
+load("Locale.lua", ns)
+local Loc = ns.Locale
+check(Loc and Loc.enUS and Loc.esES, "Locale loaded")
+do
+local function specs(s)
+	local out = {}
+	for spec in s:gmatch("%%[%d%.]*[sdf]") do out[#out + 1] = spec end
+	return table.concat(out, ",")
+end
+local missingEs, missingEn, badSpec = {}, {}, {}
+for k, v in pairs(Loc.enUS) do
+	if type(Loc.esES[k]) ~= "string" or Loc.esES[k] == "" then missingEs[#missingEs + 1] = k
+	elseif specs(v) ~= specs(Loc.esES[k]) then badSpec[#badSpec + 1] = k end
+end
+for k in pairs(Loc.esES) do if type(Loc.enUS[k]) ~= "string" then missingEn[#missingEn + 1] = k end end
+check(#missingEs == 0, "every English text has a Spanish one (missing: " .. table.concat(missingEs, " ") .. ")")
+check(#missingEn == 0, "every Spanish text has an English one (missing: " .. table.concat(missingEn, " ") .. ")")
+check(#badSpec == 0, "both languages use the same %s/%d/%f slots (" .. table.concat(badSpec, " ") .. ")")
+local helpOk = true
+for _, key in ipairs(Loc.HELP) do helpOk = helpOk and Loc.enUS[key] ~= nil and Loc.esES[key] ~= nil end
+check(helpOk and #Loc.HELP == 15, "help lines exist in both languages")
+check(Loc.For("esES").ROW_SIZE == Loc.esES.ROW_SIZE and Loc.For("esMX").ROW_SIZE == Loc.esES.ROW_SIZE,
+	"Spanish clients (esES, esMX) get the Spanish texts")
+check(Loc.For("enUS").ROW_SIZE == Loc.enUS.ROW_SIZE and Loc.For("deDE").ROW_SIZE == Loc.enUS.ROW_SIZE
+	and Loc.For(nil).ROW_SIZE == Loc.enUS.ROW_SIZE, "other clients get English")
+Loc.enUS.TEST_ONLY_EN = "only in English"
+check(Loc.For("esES").TEST_ONLY_EN == "only in English" and Loc.For("esES").NO_SUCH_TEXT == "NO_SUCH_TEXT",
+	"a missing text falls back to English, then to its key")
+Loc.enUS.TEST_ONLY_EN = nil
+-- Every text Core.lua asks for exists.
+do
+	local f = assert(io.open(ROOT .. "/Core.lua"))
+	local src = f:read("*a"); f:close()
+	local unknown = {}
+	for key in src:gmatch("[^%w_]L%.([%u_]+)") do
+		if not Loc.enUS[key] then unknown[#unknown + 1] = key end
+	end
+	check(#unknown == 0, "Core.lua only uses texts Locale.lua has (" .. table.concat(unknown, " ") .. ")")
+	local spanishLeft = {}
+	for line in src:gmatch("[^\n]+") do
+		local code = line:gsub("%-%-.*", "")
+		if code:find('say%("') or code:find('SetText%("') then spanishLeft[#spanishLeft + 1] = line end
+	end
+	check(#spanishLeft == 0, "no chat line or label is written in Core.lua itself")
+end
+end
+
 local d = L.Normalize(nil)
 check(d.enabled == true and d.scale == 1.0 and d.camera == "turn" and d.round == true, "defaults")
 check(d.actions ~= L.DEFAULTS.actions, "defaults are copied, not shared")
@@ -59,6 +107,17 @@ local tx0, ty0 = L.TargetOffset()
 local tx1, ty1 = L.ButtonOffset(nil, "target")
 check(tx1 == tx0 and ty1 == ty0 and select(1, L.ButtonOffset({ [7] = { x = 3, y = 4 } }, 7)) == 3, "target default and saved offsets")
 check(L.Snap(11) == 8 and L.Snap(12) == 16 and L.Snap(-13) == -16 and L.Snap(5, 10) == 10, "editor grid snap")
+check(L.StepValue(0.8, 1, 0.1, 0.6, 1.8) == 0.9 and L.StepValue(1.8, 1, 0.1, 0.6, 1.8) == 1.8
+	and L.StepValue(0.6, -1, 0.1, 0.6, 1.8) == 0.6 and L.StepValue(1.25, 1, 0.1, 0.6, 1.8) == 1.35,
+	"option steps go from the current value and stop at the limits")
+check(L.Normalize({ tooltips = "always" }).tooltips == "always" and L.Normalize({ tooltips = "x" }).tooltips == "nocombat"
+	and L.Normalize(nil).tooltips == "nocombat", "tooltip mode saved, bad values fall back to out of combat")
+check(L.Normalize(nil).lockSpells == true and L.Normalize({}).lockSpells == true and L.Normalize({ lockSpells = false }).lockSpells == false
+	and L.Normalize({ lockSpells = "x" }).lockSpells == true, "spells locked by default, the saved choice kept, bad values fall back to locked")
+check(L.ShortNumber(1.2) == "1.2" and L.ShortNumber(1.25) == "1.25" and L.ShortNumber(1) == "1.0", "values shown with one decimal, or two when needed")
+check(L.Cycle({ "a", "b", "c" }, "c", 1) == "a" and L.Cycle({ "a", "b", "c" }, "a", -1) == "c" and L.Cycle({ "a", "b" }, "x", 1) == "a",
+	"option lists wrap around")
+check(L.EditorHeight(4) > L.EditorHeight(0) and L.EDITOR_ROW_H >= 44 and L.EDITOR_STEP_W >= 44, "editor rows and buttons sized for a finger")
 do
 local ub = L.Normalize({ utilityButtons = { bags = { x = 16, y = 8 }, map = { x = 0 / 0, y = 1 }, gear = { x = 1, y = 1 },
 	menu = { x = 9999, y = -24 } } }).utilityButtons
@@ -166,6 +225,7 @@ local function parse(msg) local c, x = L.ParseSlash(msg); return c .. "|" .. x e
 check(parse("") == "help|", "empty slash")
 check(parse("  Escala 1,3 ") == "scale|1,3", "spanish scale with comma")
 check(parse("mover") == "unlock|" and parse("fijar") == "lock|", "mover/fijar")
+check(parse("spells") == "spells|" and parse("hechizos") == "spells|" and parse("Poderes") == "spells|", "/ft spells, in Spanish too")
 check(parse("camara orbitar") == "camera|orbitar" and parse("cámara girar") == "camera|girar", "camera words")
 check(parse("xyz 1") == "help|1", "unknown command")
 check(L.ParseNumber("1,5") == 1.5 and L.ParseNumber(" 2 ") == 2, "numbers with comma or point")
@@ -182,17 +242,17 @@ local frames = {}
 -- would fail in game. Plain fields (button.IconMask, button.Border...) are nil unless set.
 local REGION = { "SetPoint", "ClearAllPoints", "SetAllPoints", "SetSize", "GetSize", "GetWidth", "GetHeight",
 	"Show", "Hide", "SetShown", "IsShown", "SetAlpha", "GetRect", "GetParent", "CreateAnimationGroup", "GetCenter",
-	"SetHeight", "GetTop" }
+	"SetHeight", "GetTop", "SetWidth" }
 local KINDS = {
 	texture = { "SetTexture", "SetTexCoord", "SetVertexColor", "SetBlendMode", "SetColorTexture",
 		"AddMaskTexture", "RemoveMaskTexture", "SetAtlas", "SetDrawLayer", "SetDesaturated", "SetParent",
-		"SetTexelSnappingBias", "SetSnapToPixelGrid" },
+		"SetTexelSnappingBias", "SetSnapToPixelGrid", "SetGradient" },
 	animgroup = { "CreateAnimation", "Play", "Stop", "IsPlaying", "SetLooping", "SetScript", "GetScript" },
 	animation = { "SetScaleFrom", "SetScaleTo", "SetFromAlpha", "SetToAlpha", "SetDuration", "SetSmoothing",
 		"SetTarget", "SetOrder", "SetFlipBookRows", "SetFlipBookColumns", "SetFlipBookFrames",
 		"SetFlipBookFrameWidth", "SetFlipBookFrameHeight" },
 	mask = { "SetTexture" },
-	font = { "SetText" },
+	font = { "SetText", "SetTextColor", "SetJustifyH" },
 	cooldown = { "SetSwipeTexture", "SetUseCircularEdge", "SetSwipeColor", "SetDrawBling" },
 	frame = { "SetScale", "GetScale", "GetEffectiveScale", "SetAttribute", "GetAttribute", "SetScript", "GetScript",
 		"RegisterEvent", "UnregisterEvent", "CreateTexture", "CreateMaskTexture", "CreateFontString", "SetMovable",
@@ -202,7 +262,7 @@ local KINDS = {
 		"SetUsingParentLevel", "GetFrameStrata", "SetAttributeNoHandler" },
 }
 KINDS.button = { "RegisterForClicks", "SetHighlightTexture", "SetPushedTexture", "GetHighlightTexture",
-	"GetPushedTexture", "GetNormalTexture", "Click", "IsEnabled", "SetText" }
+	"GetPushedTexture", "GetNormalTexture", "Click", "IsEnabled", "SetText", "SetFontString", "SetPushedTextOffset" }
 KINDS.checkbutton = { "GetCheckedTexture" }
 KINDS.statusbar = { "SetStatusBarTexture", "SetStatusBarColor", "SetMinMaxValues", "SetValue" }
 local INHERITS = { animgroup = {}, animation = {}, texture = { "region" }, mask = { "region" }, font = { "region" }, cooldown = { "region", "frame" },
@@ -264,6 +324,14 @@ function impl:GetRect()
 	return 1400, 30, self._w, self._h
 end
 function impl:SetHeight(h) self._h = h end
+function impl:SetWidth(w) self._w = w end
+function impl:SetTextColor(r, g, b) self._color = { r, g, b } end
+function impl:SetGradient(o, a, b) self._gradient = { o, a, b } end
+function impl:SetColorTexture(r, g, b, a) self._colorTexture = { r, g, b, a } end
+function impl:SetFontString(f) self._fontString = f end
+function impl:SetPushedTexture(t) if type(t) == "table" then self._pu = t end end
+function impl:SetBackdropColor(...) self._backdrop = { ... } end
+function impl:SetBackdropBorderColor(...) self._backdropBorder = { ... } end
 function impl:GetTop()
 	local _, b, _, h = self:GetRect()
 	return b + h
@@ -388,9 +456,25 @@ env.InCombatLockdown = function() return inCombat end
 -- Cursor position in screen pixels, as GetCursorPosition returns it (the editor's drags read it).
 local cursor = { x = 0, y = 0 }
 env.GetCursorPosition = function() return cursor.x, cursor.y end
-env.GetCVarBool = function() return true end
+-- The game's own "Lock Action Bars" is off here: ForeverTouch has its own setting and never reads it.
+-- (Kept in calls, like the clock: this file is close to Lua's limit of 200 local variables.)
+calls.cvarReads = 0
+env.GetCVarBool = function() calls.cvarReads = calls.cvarReads + 1; return false end
+calls.clock = 100 -- GetTime: the same value during a frame, as in game
+env.GetTime = function() return calls.clock end
 env.SlashCmdList = {}
 env.ClearOverrideBindings = function() calls.bindings = {} end
+-- The player's own binding of a key, and the game's settings ForeverTouch may change.
+calls.own = { F = "ASSISTTARGET" }
+calls.cvars = { SoftTargetInteract = "1" }
+env.GetBindingAction = function(key) return calls.own[key] or "" end
+env.C_CVar = {
+	GetCVar = function(k) return calls.cvars[k] end,
+	SetCVar = function(k, v)
+		assert(calls.cvars[k] ~= nil, "unexpected setting " .. tostring(k))
+		calls.cvars[k] = v
+	end,
+}
 env.SetOverrideBinding = function(_, _, key, cmd)
 	if inCombat then calls.protectedInCombat = calls.protectedInCombat + 1 end
 	calls.bindings[key] = cmd
@@ -405,6 +489,12 @@ end
 env.CreateFrame = function(kind, name, parent, template)
 	local o = newObject(kind:lower(), name, parent)
 	o._protected = template and template:find("Secure") ~= nil
+	o._template = template
+	if template and template:find("Backdrop") then
+		-- BackdropTemplate's mixin (Blizzard_SharedXML/Backdrop.lua); the plain frame has none of it.
+		rawset(o, "SetBackdropColor", impl.SetBackdropColor)
+		rawset(o, "SetBackdropBorderColor", impl.SetBackdropBorderColor)
+	end
 	if name then env[name] = o end
 	frames[#frames + 1] = o
 	return o
@@ -427,7 +517,20 @@ end
 function LBG.HideOverlayGlow(frame)
 	if frame.__LBGoverlay then lbgPool[#lbgPool + 1] = frame.__LBGoverlay; frame.__LBGoverlay = nil end
 end
-env.C_Texture = { GetAtlasInfo = function(name) if name == "GarrLanding-CircleGlow" then return { width = 64 } end end }
+-- Atlases the mock game has: the glow, and those Forever 1.60.1's own interface uses that the editor
+-- window draws (the rest of the editor's look falls back to plain colours).
+do
+calls.atlases = { ["GarrLanding-CircleGlow"] = true, ["perks-list-hover"] = true, ["perks-divider"] = true,
+	["glues-characterselect-tophud-middle-bg"] = true, ["glues-characterselect-tophud-bg-divider"] = true,
+	["glues-characterselect-tophud-selected-middle"] = true, ["glues-characterselect-tophud-selected-line-middle"] = true,
+	["common-button-square-gray-up"] = true, ["common-button-square-gray-down"] = true, ["common-icon-redx"] = true }
+env.C_Texture = { GetAtlasInfo = function(name)
+	if calls.atlases[name] then
+		return { width = 64, height = 64, file = 4000000, leftTexCoord = 0.1, rightTexCoord = 0.6, topTexCoord = 0.2, bottomTexCoord = 0.3 }
+	end
+end }
+env.CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
+end
 env.LibStub = function(lib, silent)
 	if lib == "LibButtonGlow-1.0" then return LBG end
 	assert(lib == "LibActionButton-1.0", "unexpected library " .. tostring(lib))
@@ -437,6 +540,9 @@ env.LibStub = function(lib, silent)
 		b._protected = true
 		b._states = {}
 		function b:SetState(state, kind, action) self._states[tostring(state)] = { kind, action } end
+		b._hasAction = true
+		function b:HasAction() return self._hasAction end
+		function b:SetTooltip() env.GameTooltip:SetText("action " .. id) end
 		b._level = 3
 		-- The parts of Blizzard's ActionButtonTemplate (Blizzard_ActionBar/Mainline/
 		-- ActionButtonTemplate.xml) and ActionButtonSpellFXTemplate the round skin touches.
@@ -520,6 +626,9 @@ for _, bar in ipairs({ "MultiBarBottomLeft", "MultiBarBottomRight" }) do
 end
 blizz("Frame", "StatusTrackingBarManager", env.UIParent, 800, 14)
 blizz("Frame", "Minimap", env.UIParent, 140, 140)
+-- The zone name button over the minimap (MinimapCluster.ZoneTextButton), which opens the world map.
+blizz("Frame", "MinimapCluster", env.UIParent, 256, 256)
+env.MinimapCluster.ZoneTextButton = blizz("Button", nil, env.MinimapCluster, 152, 23)
 env.Minimap._rect = { 1500, 600, 140, 140 }
 blizz("Frame", "MainStatusTrackingBarContainer", env.StatusTrackingBarManager, 800, 14)
 blizz("Frame", "SecondaryStatusTrackingBarContainer", env.StatusTrackingBarManager, 800, 14)
@@ -549,20 +658,74 @@ env.BreakUpLargeNumbers = function(n) local s = tostring(n); return (s:reverse()
 env.XP_TEXT = "%s / %s (%d%%)"
 env.EXHAUST_TOOLTIP1 = "\n%s\n%d%% of normal experience gained from monsters."
 local tooltip = { shown = false }
-env.GameTooltip = { SetOwner = function(_, owner, anchor) tooltip.owner, tooltip.anchor = owner, anchor end, SetText = function(_, t) tooltip.text = t end, Show = function() tooltip.shown = true end,
-	Hide = function() tooltip.shown = false end }
+env.GameTooltip = { SetOwner = function(_, owner, anchor) tooltip.owner, tooltip.anchor, tooltip.points = owner, anchor, {} end,
+	SetText = function(_, t) tooltip.text = t end, Show = function() tooltip.shown = true end,
+	Hide = function() tooltip.shown = false end, GetOwner = function() return tooltip.owner end,
+	IsForbidden = function() return false end, ClearAllPoints = function() tooltip.points = {} end,
+	SetPoint = function(_, ...) tooltip.points[#tooltip.points + 1] = { ... } end }
 env.UpdateMicroButtons = function() end -- Blizzard calls it on many events
 env.UpdateMicroButtonsParent = function(parent)
 	for _, name in ipairs(microOrder) do env[name]:SetParent(parent) end
 end
 
-local coreNs = { Layout = L }
+-- The bags have their own file and tests (tests/test_bags.lua); here only that Core.lua calls them.
+local coreNs = { Layout = L, Locale = Loc, Bags = { log = {} } }
+load("Chat.lua", coreNs) -- its settings and math; the chat itself is tested in tests/test_chat.lua
+for _, k in ipairs({ "Start", "Sync", "Refresh", "Slash" }) do
+	coreNs.Bags[k] = function(v) coreNs.Bags.log[#coreNs.Bags.log + 1] = k; coreNs.Bags[k .. "Arg"] = v end
+end
+-- The bag settings the editor's Bags tab reads and sets (Bags.lua has them; tests/test_bags.lua
+-- checks them there). Here they keep their own values and call OnChange like Bags.lua does.
+do
+	local B = coreNs.Bags
+	B.MIN_SCALE, B.MAX_SCALE, B.SCALE_STEP, B.MIN_COLUMNS, B.MAX_COLUMNS = 0.8, 2.0, 0.1, 8, 20
+	B.state = { on = true, scale = 1.3, columns = 10, row = false, keys = true, others = true }
+	function B.Settings() local s = B.state; return s.on, s.scale, s.columns, s.row, s.keys, s.others end
+	local function set(k) return function(v)
+		B.log[#B.log + 1] = k
+		B.state[k] = v
+		if B.OnChange then B.OnChange() end
+	end end
+	B.SetOn, B.SetScale, B.SetRow = set("on"), set("scale"), set("row")
+	B.SetKeys, B.SetOthers = set("keys"), set("others")
+	B.SetColumns = function(n) set("columns")(math.max(B.MIN_COLUMNS, math.min(B.MAX_COLUMNS, n))) end
+	function B.Reset()
+		B.log[#B.log + 1] = "Reset"
+		B.state.scale, B.state.columns, B.state.row = 1.3, 10, false
+		if B.OnChange then B.OnChange() end
+	end
+end
+-- The chat's look (Chat.lua): the same, with its own settings and limits.
+do
+	local C = coreNs.Chat
+	C.log, C.on, C.state = {}, true, L.Copy(C.DEFAULTS)
+	function C.Settings() return C.state end
+	function C.IsOn() return C.state.on end
+	for _, k in ipairs({ "Start", "Refresh", "Slash" }) do C[k] = function(v) C.log[#C.log + 1] = k; C[k .. "Arg"] = v end end
+	for name, key in pairs({ SetOn = "on", SetText = "text", SetHold = "hold", SetBack = "back", SetSlide = "slide", SetDrag = "drag", SetScale = "scale" }) do
+		C[name] = function(v) C.log[#C.log + 1] = name; C.state[key] = v; if C.OnChange then C.OnChange() end end
+	end
+end
+env.GetLocale = function() return "esES" end -- a Spanish client, so the checks below read Spanish (the user's own client is enUS)
+-- The world map and what the game does in combat to whoever opens it (game_map.lua; WOW_SRC runs the
+-- same presses on Blizzard's own files).
+calls.map = dofile((arg[0]:match("^(.*)/[^/]*$") or ".") .. "/game_map.lua")
+	.new({ env = env, root = ROOT, src = os.getenv("WOW_SRC"), combat = function() return inCombat end })
+env.date = os.date
+env.debugstack = debug.traceback
+env.C_AddOns = { GetAddOnMetadata = function() return "test-1" end }
+do
+	local report = assert(loadfile(ROOT .. "/Report.lua"))
+	setfenv(report, env)
+	report("ForeverTouch", coreNs)
+end
 local chunk = assert(loadfile(ROOT .. "/Core.lua"))
 setfenv(chunk, env)
 chunk("ForeverTouch", coreNs)
 
 local FT = env.ForeverTouchFrame
 check(FT and FT._scripts.OnEvent, "event frame created")
+check(env.BINDING_NAME_FOREVERTOUCH_CAMERA_UP == Loc.esES.BINDING_UP, "key binding names in the client's language")
 local fire = function(event, a1) FT._scripts.OnEvent(FT, event, a1) end
 
 -- Saved settings from an older or damaged session.
@@ -573,7 +736,7 @@ fire("ADDON_LOADED", "ForeverTouch")
 check(env.ForeverTouchDB.scale == L.SCALE_MAX and env.ForeverTouchDB.camera == "orbit", "settings normalized on load")
 env.ForeverTouchDB.camera = "turn"
 
-env.C_AddOns = { IsAddOnLoaded = function(name) return name == "WoWImito" end }
+env.C_AddOns.IsAddOnLoaded = function(name) return name == "WoWImito" end
 
 -- Login in combat (e.g. /reload while fighting) must wait.
 inCombat = true
@@ -597,6 +760,7 @@ check(calls.drivers["ForeverTouchActions:page"] ~= nil, "page driver registered"
 check(calls.drivers["ForeverTouchActions:visibility"] and calls.drivers["ForeverTouchUtility:visibility"], "visibility drivers")
 check(env.ForeverTouchActions._attrs["_onstate-page"]:find("ChildUpdate"), "page snippet updates children")
 check(calls.bindings.LEFT == "TURNLEFT" and calls.bindings.UP == "FOREVERTOUCH_CAMERA_UP", "camera bindings applied")
+check(calls.bindings.F == "INTERACTTARGET" and calls.cvars.SoftTargetInteract == "3", "the hand's key interacts, with the game's interact key option on")
 check(labButtons[1]._scale > labButtons[2]._scale, "main button is bigger")
 check(labButtons[1].MasqueSkinned == true, "round skin applied")
 
@@ -708,7 +872,16 @@ labButtons[3]._scripts.OnMouseDown(labButtons[3])
 labButtons[3].InterruptDisplay:Show(); labButtons[3].TargetReticleAnimFrame:Show()
 check(calls.protectedInCombat == 0, "glow, tap and cast feedback change nothing protected in combat")
 inCombat = false
-check(labButtons[1]._attrs.buttonlock == true, "button lock follows lockActionBars")
+function calls.allLocked(v)
+	for _, b in ipairs(labButtons) do if b._attrs.buttonlock ~= v then return false end end
+	return #labButtons == 12
+end
+check(calls.allLocked(true), "the ring's spells are locked by default, with the game's own option off")
+do
+	local prevent = true
+	for _, b in ipairs(labButtons) do prevent = prevent and b._attrs.unlockedpreventdrag == true end
+	check(prevent, "every ring button casts on release while its spells are unlocked (unlockedpreventdrag)")
+end
 check(env.ForeverTouchTarget._attrs.type == "macro" and env.ForeverTouchTarget._attrs.macrotext == "/targetenemy", "target button")
 -- The gear: Blizzard's own game menu button sits invisible on top of it, so a tap is a click on it.
 local gear, mmb = env.ForeverTouchMenu, env.MainMenuMicroButton
@@ -723,7 +896,92 @@ gear.ftArt.press:Stop()
 mmb._scripts.OnMouseDown(mmb)
 check(gear.ftArt.press:IsPlaying(), "a tap on it makes the gear's ring spring")
 gear.ftArt.press:Stop()
-check(env.ForeverTouchBags._scripts.OnClick ~= nil and env.ForeverTouchMap._scripts.OnClick ~= nil, "bags and map buttons")
+-- Bags and map open Blizzard's windows through Blizzard's own buttons, with a secure click, so no
+-- addon code opens the world map (its pins call a protected function) or the bags.
+local bagsB, mapB = env.ForeverTouchBags, env.ForeverTouchMap
+check(bagsB._protected and bagsB._attrs.type == "click"
+	and bagsB._attrs.clickbutton == env.MainMenuBarBackpackButton and bagsB._scripts.OnClick == nil,
+	"bags button: a secure click on Blizzard's backpack button")
+check(mapB._protected and mapB._attrs.type == "click"
+	and mapB._attrs.clickbutton == env.MinimapCluster.ZoneTextButton and mapB._scripts.OnClick == nil,
+	"map button: a secure click on the minimap's zone button, which opens the world map")
+do
+	local f = assert(io.open(ROOT .. "/Core.lua"))
+	local src = f:read("*a"):gsub("%-%-[^\n]*", "")
+	f:close()
+	local direct = 0
+	for _ in src:gmatch("ToggleWorldMap%(%)") do direct = direct + 1 end
+	local bagsDirect = 0
+	for _ in src:gmatch("ToggleAllBags%(%)") do bagsDirect = bagsDirect + 1 end
+	check(direct == 1 and bagsDirect == 1, "ToggleWorldMap and ToggleAllBags appear only in the fallback for a missing Blizzard button")
+end
+-- The map in combat, pressed as a finger does it.
+do
+	local game, report = calls.map, env.ForeverTouchReport
+	local function said(text) return calls.chat[#calls.chat]:find(text, 1, true) ~= nil end
+	local mockSecure = env.issecurevariable
+	env.issecurevariable = function(t, name)
+		if type(t) == "string" then return true end
+		if t == game.map and game.tainted["WorldMapFrame." .. name] then return false, "ForeverTouch" end
+		return true
+	end
+	-- The game's side works as in game: what an addon calls is refused in combat and only there.
+	local addonOpens = setfenv(assert(loadstring("return function(open) open() end", "@" .. ROOT .. "/Core.lua")), env)()
+	inCombat = true
+	addonOpens(env.ToggleWorldMap)
+	check(game.refused == 1 and not game.map:IsShown(), "in combat the game refuses a map opened from addon code, as the old button did")
+	local entry = report.blocked[1]
+	check(#report.blocked == 1 and entry.what == "ShowUIPanel/HideUIPanel" and entry.combat and entry.version == "test-1"
+		and entry.tainted == "" and entry.stack:find("Core.lua", 1, true) ~= nil, "the refusal is written down, with who called")
+	addonOpens(env.ToggleWorldMap)
+	check(#report.blocked == 1 and entry.times == 2, "the same refusal again only adds to its count")
+	local events
+	for _, f in ipairs(frames) do if f._ev and f._ev.ADDON_ACTION_BLOCKED then events = f end end
+	local function blockedCall(addon, what) events._scripts.OnEvent(events, "ADDON_ACTION_BLOCKED", addon, what) end
+	blockedCall("OtherAddon", "Frame:Hide()")
+	check(#report.blocked == 1, "another addon's blocked call is not ours")
+	for i = 1, 7 do blockedCall("ForeverTouch", "Frame:Test" .. i .. "()") end
+	check(#report.blocked == 5 and report.blocked[1].what == "Frame:Test7()", "ForeverTouch's are kept, the last five")
+	env.SlashCmdList.FOREVERTOUCH("informe")
+	check(said("Frame:Test3()") and said("en combate"), "/ft report shows them")
+	for _, mini in ipairs({ false, true }) do
+		for _, onDown in ipairs({ true, false }) do
+			for _, finger in ipairs({ "LeftButton", "RightButton" }) do
+				game.cvars.miniWorldMap, game.cvars.ActionButtonUseKeyDown = mini, onDown
+				local how = (mini and "small" or "full screen") .. (onDown and ", acting on press" or ", acting on release")
+					.. (finger == "LeftButton" and ", a tap" or ", a long touch")
+				local o, c, r = game.opened, game.closed, game.refused
+				game.press(mapB, finger)
+				check(game.opened == o + 1 and game.map:IsShown() and game.refused == r, "the map button opens the map in combat (" .. how .. ")")
+				game.press(mapB, finger)
+				check(game.closed == c + 1 and not game.map:IsShown() and game.refused == r, "and closes it (" .. how .. ")")
+			end
+		end
+	end
+	check(#game.zoneClicks == 16 and table.concat(game.zoneClicks, ""):gsub("LeftButton", "") == "", "Blizzard's zone button only gets left clicks")
+	check(next(game.tainted) == nil, "no field of the map is written from addon code")
+	check(report.map.opened == 8 and report.map.closed == 8 and not report.map.refused, "every press in combat is counted")
+	game.press(bagsB); game.press(bagsB, "RightButton")
+	check(game.bagClicks == 2, "the bags button clicks Blizzard's backpack button once per press, from secure code")
+	inCombat = false
+	game.press(mapB); game.press(mapB)
+	check(report.map.opened == 8, "presses out of combat are not")
+	-- If an addon had spoiled something the game reads on the way, the button says so and the cause is kept.
+	inCombat = true
+	report.blocked = {}
+	game.cvars.miniWorldMap = false
+	game.press(mapB)
+	local spoil = setfenv(assert(loadstring("return function(map) map.isMaximized = true end", "@" .. ROOT .. "/Core.lua")), env)()
+	spoil(game.map)
+	game.press(mapB)
+	check(game.map:IsShown() and report.map.refused == 1 and said(Loc.esES.REPORT_MAP_REFUSED), "a press that does nothing in combat is said and counted")
+	check(report.blocked[1].tainted == "WorldMapFrame.isMaximized (ForeverTouch)", "with the field that addon code had written")
+	inCombat = false
+	game.press(mapB)
+	check(not game.map:IsShown(), "out of combat it closes")
+	game.map.isMaximized = nil
+	env.issecurevariable = mockSecure
+end
 
 -- Blizzard bars and the menu/bags toolbar.
 local strip, zone = env.ForeverTouchToolbarMenu, env.ForeverTouchToolbar
@@ -881,7 +1139,14 @@ check(near(env.ForeverTouchDB.scale, 1.2) and near(env.ForeverTouchActions._scal
 slash("camara orbitar")
 check(calls.bindings.LEFT == "FOREVERTOUCH_CAMERA_LEFT", "orbit command rebinds")
 slash("camara off")
-check(next(calls.bindings) == nil, "camera off clears bindings")
+check(calls.bindings.F == "INTERACTTARGET" and next(calls.bindings, next(calls.bindings)) == nil, "camera off leaves only the hand's key")
+calls.own.F = "MULTIACTIONBAR1BUTTON4"
+slash("camera off")
+check(calls.bindings.F == nil, "a key the player gave to an ability stays the player's")
+calls.own.F = nil
+slash("camera off")
+check(calls.bindings.F == "INTERACTTARGET", "an unbound key interacts")
+calls.own.F = "ASSISTTARGET"
 slash("camara")
 check(calls.chat[#calls.chat]:find("modo de cámara: off", 1, true) ~= nil, "camera mode shown in Spanish")
 slash("camara orbitar"); slash("camara")
@@ -1059,6 +1324,427 @@ slash("mover")
 tp = tab._points[1]
 check(tp[1] == "TOPLEFT" and tp[3] == "BOTTOMLEFT" and tp[5] < -overhang, "a row at the top of the screen has its tab below it")
 U._rect = uRect
+-- The label "Menú" is drawn by the tab itself, not under its green.
+local labelOnTab = false
+for _, c in ipairs(tab._children) do if c._kind == "font" and c._text == "Menú" then labelOnTab = true end end
+check(labelOnTab, "the menu row's label belongs to its tab")
+-- The tab picks its side again when the row moves without reopening the editor (/ft escala here,
+-- Deshacer and Restablecer go through the same layout step).
+U._rect = { 400, 300, 148, 44 }
+slash("escala 0,8")
+check(tab._points[1][1] == "BOTTOMLEFT", "tab above a row in the middle of the screen")
+U._rect = { 400, (sb + sh) / U:GetEffectiveScale() * env.UIParent:GetEffectiveScale() - 50, 148, 44 }
+slash("escala 0,8")
+check(tab._points[1][1] == "TOPLEFT", "tab moves below when the row reaches the top, with the editor still open")
+U._rect = uRect
+end
+-- Opciones and Avanzado tabs: the /ft options as rows, in step with the commands.
+do
+local E = env.ForeverTouchEditor
+local tabs = { mover = env.ForeverTouchEditorTabMover, options = env.ForeverTouchEditorTabOptions,
+	advanced = env.ForeverTouchEditorTabAdvanced }
+check(tabs.mover and tabs.options and tabs.advanced and tabs.options._h >= 36 and tabs.options._w >= 44,
+	"the editor has Mover, Opciones and Avanzado tabs big enough for a finger")
+check(E.tabMark._points[1][2] == tabs.mover and E.undo._shown ~= false and E._h == L.EditorHeight(0),
+	"the editor opens on Mover with Deshacer and Restablecer")
+local function rowsOf(name)
+	local out = {}
+	for _, c in ipairs(E._children) do
+		if c._kind == "frame" and c.label and c.refresh then out[#out + 1] = c end
+	end
+	local shown = {}
+	for _, r in ipairs(out) do if visible(r) then shown[#shown + 1] = r end end
+	return shown, out
+end
+local function rowNamed(text)
+	local _, all = rowsOf()
+	for _, r in ipairs(all) do if r.label._text == text then return r end end
+end
+local function tap(b) b._scripts.OnClick(b, "LeftButton") end
+check(#rowsOf() == 0, "no option rows on the Mover tab")
+tap(tabs.options)
+local count = 0
+for _, f in ipairs(frames) do if f._scripts.OnDragStart and visible(f) and f ~= env.ForeverTouchMinimapButton then count = count + 1 end end
+check(#rowsOf() == 6 and count == 0 and E.undo._shown == false and E.reset._shown == false and E._h == L.EditorHeight(6)
+	and E.tabMark._points[1][2] == tabs.options, "Opciones: six rows, no movers or handles, no Deshacer or Restablecer")
+-- Size: - and + in steps of 0.1, shown on the row and kept in step with /ft escala.
+local size = rowNamed("Tamaño de los botones")
+check(size and size.less._w >= 44 and size.less._h >= 36 and size.value._text == "0.8", "size row shows the scale")
+tap(size.more)
+check(near(env.ForeverTouchDB.scale, 0.9) and near(env.ForeverTouchActions._scale, 0.9) and size.value._text == "0.9", "+ makes the buttons bigger")
+slash("escala 1,8")
+tap(size.more)
+check(near(env.ForeverTouchDB.scale, L.SCALE_MAX) and size.value._text == "1.8", "/ft escala shows on the row, + stops at the largest size")
+slash("escala 0,8")
+-- Camera stick: < and > go through girar, orbitar and no, and rebind the stick.
+local cam = rowNamed("Stick de cámara")
+check(cam.value._text == "no", "camera row shows the mode")
+tap(cam.more)
+check(env.ForeverTouchDB.camera == "turn" and cam.value._text == "girar" and calls.bindings.LEFT == "TURNLEFT", "> picks girar and rebinds")
+tap(cam.more)
+check(env.ForeverTouchDB.camera == "orbit" and cam.value._text == "orbitar" and calls.bindings.LEFT == "FOREVERTOUCH_CAMERA_LEFT", "> again picks orbitar")
+tap(cam.less); tap(cam.less)
+check(env.ForeverTouchDB.camera == "off" and calls.bindings.LEFT == nil and calls.bindings.F == "INTERACTTARGET", "< goes back to no, which clears the camera's bindings")
+slash("camara girar")
+check(cam.value._text == "girar", "/ft camara shows on the row")
+slash("camara off")
+-- Camera speed.
+local speed = rowNamed("Velocidad de la cámara")
+for _ = 1, 40 do tap(speed.less) end
+check(near(env.ForeverTouchDB.cameraSpeed, L.SPEED_MIN) and speed.value._text == ("%.1f"):format(L.SPEED_MIN), "- stops at the slowest speed")
+slash("velocidad 2")
+check(speed.value._text == "2.0", "/ft velocidad shows on the row")
+-- Minimap button: yes or no.
+local mm = rowNamed("Botón del minimapa")
+check(mm.button._text == "Sí" and mm.button._w >= 44, "minimap row: shown")
+tap(mm.button)
+check(env.ForeverTouchDB.minimap.hide == true and env.ForeverTouchMinimapButton._shown == false and mm.button._text == "No", "tap hides the minimap button")
+slash("minimapa")
+check(mm.button._text == "Sí" and env.ForeverTouchMinimapButton._shown == true, "/ft minimapa shows on the row")
+-- Lock spells: the row decides the ring's lock, the game's own option does not.
+local lockRow = rowNamed("Bloquear hechizos")
+check(lockRow and lockRow.button._text == "Sí" and calls.allLocked(true), "lock row: on by default")
+tap(lockRow.button)
+check(env.ForeverTouchDB.lockSpells == false and lockRow.button._text == "No" and calls.allLocked(nil), "No: the spells can always be dragged, and it is saved")
+tap(lockRow.button)
+check(env.ForeverTouchDB.lockSpells == true and lockRow.button._text == "Sí" and calls.allLocked(true), "Sí locks them again")
+-- Avanzado.
+tap(tabs.advanced)
+check(#rowsOf() == 4 and E._h == L.EditorHeight(4) and visible(rowNamed("Botones redondos (con /reload)")), "Avanzado: four rows")
+local round = rowNamed("Botones redondos (con /reload)")
+tap(round.button)
+check(env.ForeverTouchDB.round == false and round.button._text == "No" and calls.chat[#calls.chat]:find("/reload", 1, true), "round buttons off, asks for /reload")
+tap(round.button)
+check(env.ForeverTouchDB.round == true and round.button._text == "Sí", "and back on")
+local fx = rowNamed("Probar el brillo de proc")
+tap(fx.button)
+check(a1.burst._shown and fx.button._text == "Sí", "tap shows the proc glow")
+slash("efectos")
+check(not a1.glow._shown and fx.button._text == "No", "/ft efectos turns it off and the row follows")
+-- Factory settings: the first tap asks, the second one resets.
+local resetRow = rowNamed("Valores de fábrica")
+slash("escala 1,2")
+tap(resetRow.button)
+check(near(env.ForeverTouchDB.scale, 1.2) and resetRow.button._text:find("Seguro", 1, true)
+	and calls.chat[#calls.chat]:find(Loc.esES.RESET_WARNING, 1, true) ~= nil, "first tap only asks, and warns that the places are erased too")
+tap(resetRow.button)
+check(env.ForeverTouchDB.scale == L.DEFAULTS.scale and env.ForeverTouchDB.enabled == true and resetRow.button._text == "Restablecer todo",
+	"second tap restores the factory settings, keeps the addon on")
+tap(resetRow.button)
+tap(tabs.options)
+tap(tabs.advanced)
+check(resetRow.button._text == "Restablecer todo" and resetRow.armed == false, "changing tab cancels a pending confirmation")
+-- Back to Mover: movers and handles come back.
+tap(tabs.mover)
+count = 0
+for _, f in ipairs(frames) do if f._scripts.OnDragStart and visible(f) and f ~= env.ForeverTouchMinimapButton then count = count + 1 end end
+check(count == 3 + 1 + 13 + 3 and #rowsOf() == 0 and E.undo._shown == true and E._h == L.EditorHeight(0), "Mover again: movers and handles back")
+-- A finger still on a button when another tab is tapped: that move goes back.
+local h7 = handleOf(labButtons[7])
+local t7x, t7y = touch(labButtons[7])
+cursor.x, cursor.y = t7x, t7y
+h7._scripts.OnDragStart(h7)
+cursor.x, cursor.y = t7x + 60, t7y
+h7._scripts.OnUpdate(h7, 0.1)
+check(env.ForeverTouchDB.buttons[7] ~= nil, "move in progress")
+tap(tabs.options)
+check(env.ForeverTouchDB.buttons[7] == nil and h7._scripts.OnUpdate == nil, "switching tab puts the move in progress back")
+tap(tabs.mover)
+-- /ft opciones opens the window on Opciones.
+env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
+slash("opciones")
+check(E._shown and E.tabMark._points[1][2] == tabs.options and #rowsOf() == 6, "/ft opciones opens on Opciones")
+-- Desactivar: two taps, then the UI reloads to give Blizzard's bars back.
+tap(tabs.advanced)
+local off = rowNamed("Quitar ForeverTouch (recarga)")
+local r0 = reloads
+tap(off.button)
+check(reloads == r0 and env.ForeverTouchDB.enabled == true, "first tap only asks")
+tap(off.button)
+check(reloads == r0 + 1 and env.ForeverTouchDB.enabled == false, "second tap turns it off and reloads")
+env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
+slash("on")
+slash("velocidad 2"); slash("escala 0,8")
+slash("mover")
+end
+-- Bags tab: the bag window's settings, the same values as its own gear and /ft bags.
+do
+	local E = env.ForeverTouchEditor
+	local B = coreNs.Bags
+	local tab = env.ForeverTouchEditorTabBags
+	check(tab and tab._w >= 44 and tab._h >= 36, "a Bags tab, big enough for a finger")
+	local fits = true
+	for _, b in ipairs({ env.ForeverTouchEditorTabMover, env.ForeverTouchEditorTabOptions, env.ForeverTouchEditorTabAdvanced, tab, env.ForeverTouchEditorTabChat }) do
+		local x = b._points[1][4]
+		if math.abs(x) + b._w / 2 > L.EDITOR_W / 2 then fits = false end
+	end
+	check(fits, "the five tabs fit across the window")
+	tab._scripts.OnClick(tab)
+	local rows = {}
+	for _, c in ipairs(E._children) do
+		if c._kind == "frame" and c.label and c.refresh and visible(c) then rows[c.label._text] = c end
+	end
+	local count = 0
+	for _ in pairs(rows) do count = count + 1 end
+	check(count == 7 and E._h == L.EditorHeight(7), "Bags tab: seven rows")
+	local on, size, cols, row, reset = rows[Loc.esES.ROW_BAGS_ON], rows[Loc.esES.ROW_BAGS_SIZE], rows[Loc.esES.BAGS_COLUMNS],
+		rows[Loc.esES.ROW_BAGS_ROW], rows[Loc.esES.ROW_BAGS_RESET]
+	check(on and size and cols and row and reset and on.button._text == "Sí" and size.value._text == "1.3"
+		and cols.value._text == "10" and row.button._text == "No", "the rows show the bag window's settings")
+	on.button._scripts.OnClick(on.button)
+	check(B.state.on == false and on.button._text == "No", "one tap gives the game's own bags back")
+	on.button._scripts.OnClick(on.button)
+	size.more._scripts.OnClick(size.more)
+	check(near(B.state.scale, 1.4) and size.value._text == "1.4", "+ makes the bag window bigger")
+	for _ = 1, 20 do size.more._scripts.OnClick(size.more) end
+	check(near(B.state.scale, B.MAX_SCALE), "and stops at the largest size")
+	cols.less._scripts.OnClick(cols.less)
+	check(B.state.columns == 9 and cols.value._text == "9", "- takes a column away")
+	row.button._scripts.OnClick(row.button)
+	check(B.state.row == true and row.button._text == "Sí", "the row of equipped bags turns on")
+	local keys, others = rows[Loc.esES.ROW_BAGS_KEYS], rows[Loc.esES.ROW_BAGS_OTHERS]
+	check(keys and others and keys.button._text == "Sí" and others.button._text == "Sí", "the keyring and the other characters are on at first")
+	keys.button._scripts.OnClick(keys.button); others.button._scripts.OnClick(others.button)
+	check(B.state.keys == false and B.state.others == false and keys.button._text == "No" and others.button._text == "No", "and one tap leaves each one out")
+	-- The window's own gear changes a setting: the tab follows.
+	B.state.scale, B.state.columns = 1.6, 12
+	B.OnChange()
+	check(size.value._text == "1.6" and cols.value._text == "12", "the tab follows the bag window's own buttons")
+	B.log = {}
+	reset.button._scripts.OnClick(reset.button)
+	check(#B.log == 0 and reset.button._text:find("Seguro", 1, true), "first tap only asks")
+	reset.button._scripts.OnClick(reset.button)
+	check(B.log[1] == "Reset" and size.value._text == "1.3" and cols.value._text == "10" and row.button._text == "No",
+		"second tap puts the bag window back to its first size and place")
+	env.ForeverTouchEditorTabMover._scripts.OnClick(env.ForeverTouchEditorTabMover)
+end
+-- Chat tab: every setting of the chat's look, the first row to go back to the game's own chat.
+do
+	local E, C = env.ForeverTouchEditor, coreNs.Chat
+	local tab = env.ForeverTouchEditorTabChat
+	check(tab and tab._w >= 44 and tab._h >= 36, "a Chat tab, big enough for a finger")
+	tab._scripts.OnClick(tab)
+	local rows, count = {}, 0
+	for _, c in ipairs(E._children) do
+		if c._kind == "frame" and c.label and c.refresh and visible(c) then rows[c.label._text] = c; count = count + 1 end
+	end
+	check(count == 7 and E._h == L.EditorHeight(7) and E._h * 1.2 < 768, "Chat tab: seven rows, on the screen")
+	local T = Loc.esES
+	local on, text, hold, back, slide, drag, scale = rows[T.ROW_CHAT_ON], rows[T.ROW_CHAT_TEXT], rows[T.ROW_CHAT_HOLD], rows[T.ROW_CHAT_BACK],
+		rows[T.ROW_CHAT_SLIDE], rows[T.ROW_CHAT_DRAG], rows[T.ROW_CHAT_SCALE]
+	check(on.button._text == "Sí" and text.value._text == "22" and hold.value._text == "20 s" and back.value._text == "40%"
+		and slide.button._text == "Sí" and drag.button._text == "Sí" and scale.value._text == "1.2", "the rows show the chat's settings")
+	on.button._scripts.OnClick(on.button)
+	check(C.state.on == false and on.button._text == "No", "one tap gives the game's own chat back")
+	on.button._scripts.OnClick(on.button)
+	text.more._scripts.OnClick(text.more)
+	check(C.state.text == 24 and text.value._text == "24", "+ makes the text bigger")
+	for _ = 1, 3 do hold.more._scripts.OnClick(hold.more) end
+	check(C.state.hold == 0 and hold.value._text == T.CHAT_ALWAYS, "messages can stay for good")
+	hold.less._scripts.OnClick(hold.less)
+	check(C.state.hold == 60 and hold.value._text == "60 s", "and back")
+	for _ = 1, 20 do back.less._scripts.OnClick(back.less) end
+	check(C.state.back == 0 and back.value._text == "0%", "the dark bands can go")
+	slide.button._scripts.OnClick(slide.button); drag.button._scripts.OnClick(drag.button)
+	check(C.state.slide == false and C.state.drag == false, "the slide and the finger turn off")
+	for _ = 1, 20 do scale.more._scripts.OnClick(scale.more) end
+	check(near(C.state.scale, C.MAX_SCALE) and scale.value._text == "1.6", "tabs and writing box stop at the largest size")
+	env.ForeverTouchEditorTabMover._scripts.OnClick(env.ForeverTouchEditorTabMover)
+end
+-- The editor window's look: ConsolePort's settings windows, drawn with atlases Forever's own
+-- interface uses, big enough for a finger.
+do
+	local E = env.ForeverTouchEditor
+	local function rowNamed(text)
+		for _, c in ipairs(E._children) do
+			if c._kind == "frame" and c.label and c.refresh and c.label._text == text then return c end
+		end
+	end
+	slash("opciones")
+	check(E._template == "TooltipBackdropTemplate" and E._backdrop and E._backdrop[4] > 0.9, "a dark panel with the game's tooltip frame, like the bag window")
+	local tabs = { env.ForeverTouchEditorTabMover, env.ForeverTouchEditorTabOptions, env.ForeverTouchEditorTabAdvanced, env.ForeverTouchEditorTabBags, env.ForeverTouchEditorTabChat }
+	local plain, bg, gold = true, true, true
+	for _, b in ipairs(tabs) do
+		if b._template then plain = false end
+		local found = false
+		for _, c in ipairs(b._children) do if c._atlas == "glues-characterselect-tophud-middle-bg" then found = true end end
+		bg = bg and found
+		if b ~= env.ForeverTouchEditorTabOptions and not (b.label._color and b.label._color[3] == 0) then gold = false end
+	end
+	check(plain and bg and tabs[1]._h >= 44, "tabs are the character select bar's pieces, not red buttons, 44 high")
+	check(env.ForeverTouchEditorTabOptions.label._color[3] == 1 and gold, "the chosen tab is white, the others gold")
+	check(E.tabLit._atlas == "glues-characterselect-tophud-selected-middle" and E.tabLit._points[1][2] == env.ForeverTouchEditorTabOptions
+		and E.tabMark._atlas == "glues-characterselect-tophud-selected-line-middle", "the chosen tab is lit, with its line under it")
+	check(E.inner._shown ~= false and E.inner._gradient, "a darker inside behind the rows")
+	local row = rowNamed(Loc.esES.ROW_SIZE)
+	check(row.band._file == 4000000 and row.band._coords[1] == 0.6 and row.band._coords[2] == 0.1, "each row has ConsolePort's band, mirrored")
+	check(row.more._w == L.EDITOR_STEP_W and row.more._h == L.EDITOR_STEP_W and row.more._template == nil, "- and + are square buttons for a finger")
+	local up, down
+	for _, c in ipairs(row.more._children) do
+		if c._atlas == "common-button-square-gray-up" then up = true end
+		if c._atlas == "common-button-square-gray-down" then down = c end
+	end
+	check(up and down and row.more._pu == down, "ConsolePort's grey square, pressed in when touched")
+	check(row.well and row.well._w >= 100 and row.well._h >= 40 and row.value._text ~= nil, "the value sits in a dark box")
+	local minimap = rowNamed(Loc.esES.ROW_MINIMAP)
+	local before = env.ForeverTouchDB.minimap.hide
+	check(minimap.check.border._colorTexture[1] == 1 and minimap.check.dot._shown ~= false, "an on row has the gold box with its dot")
+	minimap._scripts.OnMouseUp(minimap)
+	check(env.ForeverTouchDB.minimap.hide == not before and minimap.check.dot._shown == false
+		and minimap.check.border._colorTexture[1] == 0.25 and minimap.button._text == "No", "a tap anywhere on the row turns it off, and the box goes grey")
+	minimap._scripts.OnMouseUp(minimap)
+	check(env.ForeverTouchDB.minimap.hide == before, "and on again")
+	slash("opciones")
+	env.ForeverTouchEditorTabAdvanced._scripts.OnClick(env.ForeverTouchEditorTabAdvanced)
+	local off = rowNamed(Loc.esES.ROW_OFF)
+	off.button._scripts.OnClick(off.button)
+	check(off.button.label._color[1] == 1 and off.button.label._color[2] < 0.5, "a row that asks to confirm turns red")
+	env.ForeverTouchEditorTabOptions._scripts.OnClick(env.ForeverTouchEditorTabOptions)
+	check(off.button.label._color[2] > 0.8 and not off.armed, "and gold again on another tab")
+	local tall = true
+	for _, b in ipairs({ env.ForeverTouchEditorDone, env.ForeverTouchEditorUndo, env.ForeverTouchEditorReset, off.button, minimap.button }) do
+		if b._h < 40 or b._template then tall = false end
+	end
+	check(tall, "every button in the window is a flat button at least 40 high")
+	local X = env.ForeverTouchEditorClose
+	check(X and X._w >= 44 and X.icon._atlas == "common-icon-redx", "a close square with the red X in the corner")
+	X._scripts.OnClick(X)
+	check(E._shown == false, "the X closes the window like Listo")
+	-- Every atlas the window draws is one Forever 1.60.1's own interface uses (Gethe/wow-ui-source
+	-- forever 1.60.1): perks-list-hover (Blizzard_CatalogShopRefundFlow_Elements.xml:105),
+	-- perks-divider (Blizzard_CatalogShopRefundFlow.xml:60), glues-characterselect-tophud-*
+	-- (Blizzard_CharacterSelectNavBar), common-button-square-gray-up/-down
+	-- (Blizzard_SharedXML/ModelSceneControlFrame.xml), common-icon-redx (Blizzard_CharacterCreate).
+	local f = assert(io.open(ROOT .. "/Core.lua"))
+	local src = f:read("*a")
+	f:close()
+	local unknown = {}
+	for name in src:gmatch('lookAtlas%([^,]+, "([^"]+)"') do if not calls.atlases[name] then unknown[#unknown + 1] = name end end
+	for name in src:gmatch('lookSquare%([^\n]-"([%w%-]+)"%)') do if not calls.atlases[name] then unknown[#unknown + 1] = name end end
+	check(#unknown == 0, "the window draws only atlases Forever uses: " .. table.concat(unknown, " "))
+end
+
+-- The menu row holds secure buttons now, so it is protected in combat: /ft reset there changes
+-- nothing protected and places the row's buttons when combat ends.
+do
+	env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
+	check(env.ForeverTouchUtility:IsProtected(), "the menu row is protected (it holds secure buttons)")
+	env.ForeverTouchDB.utilityButtons.map = { x = 40, y = 8 }
+	local saved = L.Copy(env.ForeverTouchDB)
+	local mapB = env.ForeverTouchMap
+	local function mapPlace() local q = mapB._points[#mapB._points]; return q[4], q[5] end
+	local pts = mapB._points -- ClearAllPoints gives the mock a new table
+	inCombat = true
+	local pc = calls.protectedInCombat
+	slash("reset")
+	check(calls.protectedInCombat == pc and mapB._points == pts, "/ft reset in combat makes no protected call and leaves the row alone")
+	inCombat = false
+	fire("PLAYER_REGEN_ENABLED")
+	local ax, ay = mapPlace()
+	check(mapB._points ~= pts and ax == L.UTILITY_SIZE + L.UTILITY_GAP and ay == 0, "the map button is placed after combat")
+	for k in pairs(env.ForeverTouchDB) do env.ForeverTouchDB[k] = nil end
+	for k, v in pairs(saved) do env.ForeverTouchDB[k] = v end
+	env.ForeverTouchDB.utilityButtons.map = nil
+	slash("mover")
+end
+-- Tooltips: shown on a touch by ForeverTouch's own frame, beside the ring, hidden after a few
+-- seconds, on leaving, in combat (by default) or with the editor open; never someone else's.
+do
+	env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
+	local owner = env.ForeverTouchTipOwner
+	local function tick(s) if owner._scripts.OnUpdate then owner._scripts.OnUpdate(owner, s) end end
+	local function enter(b) b._scripts.OnEnter(b) end
+	local b3, b4 = labButtons[3], labButtons[4]
+	check(owner and env.ForeverTouchDB.tooltips == "nocombat" and labButtons[1]._config.tooltip == "disabled",
+		"tooltips out of combat by default, LibActionButton's own tooltip stays off")
+	enter(b3)
+	local tp = tooltip.points[1]
+	check(tooltip.shown and tooltip.owner == owner and tooltip.text == "action 3" and tooltip.anchor == "ANCHOR_NONE",
+		"a touch on a ring button shows its spell, owned by ForeverTouch's frame")
+	check(tp and tp[2] == env.ForeverTouchActions and tp[1]:find("RIGHT$") and tp[3]:find("LEFT$") and tp[4] == -L.TIP_GAP,
+		"the tooltip sits beside the ring, on the side away from the screen edge")
+	tick(1.5)
+	check(tooltip.shown, "still shown after 1.5 seconds")
+	tick(1.6)
+	check(not tooltip.shown and owner._scripts.OnUpdate == nil, "hidden after 3 seconds")
+	enter(b3); tick(2); enter(b4); tick(2)
+	check(tooltip.shown and tooltip.text == "action 4", "a second button starts the time again")
+	tick(1.1)
+	check(not tooltip.shown, "and hides 3 seconds after the second touch")
+	b4._hasAction = false
+	enter(b4)
+	check(not tooltip.shown, "no tooltip for an empty slot")
+	b4._hasAction = true
+	enter(b3); b3._scripts.OnLeave(b3)
+	check(not tooltip.shown, "leaving the button hides it")
+	-- Someone else's tooltip is left alone.
+	enter(b3)
+	local other = env.CreateFrame("Frame", nil, env.UIParent)
+	env.GameTooltip:SetOwner(other, "ANCHOR_TOP"); env.GameTooltip:SetText("other"); env.GameTooltip:Show()
+	tick(3.5)
+	b3._scripts.OnLeave(b3)
+	check(tooltip.shown and tooltip.owner == other, "another owner's tooltip is never hidden")
+	env.GameTooltip:Hide()
+	-- Target, bags and map show their names.
+	enter(env.ForeverTouchTarget)
+	check(tooltip.shown and tooltip.text == Loc.esES.TIP_TARGET, "target button tooltip")
+	enter(env.ForeverTouchBags)
+	check(tooltip.shown and tooltip.text == Loc.esES.TIP_BAGS and tooltip.points[1][2] == env.ForeverTouchUtility, "bags tooltip, beside the menu row")
+	enter(env.ForeverTouchMap)
+	check(tooltip.text == Loc.esES.TIP_MAP, "map tooltip")
+	tick(3.1)
+	-- Combat: out of combat only by default.
+	enter(b3)
+	inCombat = true
+	fire("PLAYER_REGEN_DISABLED")
+	check(not tooltip.shown, "combat hides it")
+	enter(b3)
+	check(not tooltip.shown, "no tooltip in combat by default")
+	env.ForeverTouchDB.tooltips = "always"
+	enter(b3)
+	check(tooltip.shown and tooltip.text == "action 3", "'always' shows it in combat too")
+	fire("PLAYER_REGEN_DISABLED")
+	check(tooltip.shown, "and combat starting leaves it on")
+	tick(3.1)
+	inCombat = false
+	fire("PLAYER_REGEN_ENABLED")
+	env.ForeverTouchDB.tooltips = "off"
+	enter(b3)
+	check(not tooltip.shown, "'off': no tooltips")
+	env.ForeverTouchDB.tooltips = "nocombat"
+	-- None while the editor is open.
+	slash("mover")
+	enter(b3)
+	check(not tooltip.shown, "no tooltips from the ring while the editor is open")
+	env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
+	-- Blizzard's own game menu tooltip hides after the same time.
+	local mmb = env.MainMenuMicroButton
+	env.GameTooltip:SetOwner(mmb, "ANCHOR_RIGHT"); env.GameTooltip:Show()
+	mmb._scripts.OnEnter(mmb)
+	tick(2)
+	check(tooltip.shown and tooltip.owner == mmb, "the game menu's tooltip stays for a moment")
+	tick(1.1)
+	check(not tooltip.shown, "then hides after the same time")
+	env.ForeverTouchDB.tooltips = "off"
+	env.GameTooltip:SetOwner(mmb, "ANCHOR_RIGHT"); env.GameTooltip:Show()
+	mmb._scripts.OnEnter(mmb)
+	check(not tooltip.shown, "with tooltips off it hides at once")
+	env.ForeverTouchDB.tooltips = "nocombat"
+	-- The Opciones row.
+	slash("opciones")
+	local row
+	for _, c in ipairs(env.ForeverTouchEditor._children) do
+		if c.label and c.label._text == Loc.esES.ROW_TOOLTIPS then row = c end
+	end
+	check(row and row.value._text == Loc.esES.TIP_NOCOMBAT, "Opciones has the tooltips row")
+	row.more._scripts.OnClick(row.more)
+	check(env.ForeverTouchDB.tooltips == "always" and row.value._text == Loc.esES.TIP_ALWAYS, "> picks always")
+	row.more._scripts.OnClick(row.more)
+	check(env.ForeverTouchDB.tooltips == "off" and row.value._text == Loc.esES.TIP_OFF, "> again picks off")
+	row.less._scripts.OnClick(row.less); row.less._scripts.OnClick(row.less)
+	check(env.ForeverTouchDB.tooltips == "nocombat", "< goes back")
+	env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
+	slash("mover")
 end
 -- Listo closes it and says how the places are kept; Blizzard's AddOn button opens and closes it.
 env.ForeverTouchEditorDone._scripts.OnClick(env.ForeverTouchEditorDone)
@@ -1161,21 +1847,239 @@ slash("escala inf")
 check(env.ForeverTouchDB.scale == L.SCALE_MAX, "escala inf is clamped")
 slash("escala 0,8")
 
--- CVAR_UPDATE: only "Lock Action Bars" matters; other settings changed in combat stay quiet.
+-- The ring's spells: locked, unlocked for a while by holding the minimap button, by a right click on
+-- it or by /ft spells, and locked again by the same, by the editor or by combat. (In a function of its
+-- own, for the same limit of local variables.)
+function calls.testSpells()
+local mb, E, T = env.ForeverTouchMinimapButton, env.ForeverTouchEditor, Loc.esES
+local function said(text) return calls.chat[#calls.chat]:find(text, 1, true) ~= nil end
+local function run(script, ...) local f = mb._scripts[script]; if f then f(mb, ...) end end
+local function down(button) run("OnMouseDown", button) end
+local function up(button) run("OnMouseUp", button); run("OnClick", button) end
+local function wait(seconds) calls.clock = calls.clock + seconds; run("OnUpdate", seconds) end
+local function editorOpen() return E._shown == true end
+-- The light blue marks a button shows.
+local function marksOn(b)
+	local list = {}
+	for _, c in ipairs(b._children) do
+		local color = c._kind == "texture" and (c._vertex or c._colorTexture)
+		if color and color[1] == 0.25 and color[2] == 0.85 and color[3] == 1 and c._shown then list[#list + 1] = c end
+	end
+	return list
+end
+local function edges()
+	local n = 0
+	for _, b in ipairs(labButtons) do if #marksOn(b) > 0 then n = n + 1 end end
+	return n
+end
+local function loose() return calls.allLocked(nil) and edges() == 12 end
+local function locked() return calls.allLocked(true) and edges() == 0 end
+
+-- A hold. (Button 12 is made square for a moment, to see its mark too.)
+local art12 = labButtons[12].ftArt
+labButtons[12].ftArt = nil
+wait(1)
+down("LeftButton"); wait(0.6)
+check(locked(), "half a hold does nothing")
+wait(0.5)
+check(loose() and said(T.SPELLS_LOOSE), "holding the minimap button for a second unlocks the spells, with an edge on all 12 buttons and a chat line")
+labButtons[12].ftArt = art12
+wait(3)
+up("LeftButton")
+check(loose() and not editorOpen(), "holding on does not lock them again, and lifting the finger does not open the editor")
+local m = marksOn(labButtons[1])
+check(#m == 2 and m[1]._file == MEDIA .. "MainHighlight" and m[1]._desaturated and m[1]._layer == "OVERLAY"
+	and m[1]._sublevel > 2 and m[2]._sublevel < 6 and m[2]._blend == "ADD" and m[1]._w > b1.ftArt.ring._w and m[1]._w < 1.07 * b1.ftArt.ring._w,
+	"the edge is a light blue ring over the gold one and under the proc glow, clear of the next button")
+check(#marksOn(labButtons[12]) == 4, "a square button gets a line on each side")
+check(#marksOn(env.ForeverTouchTarget) == 0, "the target button has no spell to move and no edge")
+wait(5)
+down("LeftButton"); wait(1.1); up("LeftButton")
+check(locked() and said(T.SPELLS_LOCKED) and not editorOpen(), "holding it again locks them")
+
+-- A short tap still opens the editor, and only that.
+wait(5)
+down("LeftButton"); wait(0.3); up("LeftButton")
+check(editorOpen() and locked() and mb._scripts.OnUpdate == nil, "a short tap opens the editor and leaves the spells locked")
+wait(1)
+down("LeftButton"); wait(0.3); up("LeftButton")
+check(not editorOpen() and locked(), "and another one closes it")
+
+-- MaliBridge's long touch: a right click, or the right button for as long as the finger stays.
+wait(5)
+down("RightButton"); wait(0.05); up("RightButton")
+check(loose() and not editorOpen(), "a right click unlocks them, without the editor")
+wait(5)
+down("RightButton"); wait(3); up("RightButton")
+check(locked() and not editorOpen(), "a held right button counts once")
+-- A launcher that sends both for the same touch.
+wait(5)
+down("LeftButton"); wait(0.4); down("RightButton"); up("RightButton")
+check(loose(), "a right click during a touch unlocks them")
+wait(1); up("LeftButton")
+check(loose() and not editorOpen(), "and the hold of that same touch does not lock them again")
+wait(5)
+down("LeftButton"); wait(1.1)
+check(locked(), "the next hold locks them")
+down("RightButton"); up("RightButton")
+wait(0.2); up("LeftButton"); wait(0.1)
+down("RightButton"); up("RightButton")
+check(locked() and not editorOpen(), "a right click late in that touch, or right after it, does not unlock them")
+wait(1)
+down("RightButton"); up("RightButton")
+check(loose(), "a later one is a new touch")
+wait(1)
+down("RightButton"); up("RightButton")
+check(locked(), "and so is the next")
+
+-- A drag along the edge moves the button and nothing else; a finger that moves after a hold does not.
+wait(5)
+local minimap = env.Minimap
+local cx, cy = minimap:GetCenter()
+local ms = minimap:GetEffectiveScale()
+local function finger(dx, dy) cursor.x, cursor.y = (cx + dx) * ms, (cy + dy) * ms end
+env.ForeverTouchDB.minimap.angle = 90
+finger(-100, 0)
+down("LeftButton"); wait(0.2); run("OnDragStart"); wait(3); run("OnDragStop"); up("LeftButton")
+check(env.ForeverTouchDB.minimap.angle == 180 and locked() and not editorOpen() and mb._scripts.OnUpdate == nil,
+	"a slow drag moves the minimap button, without unlocking or opening the editor")
+wait(1)
+down("RightButton"); up("RightButton")
+check(loose(), "a right click after a drag works")
+wait(5)
+finger(0, -100)
+down("LeftButton"); wait(1.1); run("OnDragStart"); wait(0.5); run("OnDragStop"); up("LeftButton")
+check(locked() and env.ForeverTouchDB.minimap.angle == 180 and not editorOpen(), "a finger that slips after the hold does not move the button")
+
+-- A long frame before the touch does not count as part of it, and hiding the button ends it.
+wait(5)
+down("LeftButton"); run("OnUpdate", 4)
+check(locked(), "a slow frame right at the touch is not a hold")
+up("LeftButton"); wait(1); down("LeftButton"); wait(0.1); up("LeftButton")
+check(not editorOpen() and locked(), "two short taps: the editor opened and closed")
+wait(1)
+down("LeftButton"); wait(0.5); run("OnHide")
+check(mb._scripts.OnUpdate == nil, "hiding the button drops the hold")
+wait(3)
+check(locked(), "and it never unlocks")
+
+-- Combat locks them: the event comes just before the game blocks secure buttons.
+slash("hechizos")
+check(loose() and said(T.SPELLS_LOOSE) and env.ForeverTouchDB.lockSpells == true, "/ft hechizos unlocks them; nothing of it is saved")
+local pc = calls.protectedInCombat
+fire("PLAYER_REGEN_DISABLED")
 inCombat = true
-local chatBefore = #calls.chat
-fire("CVAR_UPDATE", "Sound_MasterVolume")
-check(#calls.chat == chatBefore, "unrelated setting in combat prints nothing")
-env.GetCVarBool = function() return false end
-fire("CVAR_UPDATE", "lockActionBars")
-check(#calls.chat == chatBefore + 1 and labButtons[1]._attrs.buttonlock == true, "lock change in combat waits")
+check(locked() and said(T.SPELLS_COMBAT) and calls.protectedInCombat == pc, "combat locks them, before the lockdown")
+down("LeftButton"); wait(1.1); up("LeftButton")
+check(locked() and said(T.SPELLS_NO_COMBAT) and not editorOpen(), "no unlocking in combat")
+slash("spells")
+check(locked() and calls.protectedInCombat == pc, "nor with /ft spells, and nothing protected is touched")
 inCombat = false
 fire("PLAYER_REGEN_ENABLED")
-check(labButtons[1]._attrs.buttonlock == nil, "lock change applied after combat")
-fire("CVAR_UPDATE", "LOCK_ACTIONBAR_TEXT")
-env.GetCVarBool = function() return true end
-fire("CVAR_UPDATE", "LOCK_ACTIONBAR_TEXT")
-check(labButtons[1]._attrs.buttonlock == true, "older clients' lock event name works")
+check(locked(), "they stay locked after combat")
+slash("spells")
+inCombat = true
+fire("PLAYER_REGEN_DISABLED")
+check(calls.protectedInCombat == pc and edges() == 0, "if the lockdown were already on, nothing protected is called")
+inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+check(locked(), "and the lock comes when combat ends")
+
+-- Not with the editor open: opening it locks them, and a hold there only says so.
+slash("spells")
+slash("mover")
+check(editorOpen() and locked(), "opening the editor locks them")
+wait(5)
+down("LeftButton"); wait(1.1); up("LeftButton")
+check(locked() and editorOpen() and said(T.SPELLS_EDITOR), "no unlocking with the editor open, which stays open")
+slash("fijar")
+
+-- The setting off: always unlocked, without the edge; there is nothing to unlock for a while.
+local saved = L.Copy(env.ForeverTouchDB)
+env.ForeverTouchDB.lockSpells = false
+slash("spells")
+check(said(T.SPELLS_ALWAYS) and edges() == 0, "with the setting off /ft spells says they are already unlocked")
+-- /ft reset: back to locked, in combat too (after it).
+slash("reset")
+check(env.ForeverTouchDB.lockSpells == true and locked(), "/ft reset locks them")
+slash("spells")
+slash("reset")
+check(locked(), "and ends an unlock")
+env.ForeverTouchDB.lockSpells = false
+slash("opciones"); slash("fijar")
+for _, b in ipairs(labButtons) do b._attrs.buttonlock = nil end
+inCombat = true
+pc = calls.protectedInCombat
+slash("reset")
+check(calls.protectedInCombat == pc and calls.allLocked(nil), "/ft reset in combat makes no protected call")
+inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+check(locked(), "and locks them when combat ends")
+for k in pairs(env.ForeverTouchDB) do env.ForeverTouchDB[k] = nil end
+for k, v in pairs(saved) do env.ForeverTouchDB[k] = v end
+slash("escala 0,8")
+-- The addon off: /ft off locks them, and there is no unlocking until it is on.
+slash("spells")
+slash("off")
+check(locked(), "/ft off locks them")
+slash("spells")
+check(locked() and said(T.SPELLS_OFF), "no unlocking while the addon is off")
+slash("on")
+
+-- ForeverTouch neither reads nor writes the game's "Lock Action Bars".
+fire("CVAR_UPDATE", "lockActionBars")
+check(locked() and calls.cvarReads == 0 and not FT._ev.CVAR_UPDATE, "the game's own lock option changes nothing")
+do
+	local f = assert(io.open(ROOT .. "/Core.lua"))
+	local src = f:read("*a"):gsub("%-%-[^\n]*", "")
+	f:close()
+	check(not src:find("lockActionBars", 1, true) and select(2, src:gsub("SetCVar%(", "")) == 1
+		and src:find('SetCVar("SoftTargetInteract", "3")', 1, true), "and ForeverTouch never sets it")
+end
+
+-- What the two attributes do in the bundled library, run from its own secure code: a drag starts only
+-- from an unlocked button or with the pick-up key, a tap on an unlocked button casts on release, and
+-- dropping a spell does not look at the lock.
+do
+	local f = assert(io.open(ROOT .. "/Libs/LibActionButton-1.0/LibActionButton-1.0.lua"))
+	local lib = f:read("*a")
+	f:close()
+	local shift = false
+	local function secure(body, attrs, ...)
+		local self = {}
+		function self:GetAttribute(k) return attrs[k] end
+		function self:SetAttribute(k, v) attrs[k] = v end
+		function self:RunAttribute(_, ...) return ... end
+		local fn = assert(loadstring("local self, button, down, owner = ...\n" .. body))
+		setfenv(fn, setmetatable({ format = string.format, IsModifiedClick = function() return shift end,
+			GetActionInfo = function() return "spell", 7 end }, { __index = _G }))
+		return fn(self, ...)
+	end
+	local drag = lib:match('button:SetAttribute%("OnDragStart", %[%[(.-)%]%]%)')
+	local click = lib:match('WrapScript%(button, "OnClick", %[%[(.-)%]%], %[%[')
+	local drop = lib:match('button:SetAttribute%("OnReceiveDrag", %[%[(.-)%]%]%)')
+	check(drag and click and drop and not drop:find("buttonlock", 1, true), "the library's drag, click and drop code found; dropping ignores the lock")
+	local owner = { GetFrameRef = function() end }
+	local function try()
+		local attrs = L.Copy(labButtons[1]._attrs)
+		attrs.type, attrs.action, attrs.action_field = "action", 1, "action"
+		local kind = secure(drag, attrs)
+		secure(click, attrs, "LeftButton", true, owner)
+		return kind == "action", attrs.useOnKeyDown == false
+	end
+	local drags, onRelease = try()
+	check(not drags and not onRelease, "locked: a drag takes nothing, and a tap casts as the game is set")
+	shift = true
+	drags = try()
+	check(drags, "locked: the pick-up key (Shift) still takes the spell")
+	shift = false
+	slash("spells")
+	drags, onRelease = try()
+	check(drags and onRelease, "unlocked: a drag takes the spell, and a tap casts when the finger lifts")
+	slash("spells")
+end
+end
+calls.testSpells()
 
 -- After combat, an error in one deferred change must not drop the others.
 inCombat = true
@@ -1191,8 +2095,18 @@ check(reported, "failed deferred step is reported")
 check(calls.bindings.LEFT == "FOREVERTOUCH_CAMERA_LEFT", "other deferred steps still run")
 slash("camara girar")
 slash("escala 0,8")
+coreNs.Bags.log, coreNs.Chat.log = {}, {}
 slash("reset")
 check(env.ForeverTouchDB.scale == 1.0 and env.ForeverTouchDB.camera == "turn" and env.ForeverTouchDB.enabled == true, "reset")
+check(table.concat(coreNs.Bags.log, " ") == "Sync Refresh" and coreNs.Bags.StartArg == env.ForeverTouchDB,
+	"the bags start with the saved settings and follow a reset")
+slash("bolsas reset")
+check(coreNs.Bags.log[3] == "Slash" and coreNs.Bags.SlashArg == "reset" and select(1, L.ParseSlash("bags")) == "bags",
+	"/ft bags and /ft bolsas go to the bags")
+check(coreNs.Chat.log[1] == "Refresh" and coreNs.Chat.StartArg == env.ForeverTouchDB and env.ForeverTouchDB.chat.text == L.DEFAULTS.chat.text,
+	"the chat's look starts with the saved settings and follows a reset")
+slash("chat off")
+check(coreNs.Chat.log[#coreNs.Chat.log] == "Slash" and coreNs.Chat.SlashArg == "off", "/ft chat goes to the chat")
 -- Reaching the level cap: the handle goes back to the short gold mark (the toolbar stays usable).
 player.level = 60
 env.ForeverTouchXPBar._scripts.OnEvent(env.ForeverTouchXPBar, "PLAYER_LEVEL_UP")

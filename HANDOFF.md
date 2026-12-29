@@ -6,18 +6,12 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
 
 ## State (2026-12-29)
 
-- **Start new work from `claude/fila-centrada`**, not from `main`: `main` lacks everything since PR #12. That
-  branch holds the whole stack, in this order: #13, #14, #16-#21, `claude/project-thread-8jvfp4` (spell lock),
-  `claude/project-thread-1316nz` (map in combat), `claude/llavero-y-otros-pjs` (keyring, other characters), and the
-  hand button's key (#22), and the centred menu row. Only #15 stands apart.
-- 2026-12-29: the user tested the hand button and Nexus's controls in game: they work. The rest after PR #12 is not
-  confirmed one by one. Only he says when to merge.
-
-- PRs #1–#12 are merged. #13, #14, #16, #17, #18, #19, #20 and #21 are open and stacked in that
-  order; #15 (releases) stands apart. All were reviewed with no blockers left and wait for the
-  user's in-game test. Merge #15 last and only when the user says so: it publishes v0.2.0.
-- The phone runs a test copy, not `main`: `0.2.0-dev.202612260443` (that whole stack plus #15), with `Core.lua` and
-  `Layout.lua` of `claude/fila-centrada` copied over it on 2026-12-29.
+- **Start new work from `main`.** On 2026-12-29 the user said it all works so far and asked to leave it ready, so the whole
+  stack was merged: PRs #13, #14, #16-#22, the spell lock, the map fix and the keyring with other characters' items. His last
+  session had no Lua errors, and no blocked actions in `/ft report`. Not every item was confirmed one by one.
+- Open: #23 (the menu row centred at any scale) waits for the user to see it in game, then merge it. #15 publishes v0.2.0
+  for everyone as soon as it is merged: only when the user says "publica".
+- The phone runs a test copy: this `main` plus #15 and #23. It calls itself `0.2.0-dev.202612260443`.
 - The user's game client is English (`textLocale "enUS"` in Config.wtf), though they write Spanish.
   They want the addon in English too (2026-12-23), so #14 needs no language setting.
 - Once there is a release, the Forever Plus launcher installs the addon where it is missing and
@@ -33,9 +27,21 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   controller) needs a full-screen screenshot with the controls visible. F3 (DroidDeck .icp) is
   pending.
 
-### The hand button of Nexus's controls (branch claude/tecla-interactuar)
+### Next
 
-Nexus's "WoW touch" on-screen controls (JDis03/DroidDeck, branch `agy/controles-wow`) have a hand button that sends `F`.
+Needs the user: seeing #23 in game; the word to publish #15; which licence his own code gets (there is none).
+
+Can be done without the phone, one per branch from `main`, with a draft PR. Check first that each still holds:
+
+1. Stop the camera's `MoveView*` in `applyBindings` and on `PLAYER_ENTERING_WORLD`, so a lost key release cannot leave it
+   turning (finding 4 below). Then findings 7, 8, 10 and 11.
+2. The text `EDITOR_DONE` (Locale.lua, both languages) still says that closing from the launcher loses the places. Nexus's
+   Stop lets WoW save now.
+3. A `.gitattributes` with `* text=auto eol=lf`, so line endings cannot break `tests/libs.sha256`.
+
+### The hand button of Nexus's controls (#22, merged 2026-12-29)
+
+Nexus's "WoW touch" on-screen controls (JDis03/DroidDeck, merged there on 2026-12-29) have a hand button that sends `F`.
 It did nothing in game, and the user wants it to work with no setup, for him and for the people he shares it with.
 
 - While ForeverTouch is on, `applyBindings` (Core.lua) overrides `F` with `INTERACTTARGET` and `enableInteract` sets the
@@ -44,7 +50,7 @@ It did nothing in game, and the user wants it to work with no setup, for him and
 - It is the only game setting ForeverTouch writes; a test checks that.
 - Phone test: stand by an NPC and then by a corpse with loot, select nothing, tap the hand. The user tried it on 2026-12-29: it works.
 
-### The menu row stays centred over the experience bar (branch claude/fila-centrada)
+### The menu row stays centred over the experience bar (#23, open)
 
 User, 2026-12-29: with a bigger scale the experience bar and the row that hides no longer line up. His UI scale is 1.15,
 so the screen is about 1447 units wide instead of 1664, and the row slid 50 to 200 units left to clear the ring.
@@ -53,10 +59,9 @@ so the screen is about 1447 units wide instead of 1664, and the row slid 50 to 2
   enough. It checks each ring button, not the ring's whole rectangle: mostly the row only touched the lowest ones.
 - Phone test: open the row at the scale he uses. Not seen in game yet; the row's real height is assumed to be about 48.
 
-### Keyring, reagent bag and other characters' items (branch claude/llavero-y-otros-pjs, no PR)
+### Keyring, reagent bag and other characters' items (merged 2026-12-29)
 
-On top of claude/project-thread-1316nz (5390dba), so installing it tests everything except #15. Not seen
-in game. New file and new saved file: the game has to be closed and started again, /reload is not enough.
+Not confirmed in game item by item. New file and new saved file: the game has to be closed and started again, /reload is not enough.
 
 - Phone test: open the bags with the row of bags on. The keyring is the last button; its slots come after
   the bags once it holds a key. Tap it to hide and show them. Take a key out and put it back, use a
@@ -66,21 +71,18 @@ in game. New file and new saved file: the game has to be closed and started agai
 - Worth looking at: `/ft report` with "blocked" at 0 afterwards, and whether the item buttons of the last
   bags look the same as the others.
 
-### The map does not open in combat (fixed in branch claude/project-thread-1316nz, no PR)
+### The map does not open in combat (fixed, merged 2026-12-29)
 
 User report, 2026-12-25: opening the map in combat shows "Interface action failed because of an AddOn"
 and the map does not open. Line numbers are from Blizzard's 1.60.1.71619 source.
 
-- Where it is: claude/project-thread-1316nz holds the whole stack (#13, #14, #16-#21), the spell lock
-  and main, plus the fix, so installing it tests everything except #15. The fix was made on #16's head
-  (f9e8393) and merged up one PR at a time: 0f7281d (#17), 4ddad84 (#18), 887c880 (#19), 3ac5587 (#20),
-  d08f13f (#21), 9d3e146 (spell lock). The PR branches themselves do not have it yet: each can move
-  forward to its commit once the user says so, and must before #16 is merged.
+- Confirmed on the phone: `ForeverTouchReport` of 2026-12-28 and 29 counts four presses of the map button in combat, on two
+  characters. All four opened or closed it; none did nothing, and nothing was blocked.
 - Certain, from the source: `ShowUIPanel` and `HideUIPanel` ask `CheckProtectedFunctionsAllowed`
   (UIParentPanelManager.lua:853-861, called at 886 and 920). In combat it turns away a call from addon
   code, prints that message and returns. The map button before #16 called `ToggleWorldMap()` from our
   code, so it failed like that every time.
-- #16's secure click passes that check, on Blizzard's own files too. Not seen in game.
+- #16's secure click passes that check, on Blizzard's own files too.
 - Not known: which build the report comes from. The copy with #16 was on the phone before the session
   of the report, but the message is printed once per session and names no button.
 - A real fault in #16, fixed: MaliBridge sends a finger that stays still for 0.3 s as a right click
@@ -99,12 +101,11 @@ and the map does not open. Line numbers are from Blizzard's 1.60.1.71619 source.
   Its override of the map pins' `SetPassThroughButtons` is for its own cursor, which runs the pins'
   scripts from addon code. ForeverTouch does not do that, so it was not copied.
 
-### Lock the spells on the ring, with a touch shortcut (branch claude/project-thread-8jvfp4, on top of #21, no PR yet)
+### Lock the spells on the ring, with a touch shortcut (merged 2026-12-29)
 
 User request, 2026-12-24: "falta el bloqueo de los anillos y el atajo para poder mover como
 bartender", then "hablo de los poderes": the spells, not the places of the buttons (those only move
-with the editor open). Written and tested offline, not seen in game. It waits for the phone test of
-the open PRs before it gets its own PR.
+with the editor open). Written and tested offline, not seen in game.
 
 - Setting: "Lock spells" in Options (`db.lockSpells`, on by default). It decides LibActionButton's
   `buttonlock` in place of the game's "Lock Action Bars", which ForeverTouch no longer reads
