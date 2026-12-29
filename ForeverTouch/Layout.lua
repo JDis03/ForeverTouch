@@ -291,16 +291,39 @@ function Layout.XPText(cur, max, rested, fmt, label)
 end
 
 -- The open row sits centred right above the experience bar, as ConsolePort puts its menu over
--- its notch (ConsolePort_Bar/View/Toolbar/Toolbar.lua:791-797). When the ring is big enough to
--- reach it, the row slides left just enough to keep this gap from the ring, and no further left
--- than the screen edge. Returns the x offset (0 or negative) for a row of width w centred on cx,
--- with the ring's left edge at ringLeft (all in the same units).
+-- its notch (ConsolePort_Bar/View/Toolbar/Toolbar.lua:791-797). When the ring reaches it, the row
+-- gets smaller first (RowFit); only if that is not enough it slides left, just enough to keep this
+-- gap from the ring, and no further left than the screen edge. Returns the x offset (0 or negative)
+-- for a row of width w centred on cx, with the ring's left edge at ringLeft (all in the same units).
 Layout.TOOLBAR_RING_GAP = 8
 function Layout.RowShift(cx, w, ringLeft)
 	local right = cx + w / 2
 	local limit = ringLeft - Layout.TOOLBAR_RING_GAP
 	if right <= limit then return 0 end
 	return math.min(0, math.max(limit - right, w / 2 - cx))
+end
+
+-- The scale and x offset of the open row: w x h, centred on cx, its bottom at y. boxes are the ring's
+-- buttons as { left, bottom, right, top }; those left of cx are ones the player moved away, and the
+-- row may cover them. A bigger game or ring scale leaves less room, and most often the row only
+-- touches the lowest buttons from below, so a slightly smaller row clears them and stays centred.
+Layout.ROW_MIN_SCALE, Layout.ROW_TOP_GAP = 0.75, 2
+function Layout.RowFit(cx, y, w, h, boxes)
+	local function nearest(k)
+		local left
+		for _, box in ipairs(boxes) do
+			if box[1] > cx and box[1] < cx + w * k / 2 + Layout.TOOLBAR_RING_GAP
+				and box[2] < y + h * k + Layout.ROW_TOP_GAP and box[4] > y then
+				left = math.min(left or box[1], box[1])
+			end
+		end
+		return left
+	end
+	for percent = 100, Layout.ROW_MIN_SCALE * 100, -1 do
+		if not nearest(percent / 100) then return percent / 100, 0 end
+	end
+	-- Smaller does not clear them: full size, slid left.
+	return 1, Layout.RowShift(cx, w, nearest(1))
 end
 
 function Layout.Row(widths, heights)

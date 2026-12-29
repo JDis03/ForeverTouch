@@ -997,18 +997,26 @@ local function onToolbarUpdate(self, elapsed)
 	if self.away > Layout.TOOLBAR_CLOSE_DELAY then closeToolbar() end
 end
 
--- Centred above the experience bar; slid left only as far as the ring needs (Layout.RowShift).
--- Both rectangles are turned into the toolbar's units first (the ring has its own scale).
+-- Centred above the experience bar; smaller, or at worst slid left, when the ring needs the room
+-- (Layout.RowFit). The buttons' rectangles are turned into the toolbar's units first (each has its
+-- own scale).
 local function placeStrip()
-	local shift = 0
-	local tl, _, tw = toolbar:GetRect()
-	local al = actions and actions:IsShown() and actions:GetRect()
-	if tl and tw and al then
-		local k = actions:GetEffectiveScale() / toolbar:GetEffectiveScale()
-		shift = Layout.RowShift(tl + tw / 2, strip:GetWidth(), al * k)
+	local scale, shift = 1, 0
+	local tl, tb, tw, th = toolbar:GetRect()
+	if tl and actions and actions:IsShown() then
+		local boxes = {}
+		for _, entry in ipairs(ringButtons) do
+			local l, b, w, h = entry.button:GetRect()
+			if l then
+				local k = entry.button:GetEffectiveScale() / toolbar:GetEffectiveScale()
+				boxes[#boxes + 1] = { l * k, b * k, (l + w) * k, (b + h) * k }
+			end
+		end
+		scale, shift = Layout.RowFit(tl + tw / 2, tb + th, strip:GetWidth(), strip:GetHeight(), boxes)
 	end
+	strip:SetScale(scale)
 	strip:ClearAllPoints()
-	strip:SetPoint("BOTTOM", toolbar, "TOP", shift, 0)
+	strip:SetPoint("BOTTOM", toolbar, "TOP", shift / scale, 0)
 end
 
 local function openToolbar()
@@ -1312,7 +1320,7 @@ local function buildToolbar()
 	toolbar.zone = zone
 	buildXPBar()
 	-- The row opens right above the experience bar, centred on it like ConsolePort's menu, so the
-	-- bar and its numbers stay in view (placeStrip moves it left only if the ring reaches it).
+	-- bar and its numbers stay in view (placeStrip makes it fit when the ring reaches it).
 	-- It takes no taps itself; only its buttons do.
 	strip = CreateFrame("Frame", "ForeverTouchToolbarMenu", toolbar)
 	strip:SetPoint("BOTTOM", toolbar, "TOP", 0, 0)

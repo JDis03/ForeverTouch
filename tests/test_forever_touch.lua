@@ -195,6 +195,31 @@ local bigLeft = 1664 + D.actions.x - (r - l) * L.SCALE_MAX
 local bigShift = L.RowShift(rowCx, tw, bigLeft)
 check(bigShift < 0 and near(rowCx + tw / 2 + bigShift, bigLeft - L.TOOLBAR_RING_GAP), "at the largest scale it slides left just clear of the ring")
 check(rowCx - tw / 2 + bigShift >= 0, "open row stays on screen")
+-- The user's phone with the game's UI scale at 1.15 (UI 1447 x 668), a 670 x 48 row, and the places
+-- his characters saved: { ring scale, centre of the bar, its y }.
+do
+	local W = 1447
+	local function boxes(scale)
+		local out = {}
+		for _, p in ipairs(L.Arc()) do
+			local x = W + D.actions.x + (p.x - L.MAIN_SIZE / 2) * scale
+			local y, half = D.actions.y + (p.y + L.MAIN_SIZE / 2) * scale, p.size / 2 * scale
+			out[#out + 1] = { x - half, y - half, x + half, y + half }
+		end
+		return out
+	end
+	for _, case in ipairs({ { 0.9, W / 2 + D.toolbar.x, 4 }, { 1, 752, 8 }, { 1, W - 720, 8 }, { 1.4, W / 2 + D.toolbar.x, 4 } }) do
+		local k, shift = L.RowFit(case[2], case[3] + L.TOOLBAR_HANDLE_H, 670, 48, boxes(case[1]))
+		check(shift == 0 and k >= L.ROW_MIN_SCALE and k <= 1, "the row stays centred at ring scale " .. case[1] .. ", bar at " .. case[2])
+		local clear, right, top = true, case[2] + 335 * k, case[3] + L.TOOLBAR_HANDLE_H + 48 * k
+		for _, box in ipairs(boxes(case[1])) do clear = clear and (box[1] >= right or box[2] >= top) end
+		check(clear, "and touches no button of the ring")
+	end
+	check(L.RowFit(603, 28, 670, 48, {}) == 1, "full size with nothing in the way")
+	check(L.RowFit(603, 28, 670, 48, { { 300, 30, 358, 88 } }) == 1, "a button moved to the left does not change it")
+	local k, shift = L.RowFit(603, 28, 670, 48, { { 700, 30, 758, 88 } })
+	check(k == 1 and shift == L.RowShift(603, 670, 700) and shift < 0, "slides at full size when a smaller row does not help")
+end
 check(L.RowShift(100, 300, 1000) == 0 and L.RowShift(200, 300, 300) == -50, "never slides past the left edge of the screen")
 
 check(L.XPText(6502, 11400, 570) == "XP: 6502 / 11400 (+5%)", "experience text with the rested part, as ConsolePort writes it")
@@ -1035,23 +1060,32 @@ check(env.ForeverTouchUtility._points[1][1] == "BOTTOMRIGHT" and env.ForeverTouc
 	and env.ForeverTouchUtility._points[1][3] == "TOPRIGHT", "utility row sits on top of the ring")
 
 -- Where it opens: centred over the bar while the ring is clear of it, slid left when it is not.
-local acts = env.ForeverTouchActions
-zone._rect = { 712 - L.XP_BAR_W / 2, 4, L.XP_BAR_W, L.TOOLBAR_HANDLE_H }
-local k = acts:GetEffectiveScale() / zone:GetEffectiveScale()
-acts._rect = { 1086 / k, 60 / k, 300, 300 }
-zone._scripts.OnEnter(zone)
-local op = strip._points[#strip._points]
-check(#strip._points == 1 and op[1] == "BOTTOM" and op[3] == "TOP" and op[4] == 0, "opens centred over the experience bar when the ring is clear")
-zone._mouseOver = false; zone._scripts.OnUpdate(zone, 2)
-local savedW = strip._w
-strip._w = 670
-acts._rect = { 848 / k, 60 / k, 300, 300 }
-zone._scripts.OnEnter(zone)
-op = strip._points[#strip._points]
-check(op[1] == "BOTTOM" and near(op[4], 848 - L.TOOLBAR_RING_GAP - (712 + 335)), "slides left just clear of a big ring")
-zone._mouseOver = false; zone._scripts.OnUpdate(zone, 2)
-strip._w = savedW
-acts._rect = nil; zone._rect = nil
+do
+	zone._rect = { 712 - L.XP_BAR_W / 2, 4, L.XP_BAR_W, L.TOOLBAR_HANDLE_H }
+	local lowest = env.ForeverTouchButton7
+	local k = lowest:GetEffectiveScale() / zone:GetEffectiveScale()
+	lowest._rect = { 1086 / k, 40 / k, 58 / k, 58 / k }
+	zone._scripts.OnEnter(zone)
+	local op = strip._points[#strip._points]
+	check(#strip._points == 1 and op[1] == "BOTTOM" and op[3] == "TOP" and op[4] == 0, "opens centred over the experience bar when the ring is clear")
+	zone._mouseOver = false; zone._scripts.OnUpdate(zone, 2)
+	check(strip._scale == 1, "at its full size")
+	local savedW, savedH = strip._w, strip._h
+	strip._w, strip._h = 670, 48
+	lowest._rect = { 848 / k, 70 / k, 58 / k, 58 / k }
+	zone._scripts.OnEnter(zone)
+	op = strip._points[#strip._points]
+	check(op[4] == 0 and near(strip._scale, 0.83), "a button just above it makes it smaller, still centred over the bar")
+	zone._mouseOver = false; zone._scripts.OnUpdate(zone, 2)
+	lowest._rect = { 848 / k, 40 / k, 58 / k, 58 / k }
+	zone._scripts.OnEnter(zone)
+	op = strip._points[#strip._points]
+	check(op[1] == "BOTTOM" and near(op[4], 848 - L.TOOLBAR_RING_GAP - (712 + 335)), "slides left just clear of a button it cannot fit under")
+	check(strip._scale == 1, "at its full size again")
+	zone._mouseOver = false; zone._scripts.OnUpdate(zone, 2)
+	strip._w, strip._h = savedW, savedH
+	lowest._rect = nil; zone._rect = nil
+end
 
 -- Touch or mouse over the zone opens it; a second away closes it.
 zone._scripts.OnEnter(zone)

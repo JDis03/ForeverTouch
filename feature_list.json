@@ -54,8 +54,8 @@
     {
       "id": "F8-interact-key",
       "name": "The hand button of Nexus's on-screen controls works with no setup: F interacts (override binding) with the game's interact key option on, unless the player gave F to an ability, macro, item or addon button",
-      "status": "in_progress",
-      "verification": "Offline: init.sh (tests/test_forever_touch.lua). Not tested in game: talking, looting and using objects with nothing selected."
+      "status": "done",
+      "verification": "Offline: init.sh (tests/test_forever_touch.lua). 2026-12-29: the user tested the hand button in game and reported that it works."
     }
   ]
 }
