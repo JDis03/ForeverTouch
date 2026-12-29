@@ -26,6 +26,36 @@
       "name": "Controls profile (.icp) for DroidDeck 0.7+ (extras/ForeverTouch-DroidDeck.icp)",
       "status": "pending",
       "notes": "MaliBridge 0.5.7 can import it: Diseños guardados... > Importar (read in the malibridge-v0.5.7 branch). Not tested yet."
+    },
+    {
+      "id": "F4-bags",
+      "name": "Every bag in one window like Bagnon's (own code, Blizzard's combined bag window laid out again): 10 columns, free slots per bag, leave a bag out, search, sort, money, size and columns, movable, tinted special bags, /ft bags and /ft bags reset",
+      "status": "in_progress",
+      "verification": "Offline: init.sh (tests/test_bags.lua against a strict mock of Blizzard's window). Not tested in game: look, touch, use and drag in and out of combat, no blocked actions with taintLog on."
+    },
+    {
+      "id": "F5-chat",
+      "name": "The game's chat with the look of Glass Forever (own code, Blizzard's chat window dressed, not replaced): dark bands behind the messages, slide in, fade out, gold line under the chosen tab, bigger text, tabs and writing box, finger drag, button to the newest, Chat tab in the editor, /ft chat to go back to the game's own",
+      "status": "in_progress",
+      "verification": "Offline: init.sh (tests/test_chat.lua against a strict mock, and the same tests on Blizzard's own ScrollingMessageFrame.lua outside the repo). Not tested in game: look and smoothness, finger drag, links, dungeons, combat, whisper windows, controller interface, no blocked actions with taintLog on."
+    },
+    {
+      "id": "F6-spell-lock",
+      "name": "Spells locked on the ring like Bartender4's Button Lock (own setting, on by default) and a touch shortcut to unlock them: hold the minimap button, right-click it or /ft spells; light blue edge on every button while unlocked, locked again by the same, the editor or combat",
+      "status": "in_progress",
+      "verification": "Offline: init.sh (tests/test_forever_touch.lua). Blizzard's 1.60.1 click code run with the library's: an unlocked tap casts on release. Not tested in game: the hold and the right click through MaliBridge, dragging a spell with a finger, the edge's look, the lock when combat starts."
+    },
+    {
+      "id": "F7-characters",
+      "name": "The keyring and the reagent bag inside the bag window, and what the account's other characters have (bags, keys, bank, worn gear and money as last seen, with the date) from a portrait in its header; both with a row in the editor",
+      "status": "in_progress",
+      "verification": "Offline: init.sh (tests/test_bags.lua and tests/test_characters.lua against a strict mock). Not tested in game: look, taps on keys and reagents in and out of combat, Blizzard's small windows at a merchant, the saved copy after leaving from the game's menu, the bank after opening it."
+    },
+    {
+      "id": "F8-interact-key",
+      "name": "The hand button of Nexus's on-screen controls works with no setup: F interacts (override binding) with the game's interact key option on, unless the player gave F to an ability, macro, item or addon button",
+      "status": "done",
+      "verification": "Offline: init.sh (tests/test_forever_touch.lua). 2026-12-29: the user tested the hand button in game and reported that it works."
     }
   ]
 }

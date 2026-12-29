@@ -23,10 +23,13 @@ Touch addon for WoW Forever 1.60.1 (Interface 16001) played on Android through M
   The server moves the oldest entries to `progress-archive.md`; commit that file too.
 - `HANDOFF.md`: decisions, learnings and open review findings copied from the memory server for
   agents without it. Update it when they change.
-- Health check: `./init.sh` (luac5.1 syntax, `tests/test_forever_touch.lua` with a strict mock WoW API,
+- Health check: `./init.sh` (luac5.1 syntax, `tests/test_forever_touch.lua`, `tests/test_bags.lua` and
+  `tests/test_chat.lua` with a strict mock WoW API,
   `tests/test_forever_touch_files.py` with XML and library checksum checks, `tests/test_deploy.py`
   with a fake adb). Run it at the start and end of every session. When a library in `Libs/` is
   upgraded on purpose, regenerate `tests/libs.sha256` and update `LICENSES.txt`.
+- The world map tests (`tests/game_map.lua`) also run on Blizzard's own code, which is not in this repo:
+  `WOW_SRC=<exported interface source>/Interface/AddOns lua5.1 tests/test_forever_touch.lua ForeverTouch`.
 - Deploy to the phone: `./deploy.sh` (ADB through the user's tunnel, `adb connect 127.0.0.1:15555`).
   Phone AddOns folder: `/sdcard/wow/World of Warcraft/_forever_/Interface/AddOns`.
 - Merging a new `## Version:` into `main` publishes a public release that Nexus installs on its own

@@ -2,6 +2,8 @@
 -- Own code. Action buttons use LibActionButton-1.0 (see Libs/ and LICENSES.txt).
 local ADDON, ns = ...
 local Layout = ns.Layout
+-- Texts in the client's language (Locale.lua): Spanish for esES and esMX, English otherwise.
+local L = ns.Locale.For(GetLocale and GetLocale() or "enUS")
 local LAB = LibStub("LibActionButton-1.0")
 
 local FT = CreateFrame("Frame", "ForeverTouchFrame", UIParent)
@@ -10,6 +12,9 @@ ns.FT = FT
 local db
 local built = false
 local unlocked = false
+-- The ring's spells, locked on their buttons or not (Spells.Apply below; the rest after the editor).
+-- loose: the player unlocked them for now; never saved.
+local Spells = { loose = false }
 local hudApplied = false -- Blizzard bars hidden and micro menu/bags taken this session
 local pending = {}
 local actions, utility, toolbar
@@ -58,6 +63,72 @@ local function placeEntry(entry)
 	if entry.store == "buttons" then placeRingButton(entry) else placeUtilityButton(entry) end
 end
 
+-- Tooltips -----------------------------------------------------------------------
+-- A tap leaves the cursor on the button, so a normal tooltip would stay open. ForeverTouch shows
+-- the tooltip itself for a few seconds, owned by its own frame: LibActionButton's own tooltip stays
+-- off (LAB_CONFIG.tooltip), because the library calls UpdateTooltip for a button that owns
+-- GameTooltip, which moves it back to the default corner, where the ring is. Only a tooltip that
+-- ForeverTouch owns is ever hidden here, never another addon's or Blizzard's.
+local tipOwner      -- ForeverTouch's frame that owns its tooltips
+local tipWatch      -- the owner whose tooltip hides when the time runs out
+local tipLeft = 0
+
+local function tipAllowed()
+	if unlocked or db.tooltips == "off" then return false end
+	return db.tooltips == "always" or not InCombatLockdown()
+end
+
+local function tooltipFree()
+	return GameTooltip and not (GameTooltip.IsForbidden and GameTooltip:IsForbidden())
+end
+
+local function hideTip()
+	if tipWatch and tooltipFree() and GameTooltip:GetOwner() == tipWatch then GameTooltip:Hide() end
+	tipWatch = nil
+	if tipOwner then tipOwner:SetScript("OnUpdate", nil) end
+end
+
+local function onTipUpdate(_, elapsed)
+	tipLeft = tipLeft - elapsed
+	if tipLeft <= 0 then hideTip() end
+end
+
+-- Hide owner's tooltip after Layout.TIP_TIME; a new touch starts the time again.
+local function watchTip(owner)
+	tipWatch, tipLeft = owner, Layout.TIP_TIME
+	tipOwner:SetScript("OnUpdate", onTipUpdate)
+end
+
+-- Beside the button's group (the ring, or the menu row), on the side away from the screen edge
+-- the group is near, so the tooltip covers neither the buttons nor the finger.
+local function placeTip(group)
+	local x, y = group:GetCenter()
+	local W, H = UIParent:GetSize()
+	local k = group:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	local onRight = x and x * k > W / 2
+	local v = (y and y * k > H / 2) and "TOP" or "BOTTOM"
+	GameTooltip:ClearAllPoints()
+	if onRight then
+		GameTooltip:SetPoint(v .. "RIGHT", group, v .. "LEFT", -Layout.TIP_GAP, 0)
+	else
+		GameTooltip:SetPoint(v .. "LEFT", group, v .. "RIGHT", Layout.TIP_GAP, 0)
+	end
+end
+
+-- fill writes the tooltip's text and returns false when there is nothing to show (an empty slot).
+local function showTip(group, fill)
+	if not tipOwner or not tipAllowed() or not tooltipFree() then return end
+	GameTooltip:SetOwner(tipOwner, "ANCHOR_NONE")
+	placeTip(group)
+	if fill() then
+		GameTooltip:Show()
+		watchTip(tipOwner)
+	else
+		GameTooltip:Hide()
+		tipWatch = nil
+	end
+end
+
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local RING_COLOR = { 0.86, 0.70, 0.30, 0.95 }
 -- Round buttons use ConsolePort 3.3.20's art (Artistic License 2.0, Sebastian Lindfors), copied
@@ -79,10 +150,10 @@ local CP_ART = {
 local LBG = LibStub("LibButtonGlow-1.0", true) -- the proc glow LibActionButton uses
 
 BINDING_HEADER_FOREVERTOUCH = "ForeverTouch"
-BINDING_NAME_FOREVERTOUCH_CAMERA_UP = "Cámara arriba"
-BINDING_NAME_FOREVERTOUCH_CAMERA_DOWN = "Cámara abajo"
-BINDING_NAME_FOREVERTOUCH_CAMERA_LEFT = "Cámara izquierda (sin girar)"
-BINDING_NAME_FOREVERTOUCH_CAMERA_RIGHT = "Cámara derecha (sin girar)"
+BINDING_NAME_FOREVERTOUCH_CAMERA_UP = L.BINDING_UP
+BINDING_NAME_FOREVERTOUCH_CAMERA_DOWN = L.BINDING_DOWN
+BINDING_NAME_FOREVERTOUCH_CAMERA_LEFT = L.BINDING_LEFT
+BINDING_NAME_FOREVERTOUCH_CAMERA_RIGHT = L.BINDING_RIGHT
 
 local function say(msg)
 	DEFAULT_CHAT_FRAME:AddMessage("|cff66ccffForeverTouch|r: " .. msg)
@@ -92,7 +163,7 @@ end
 -- (for changes Blizzard started, not the player).
 local function outOfCombat(key, fn, quiet)
 	if InCombatLockdown() then
-		if not pending[key] and not quiet then say("se aplicará al salir de combate.") end
+		if not pending[key] and not quiet then say(L.AFTER_COMBAT) end
 		pending[key] = fn
 		return false
 	end
@@ -119,12 +190,25 @@ function ForeverTouch_Camera(direction, keystate)
 	end
 end
 
+-- WoW's option "Enable Interact Key": without it the key only works on something already targeted.
+-- Same value as Blizzard's checkbox (Enum.SoftTargetEnableFlags.Any, Settings Controls.lua).
+local function enableInteract()
+	if not (C_CVar and C_CVar.GetCVar and C_CVar.SetCVar) then return end
+	local now = C_CVar.GetCVar("SoftTargetInteract")
+	if now ~= nil and now ~= "3" then C_CVar.SetCVar("SoftTargetInteract", "3") end
+end
+
 local function applyBindings()
 	outOfCombat("bindings", function()
 		ClearOverrideBindings(FT)
 		if db.enabled then
 			for key, command in pairs(Layout.CameraBindings(db.camera)) do
 				SetOverrideBinding(FT, false, key, command)
+			end
+			-- After ClearOverrideBindings, so this is the player's own binding.
+			if Layout.InteractTakes(GetBindingAction(Layout.INTERACT_KEY)) then
+				SetOverrideBinding(FT, false, Layout.INTERACT_KEY, "INTERACTTARGET")
+				enableInteract()
 			end
 		end
 	end)
@@ -162,6 +246,11 @@ local function applyLayout()
 			applyAnchor(utility, db.utility)
 		end
 		applyAnchor(toolbar, db.toolbar)
+		-- The menu row's tab picks its side again (above, or below at the top of the screen)
+		-- after Deshacer, Restablecer or /ft escala move the row while the editor is open.
+		for _, m in ipairs(movers) do
+			if m.placeTab and m:IsShown() then m.placeTab() end
+		end
 	end)
 end
 
@@ -507,7 +596,7 @@ end
 local function trySkin(button)
 	if not db.round then return end
 	local ok, err = pcall(skinRound, button)
-	if not ok then say("aspecto redondo no disponible: " .. tostring(err)) end
+	if not ok then say(L.ROUND_UNAVAILABLE:format(tostring(err))) end
 end
 
 -- The target button and the utility row: plain buttons, same ring, mask and empty slot.
@@ -539,11 +628,15 @@ local LAB_CONFIG = {
 	spellCastVFX = true,
 }
 
-local function updateButtonLock()
+-- Locked spells stay on their buttons, like Bartender4's Button Lock (own code; read in its
+-- ActionBar.lua:131-133 and Options/Options.lua:44-56): LibActionButton does not start a drag from a
+-- button with "buttonlock" unless the game's pick-up key (Shift) is held. ForeverTouch's own setting
+-- decides it, not the game's "Lock Action Bars". Dropping a spell on a button always works.
+function Spells.Apply()
 	outOfCombat("buttonlock", function()
-		local locked = GetCVarBool and GetCVarBool("lockActionBars")
-		for _, b in ipairs(actions.buttons) do b:SetAttribute("buttonlock", locked and true or nil) end
-	end)
+		local locked = db.lockSpells and not Spells.loose
+		for _, b in ipairs(actions.buttons) do b:SetAttribute("buttonlock", locked or nil) end
+	end, true)
 end
 
 local function buildActions()
@@ -569,6 +662,9 @@ local function buildActions()
 		for page = 1, maxPage do
 			button:SetState(page, "action", Layout.ActionFor(page, p.slot))
 		end
+		-- While the spells are unlocked a tap casts when the finger lifts, so starting a drag does not
+		-- cast (LibActionButton-1.0.lua:541-549, read only without "buttonlock"; Bartender4 sets it too).
+		button:SetAttribute("unlockedpreventdrag", true)
 		trySkin(button)
 		actions.buttons[#actions.buttons + 1] = button
 	end
@@ -590,7 +686,7 @@ local function buildActions()
 	target:SetPushedTexture(CIRCLE)
 	if db.round then
 		local ok, err = pcall(roundPlain, target, icon)
-		if not ok then say("aspecto redondo no disponible: " .. tostring(err)) end
+		if not ok then say(L.ROUND_UNAVAILABLE:format(tostring(err))) end
 	end
 	actions.target = target
 
@@ -599,7 +695,7 @@ local function buildActions()
 		control:ChildUpdate("state", newstate)
 	]])
 	RegisterStateDriver(actions, "page", driver)
-	updateButtonLock()
+	Spells.Apply()
 end
 
 local function utilityButton(key, name, texture, setup)
@@ -617,17 +713,9 @@ local function utilityButton(key, name, texture, setup)
 	button:SetPushedTexture(CIRCLE)
 	if db.round then
 		local ok, err = pcall(roundPlain, button, icon)
-		if not ok then say("aspecto redondo no disponible: " .. tostring(err)) end
+		if not ok then say(L.ROUND_UNAVAILABLE:format(tostring(err))) end
 	end
 	return button
-end
-
-local function plain(fn)
-	return function(name)
-		local b = CreateFrame("Button", name, utility)
-		b:SetScript("OnClick", function() pcall(fn) end)
-		return b
-	end
 end
 
 -- The game menu button. The game menu is only opened by Blizzard's own code: opened by an addon,
@@ -656,7 +744,7 @@ end
 local function buildMenuButton()
 	local slot = utilityButton("menu", "ForeverTouchMenu", CP_ART.menu, function(name)
 		local b = CreateFrame("Button", name, utility)
-		b:SetScript("OnClick", function() say("no encuentro el botón del menú del juego; usa Esc.") end)
+		b:SetScript("OnClick", function() say(L.NO_GAME_MENU) end)
 		return b
 	end)
 	local blizz = _G.MainMenuMicroButton
@@ -680,15 +768,62 @@ local function buildMenuButton()
 	end
 end
 
+-- The bags and map buttons open Blizzard's windows through Blizzard's own buttons, with a secure
+-- "click" (SecureTemplates.lua SECURE_ACTIONS.click: delegate:Click(button)), so the window opens
+-- from Blizzard's code and not ours. In combat the game refuses the rest: ShowUIPanel and HideUIPanel
+-- start with CheckProtectedFunctionsAllowed (UIParentPanelManager.lua:853-861, 886 and 920), which
+-- turns addon code away before the map shows, with only a chat line and nothing in taint.log. Past
+-- that, the pins of a map opened from addon code would call SetPassThroughButtons, a protected
+-- function (SimpleScriptRegionAPIDocumentation.lua:665-667; Blizzard_MapCanvas.lua AcquirePin ->
+-- CheckMouseButtonPassthrough, MapCanvas_DataProviderBase.lua:288-300). ConsolePort opens both
+-- windows through the game's key bindings (TOGGLEWORLDMAP, OPENALLBAGS: ConsolePort/Model/Game/
+-- Bindings.lua:135-138), which also run Blizzard's code.
+-- Map: the zone name button over the minimap, whose OnClick only calls ToggleWorldMap()
+-- (Blizzard_Minimap/Mainline/Minimap.lua:110-112). Bags: the backpack button, whose click toggles
+-- the backpack (MainMenuBarBagButtons.lua BagSlotOnClick -> ToggleBag(0); with combined bags that
+-- is every bag, and Bagnon replaces the backpack window with its own).
+-- A finger that stays down for 0.3 s reaches the game as a right click (MaliBridge, DirectTouchHold.kt),
+-- and the zone button asks for left clicks only (Camelot/MinimapZoneTextButton.xml sets no others). So
+-- a right click is passed on as a left one, with the names SecureTemplates.lua gives a click on a
+-- friendly unit ("helpbutton"; the unit is the player, who is always one).
+local function secureClick(getDelegate, fallback)
+	return function(name)
+		local b = CreateFrame("Button", name, utility, "SecureActionButtonTemplate")
+		b:RegisterForClicks("AnyUp", "AnyDown")
+		local delegate = getDelegate()
+		if delegate then
+			b:SetAttribute("type", "click")
+			b:SetAttribute("clickbutton", delegate)
+			b:SetAttribute("unit", "player")
+			b:SetAttribute("*helpbutton2", "LeftButton")
+		else
+			-- Blizzard's button is missing (another addon removed it): open it from here, out of
+			-- combat only, where nothing is blocked.
+			b:SetScript("OnClick", function()
+				if InCombatLockdown() then say(L.OUT_OF_COMBAT_ONLY) else pcall(fallback) end
+			end)
+		end
+		return b
+	end
+end
+
+local function zoneButton()
+	return _G.MinimapCluster and _G.MinimapCluster.ZoneTextButton
+end
+
+local function backpackButton()
+	return _G.MainMenuBarBackpackButton
+end
+
 local function buildUtility()
 	utility = CreateFrame("Frame", "ForeverTouchUtility", UIParent)
 	utility:SetMovable(true)
 	utility:SetClampedToScreen(true)
 	utility:SetSize(Layout.UtilitySize())
 	utilityButton("bags", "ForeverTouchBags", CP_ART.bags,
-		plain(function() if ToggleAllBags then ToggleAllBags() else OpenAllBags() end end))
-	utilityButton("map", "ForeverTouchMap", CP_ART.map,
-		plain(function() ToggleWorldMap() end))
+		secureClick(backpackButton, function() if ToggleAllBags then ToggleAllBags() else OpenAllBags() end end))
+	ns.Report.Watch(utilityButton("map", "ForeverTouchMap", CP_ART.map,
+		secureClick(zoneButton, function() ToggleWorldMap() end)), say)
 	buildMenuButton()
 end
 
@@ -1248,8 +1383,7 @@ local function makeMover(frame, key, label, withTab)
 	end
 	m:SetScript("OnDragStart", startDrag)
 	m:SetScript("OnDragStop", stopDrag)
-	local text = m:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	text:SetText(label)
+	local text
 	if withTab then
 		-- A row whose buttons each have a grab circle is covered by them, so the whole row is moved
 		-- by a labelled tab just outside it: above the row, or below when the row is at the top.
@@ -1262,6 +1396,9 @@ local function makeMover(frame, key, label, withTab)
 		local tbg = tab:CreateTexture(nil, "BACKGROUND")
 		tbg:SetAllPoints()
 		tbg:SetColorTexture(0.2, 0.8, 0.4, 0.6)
+		-- The label belongs to the tab, so the tab's green does not cover and dim it.
+		text = tab:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+		text:SetText(label)
 		text:SetPoint("CENTER", tab, "CENTER")
 		tab:SetScript("OnDragStart", startDrag)
 		tab:SetScript("OnDragStop", stopDrag)
@@ -1282,6 +1419,8 @@ local function makeMover(frame, key, label, withTab)
 			end
 		end
 	else
+		text = m:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+		text:SetText(label)
 		text:SetPoint("CENTER")
 	end
 	m:Hide()
@@ -1386,9 +1525,133 @@ end
 
 local closeEditor
 
+-- The editor window's look -------------------------------------------------------
+-- Modelled on ConsolePort 3.3.20's settings windows (own code, no ConsolePort file):
+--   rows: a dark band under each setting, 'perks-list-hover' drawn mirrored
+--     (ConsolePort_Config/Widget/Settings/Settings.xml CPSetting; ConsolePort_Bar/View/Config/Config.lua:7)
+--   tabs: the character select bar's pieces, 'glues-characterselect-tophud-*'
+--     (ConsolePort_Config/Widget/Button/Button.lua CPNavBarButton:SetMiddle)
+--   header line: 'perks-divider' (ConsolePort/Widget/Popup/Popup.xml CPPopupHeaderBaseTemplate)
+--   square buttons: 'common-button-square-gray-up'/'-down' and 'common-icon-redx'
+--     (ConsolePort_Config/Widget/Button/Button.xml CPSquareButtonTemplate, View/Config/Config.xml)
+--   on/off box: a grey or gold square around a black one with a gold dot when on
+--     (ConsolePort_Config/Widget/Settings/Settings.lua, Bool)
+-- Every atlas here is one Forever 1.60.1's own interface uses. If the client lacks one, a plain
+-- colour takes its place, so the window always draws.
+local LOOK = {
+	checked = { 1, 0.7451, 0 },   -- ConsolePort's colour for "on" (Settings.lua COLOR_CHECKED)
+	off = { 0.25, 0.25, 0.25 },   -- its colour for "off"
+	gold = { 1, 0.82, 0 },        -- Blizzard's gold text
+	white = { 1, 1, 1 },
+	grey = { 0.6, 0.6, 0.6 },
+	edge = { 0.45, 0.45, 0.5, 1 },
+	danger = { 1, 0.35, 0.3 },
+}
+
+-- An atlas from the game, mirrored if asked, or a plain colour when the game lacks it.
+local function lookAtlas(tex, atlas, mirror, r, g, b, a)
+	local info = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas)
+	if not info then
+		tex:SetColorTexture(r or 0, g or 0, b or 0, a or 0)
+		return false
+	end
+	if mirror and (info.file or info.filename) then
+		tex:SetTexture(info.file or info.filename)
+		tex:SetTexCoord(info.rightTexCoord, info.leftTexCoord, info.topTexCoord, info.bottomTexCoord)
+	else
+		tex:SetAtlas(atlas)
+	end
+	return true
+end
+
+-- A one pixel frame around a region, as ConsolePort's simple backdrop draws it.
+local function lookEdge(frame, color)
+	local lines = {}
+	for i, side in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+		local line = frame:CreateTexture(nil, "BORDER")
+		line:SetColorTexture(unpack(color or LOOK.edge))
+		line:SetPoint(side[1], frame, side[1], 0, 0)
+		line:SetPoint(side[2], frame, side[2], 0, 0)
+		if i <= 2 then line:SetHeight(1) else line:SetWidth(1) end
+		lines[i] = line
+	end
+	return lines
+end
+
+local function paintEdge(lines, color)
+	for _, line in ipairs(lines) do line:SetColorTexture(unpack(color)) end
+end
+
+-- A flat button for a finger: dark inside, thin frame, gold text, gold wash while pressed.
+local function lookButton(b, font)
+	local bg = b:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(0.05, 0.05, 0.05, 0.75)
+	b.edge = lookEdge(b)
+	local text = b:CreateFontString(nil, "OVERLAY", font or "GameFontNormalMed2")
+	text:SetPoint("CENTER", b, "CENTER", 0, 0)
+	b:SetFontString(text)
+	b.label = text
+	local pushed = b:CreateTexture(nil, "ARTWORK")
+	pushed:SetAllPoints()
+	pushed:SetColorTexture(LOOK.checked[1], LOOK.checked[2], LOOK.checked[3], 0.25)
+	b:SetPushedTexture(pushed)
+	b:SetPushedTextOffset(1, -1)
+	return b
+end
+
+-- ConsolePort's square button (grey stone, pressed in when touched), with a sign or an icon.
+local function lookSquare(b, sign, iconAtlas)
+	local up = b:CreateTexture(nil, "BACKGROUND")
+	up:SetAllPoints()
+	lookAtlas(up, "common-button-square-gray-up", false, 0.12, 0.12, 0.14, 0.95)
+	local down = b:CreateTexture(nil, "BACKGROUND")
+	down:SetAllPoints()
+	lookAtlas(down, "common-button-square-gray-down", false, 0.3, 0.25, 0.05, 0.95)
+	b:SetPushedTexture(down)
+	if iconAtlas then
+		local icon = b:CreateTexture(nil, "ARTWORK")
+		icon:SetSize(24, 24)
+		icon:SetPoint("CENTER", b, "CENTER", 0, 0)
+		if not lookAtlas(icon, iconAtlas) then
+			icon:Hide()
+			sign = sign or "X"
+		end
+		b.icon = icon
+	end
+	local text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+	text:SetPoint("CENTER", b, "CENTER", 0, 1)
+	b:SetFontString(text)
+	b.label = text
+	if sign then b:SetText(sign) end
+	b:SetPushedTextOffset(1, -1)
+	return b
+end
+
+-- ConsolePort's on/off box: grey frame when off; gold frame and gold dot when on.
+local function lookCheck(parent)
+	local border = parent:CreateTexture(nil, "ARTWORK", nil, 1)
+	border:SetSize(26, 26)
+	local fill = parent:CreateTexture(nil, "ARTWORK", nil, 2)
+	fill:SetSize(22, 22)
+	fill:SetPoint("CENTER", border, "CENTER", 0, 0)
+	fill:SetColorTexture(0, 0, 0, 1)
+	local dot = parent:CreateTexture(nil, "ARTWORK", nil, 3)
+	dot:SetSize(14, 14)
+	dot:SetPoint("CENTER", border, "CENTER", 0, 0)
+	dot:SetColorTexture(LOOK.checked[1], LOOK.checked[2], LOOK.checked[3], 1)
+	local check = { border = border, fill = fill, dot = dot }
+	function check.set(on)
+		local c = on and LOOK.checked or LOOK.off
+		border:SetColorTexture(c[1], c[2], c[3], 1)
+		dot:SetShown(on and true or false)
+	end
+	return check
+end
+
 local function editorButton(name, label, x, onClick)
-	local b = CreateFrame("Button", name, editor, "UIPanelButtonTemplate")
-	b:SetSize(Layout.EDITOR_BUTTON_W, 36)
+	local b = lookButton(CreateFrame("Button", name, editor))
+	b:SetSize(Layout.EDITOR_BUTTON_W, 40)
 	b:SetPoint("BOTTOM", editor, "BOTTOM", x, 12)
 	b:SetText(label)
 	b:SetScript("OnClick", onClick)
@@ -1414,52 +1677,404 @@ local function resetPositions()
 	applyLayout()
 end
 
+-- Opciones and Avanzado tabs --------------------------------------------------------
+-- Like ConsolePort's settings (ConsolePort_Config/Widget/Settings/Settings.lua): one row per
+-- setting, its name on the left and its control on the right. A value has buttons on both sides
+-- (its Number and Select rows step with the d-pad; here they are buttons for a finger), a yes/no
+-- setting is one button, and every row reads the saved settings each time it is shown, so the
+-- window and the /ft commands stay in step. The editor closes in combat, so nothing here is
+-- changed in combat; the setters below still defer what is protected (applyLayout, applyBindings).
+local Options = {}        -- the setters, shared with /ft (defined with the slash commands)
+local optionRows = {}     -- { tab = "options" | "advanced", refresh = function }
+local effectsShown = false -- /ft efectos and "Probar brillo de proc"
+local editorTab = "mover"
+local TAB_ROWS = { mover = 0, options = 6, advanced = 4, bags = 7, chat = 7 }
+local CAMERA_MODES = { "turn", "orbit", "off" }
+local CAMERA_LABELS = { turn = L.CAMERA_TURN, orbit = L.CAMERA_ORBIT, off = L.CAMERA_OFF }
+local TIP_LABELS = { off = L.TIP_OFF, nocombat = L.TIP_NOCOMBAT, always = L.TIP_ALWAYS }
+
+local function refreshOptions()
+	for _, row in ipairs(optionRows) do row.refresh() end
+end
+
+local function optionRow(tab, index, label)
+	local row = CreateFrame("Frame", nil, editor)
+	row:SetSize(Layout.EDITOR_W - 24, Layout.EDITOR_ROW_H)
+	row:SetPoint("TOPLEFT", editor, "TOPLEFT", 12, -(Layout.EDITOR_TOP + (index - 1) * Layout.EDITOR_ROW_H))
+	-- ConsolePort's row band: dark on the left, fading out to the right, 4 px apart.
+	local band = row:CreateTexture(nil, "BACKGROUND")
+	band:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -2)
+	band:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 2)
+	lookAtlas(band, "perks-list-hover", true, 1, 1, 1, 0.05)
+	row.band = band
+	local text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightMed2")
+	text:SetPoint("LEFT", row, "LEFT", 14, 0)
+	text:SetText(label)
+	row.label, row.tab = text, tab
+	row:Hide()
+	optionRows[#optionRows + 1] = row
+	return row
+end
+
+-- x is measured from the row's right edge.
+local function rowButton(row, label, width, x, onClick, square)
+	local b = CreateFrame("Button", nil, row)
+	if square then lookSquare(b) else lookButton(b) end
+	b:SetSize(width, square and width or 40)
+	b:SetPoint("RIGHT", row, "RIGHT", x, 0)
+	b:SetText(label)
+	b:SetScript("OnClick", onClick)
+	return b
+end
+
+-- A value between two buttons: - and + for a number, < and > for a list.
+local function stepperRow(tab, index, label, less, more, step, show)
+	local row = optionRow(tab, index, label)
+	local w, box = Layout.EDITOR_STEP_W, 128
+	row.more = rowButton(row, more, w, 0, function() step(1) end, true)
+	row.less = rowButton(row, less, w, -(w + box), function() step(-1) end, true)
+	-- The value in a dark box, as ConsolePort's number field.
+	local well = CreateFrame("Frame", nil, row)
+	well:SetSize(box - 8, 40)
+	well:SetPoint("CENTER", row, "RIGHT", -(w + box / 2), 0)
+	local wellBg = well:CreateTexture(nil, "BACKGROUND")
+	wellBg:SetAllPoints()
+	wellBg:SetColorTexture(0.05, 0.05, 0.05, 0.6)
+	lookEdge(well, { 0.3, 0.3, 0.33, 1 })
+	row.well = well
+	local value = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+	value:SetPoint("CENTER", row, "RIGHT", -(w + box / 2), 0)
+	value:SetWidth(box - 16) -- a long word is cut short inside the box, never over the buttons
+	row.value = value
+	row.refresh = function() value:SetText(show()) end
+	return row
+end
+
+local function toggleRow(tab, index, label, get, set)
+	local row = optionRow(tab, index, label)
+	local function flip() set(not get()) end
+	row.button = rowButton(row, "", 120, 0, flip)
+	row.check = lookCheck(row.button)
+	row.check.border:SetPoint("LEFT", row.button, "LEFT", 12, 0)
+	row.button.label:ClearAllPoints()
+	row.button.label:SetPoint("CENTER", row.button, "CENTER", 14, 0)
+	-- As in ConsolePort, a tap anywhere on the row turns it on or off.
+	row:EnableMouse(true)
+	row:SetScript("OnMouseUp", flip)
+	row.refresh = function()
+		local on = get() and true or false
+		row.button:SetText(on and L.YES or L.NO)
+		row.check.set(on)
+	end
+	return row
+end
+
+-- An action that cannot be undone from the window: the first tap asks, the second one does it.
+local function actionRow(tab, index, label, buttonLabel, run, warning)
+	local row = optionRow(tab, index, label)
+	row.button = rowButton(row, buttonLabel, 168, 0, function()
+		if row.armed then
+			row.armed = false
+			run()
+		else
+			row.armed = true
+			row.button:SetText(L.CONFIRM)
+			row.button.label:SetTextColor(unpack(LOOK.danger))
+			paintEdge(row.button.edge, LOOK.danger)
+			if warning then say(warning) end
+		end
+	end)
+	row.refresh = function()
+		row.armed = false
+		row.button:SetText(buttonLabel)
+		row.button.label:SetTextColor(unpack(LOOK.gold))
+		paintEdge(row.button.edge, LOOK.edge)
+	end
+	return row
+end
+
+local function buildOptionRows()
+	stepperRow("options", 1, L.ROW_SIZE, "-", "+", function(dir)
+		Options.setScale(Layout.StepValue(db.scale, dir, Layout.SCALE_STEP, Layout.SCALE_MIN, Layout.SCALE_MAX))
+	end, function() return Layout.ShortNumber(db.scale) end)
+	stepperRow("options", 2, L.ROW_CAMERA, "<", ">", function(dir)
+		Options.setCamera(Layout.Cycle(CAMERA_MODES, db.camera, dir))
+	end, function() return CAMERA_LABELS[db.camera] or db.camera end)
+	stepperRow("options", 3, L.ROW_SPEED, "-", "+", function(dir)
+		Options.setSpeed(Layout.StepValue(db.cameraSpeed, dir, Layout.SPEED_STEP, Layout.SPEED_MIN, Layout.SPEED_MAX))
+	end, function() return Layout.ShortNumber(db.cameraSpeed) end)
+	toggleRow("options", 4, L.ROW_MINIMAP,
+		function() return not db.minimap.hide end, function(on) Options.setMinimapHidden(not on) end)
+	stepperRow("options", 5, L.ROW_TOOLTIPS, "<", ">", function(dir)
+		Options.setTooltips(Layout.Cycle(Layout.TIP_MODES, db.tooltips, dir))
+	end, function() return TIP_LABELS[db.tooltips] or db.tooltips end)
+	toggleRow("options", 6, L.ROW_LOCK_SPELLS,
+		function() return db.lockSpells end, function(on) Options.setLockSpells(on) end)
+	toggleRow("advanced", 1, L.ROW_ROUND,
+		function() return db.round end, function(on) Options.setRound(on) end)
+	toggleRow("advanced", 2, L.ROW_EFFECTS,
+		function() return effectsShown end, function(on) Options.setEffects(on) end)
+	actionRow("advanced", 3, L.ROW_RESET, L.BUTTON_RESET_ALL, function() Options.resetAll() end, L.RESET_WARNING)
+	actionRow("advanced", 4, L.ROW_OFF, L.BUTTON_OFF, function() Options.setEnabled(false) end)
+	-- The bag window's settings (Bags.lua): the same values as its own gear and /ft bags.
+	local Bags = ns.Bags
+	toggleRow("bags", 1, L.ROW_BAGS_ON, function() return (Bags.Settings()) end, function(on) Bags.SetOn(on) end)
+	stepperRow("bags", 2, L.ROW_BAGS_SIZE, "-", "+", function(dir)
+		local _, scale = Bags.Settings()
+		Bags.SetScale(Layout.StepValue(scale, dir, Bags.SCALE_STEP, Bags.MIN_SCALE, Bags.MAX_SCALE))
+	end, function() return Layout.ShortNumber(select(2, Bags.Settings())) end)
+	stepperRow("bags", 3, L.BAGS_COLUMNS, "-", "+", function(dir)
+		Bags.SetColumns(select(3, Bags.Settings()) + dir)
+	end, function() return tostring(select(3, Bags.Settings())) end)
+	toggleRow("bags", 4, L.ROW_BAGS_ROW, function() return select(4, Bags.Settings()) end, function(on) Bags.SetRow(on) end)
+	toggleRow("bags", 5, L.ROW_BAGS_KEYS, function() return select(5, Bags.Settings()) end, function(on) Bags.SetKeys(on) end)
+	toggleRow("bags", 6, L.ROW_BAGS_OTHERS, function() return select(6, Bags.Settings()) end, function(on) Bags.SetOthers(on) end)
+	actionRow("bags", 7, L.ROW_BAGS_RESET, L.BUTTON_RESET, function() Bags.Reset() end)
+	Bags.OnChange = refreshOptions
+	-- The chat's look (Chat.lua). No on the first row gives the game's own chat back.
+	local Chat = ns.Chat
+	toggleRow("chat", 1, L.ROW_CHAT_ON, Chat.IsOn, Chat.SetOn)
+	stepperRow("chat", 2, L.ROW_CHAT_TEXT, "-", "+", function(dir)
+		Chat.SetText(Chat.Settings().text + dir * Chat.TEXT_STEP)
+	end, function() return tostring(Chat.Settings().text) end)
+	stepperRow("chat", 3, L.ROW_CHAT_HOLD, "<", ">", function(dir)
+		Chat.SetHold(Layout.Cycle(Chat.HOLDS, Chat.Settings().hold, dir))
+	end, function()
+		local s = Chat.Settings().hold
+		return s == 0 and L.CHAT_ALWAYS or ("%d s"):format(s)
+	end)
+	stepperRow("chat", 4, L.ROW_CHAT_BACK, "-", "+", function(dir)
+		Chat.SetBack(Layout.StepValue(Chat.Settings().back, dir, Chat.BACK_STEP, Chat.MIN_BACK, Chat.MAX_BACK))
+	end, function() return ("%d%%"):format(Chat.Settings().back * 100 + 0.5) end)
+	toggleRow("chat", 5, L.ROW_CHAT_SLIDE, function() return Chat.Settings().slide end, Chat.SetSlide)
+	toggleRow("chat", 6, L.ROW_CHAT_DRAG, function() return Chat.Settings().drag end, Chat.SetDrag)
+	stepperRow("chat", 7, L.ROW_CHAT_SCALE, "-", "+", function(dir)
+		Chat.SetScale(Layout.StepValue(Chat.Settings().scale, dir, Chat.SCALE_STEP, Chat.MIN_SCALE, Chat.MAX_SCALE))
+	end, function() return Layout.ShortNumber(Chat.Settings().scale) end)
+	Chat.OnChange = refreshOptions
+end
+
+local function selectTab(name)
+	if not TAB_ROWS[name] then return end
+	editorTab = name
+	local moving = name == "mover"
+	if not moving and dragging then
+		-- A finger still on a button when another tab is tapped: that move goes back.
+		local d = dragging
+		dragging = nil
+		d.restore()
+	end
+	for _, m in ipairs(movers) do
+		if moving and m.placeTab then m.placeTab() end
+		m:SetShown(moving)
+	end
+	for _, h in ipairs(handles) do h:SetShown(moving) end
+	editor.undo:SetShown(moving)
+	editor.reset:SetShown(moving)
+	editor.hint:SetShown(moving)
+	editor:SetHeight(Layout.EditorHeight(TAB_ROWS[name]))
+	for _, row in ipairs(optionRows) do row:SetShown(row.tab == name) end
+	refreshOptions()
+	local tab = editor.tabs[name]
+	editor.tabMark:ClearAllPoints()
+	editor.tabMark:SetPoint("TOPLEFT", tab, "BOTTOMLEFT", 0, 1)
+	editor.tabMark:SetPoint("TOPRIGHT", tab, "BOTTOMRIGHT", 0, 1)
+	editor.tabLit:ClearAllPoints()
+	editor.tabLit:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, -4)
+	editor.tabLit:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", 0, 0)
+	for key, b in pairs(editor.tabs) do b.label:SetTextColor(unpack(key == name and LOOK.white or LOOK.gold)) end
+	editor.inner:SetShown(not moving)
+end
+
 -- The window sits at the top centre, clear of the ring in the bottom right corner.
 local function buildEditor()
-	editor = CreateFrame("Frame", "ForeverTouchEditor", UIParent)
+	-- A dark panel with the game's tooltip frame, like the bag window's.
+	editor = CreateFrame("Frame", "ForeverTouchEditor", UIParent, "TooltipBackdropTemplate")
 	editor:SetFrameStrata("DIALOG")
 	editor:SetFrameLevel(100)
 	editor:SetSize(Layout.EDITOR_W, Layout.EDITOR_H)
 	editor:SetPoint("TOP", UIParent, "TOP", 0, -60)
 	editor:EnableMouse(true) -- taps on the window do not reach the world
-	local bg = editor:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints()
-	bg:SetColorTexture(0, 0, 0, 0.8)
-	local title = editor:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	title:SetPoint("TOP", editor, "TOP", 0, -12)
-	title:SetText("ForeverTouch: arrastra los botones con el dedo")
+	editor:SetBackdropColor(0.03, 0.03, 0.05, 0.94)
+	editor:SetBackdropBorderColor(0.6, 0.6, 0.65, 1)
+	-- A lighter band behind the title and tabs, and a darker inside behind the rows (ConsolePort's
+	-- inner frame), both over the panel and under every button.
+	local sheen = editor:CreateTexture(nil, "ARTWORK", nil, -8)
+	sheen:SetPoint("TOPLEFT", editor, "TOPLEFT", 4, -4)
+	sheen:SetPoint("TOPRIGHT", editor, "TOPRIGHT", -4, -4)
+	sheen:SetHeight(Layout.EDITOR_TOP - 12)
+	sheen:SetColorTexture(1, 1, 1, 1)
+	sheen:SetGradient("VERTICAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, 0.07))
+	local inner = editor:CreateTexture(nil, "ARTWORK", nil, -7)
+	inner:SetPoint("TOPLEFT", editor, "TOPLEFT", 8, -(Layout.EDITOR_TOP - 6))
+	inner:SetPoint("BOTTOMRIGHT", editor, "BOTTOMRIGHT", -8, Layout.EDITOR_BOTTOM - 4)
+	inner:SetColorTexture(1, 1, 1, 1)
+	inner:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0.45), CreateColor(0.09, 0.09, 0.11, 0.45))
+	editor.inner = inner
+	-- The name in gold, as ConsolePort's windows have theirs; on Mover, what to do beside it.
+	local title = editor:CreateFontString(nil, "OVERLAY", "Fancy22Font")
+	title:SetPoint("TOPLEFT", editor, "TOPLEFT", 16, -16)
+	title:SetTextColor(unpack(LOOK.gold))
+	title:SetText(L.TITLE)
+	editor.title = title
+	local hint = editor:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	hint:SetPoint("LEFT", title, "RIGHT", 12, 0)
+	hint:SetPoint("RIGHT", editor, "RIGHT", -56, 0)
+	hint:SetJustifyH("LEFT")
+	hint:SetText(L.MOVER_HINT)
+	editor.hint = hint
+	-- ConsolePort's close square with the red X; it does what Listo does.
+	local close = lookSquare(CreateFrame("Button", "ForeverTouchEditorClose", editor), nil, "common-icon-redx")
+	close:SetSize(44, 44)
+	close:SetPoint("TOPRIGHT", editor, "TOPRIGHT", -6, -6)
+	close:SetScript("OnClick", function() closeEditor() end)
+	editor.close = close
+	-- Tabs, like the mockup: Mover (drag the buttons), Opciones and Avanzado.
+	editor.tabs = {}
+	local tw = Layout.EDITOR_TAB_W
+	local tabList = { { "mover", L.TAB_MOVER, "ForeverTouchEditorTabMover" },
+		{ "options", L.TAB_OPTIONS, "ForeverTouchEditorTabOptions" },
+		{ "advanced", L.TAB_ADVANCED, "ForeverTouchEditorTabAdvanced" },
+		{ "bags", L.TAB_BAGS, "ForeverTouchEditorTabBags" },
+		{ "chat", L.TAB_CHAT, "ForeverTouchEditorTabChat" } }
+	-- The tabs are the character select screen's top bar pieces, side by side, as ConsolePort's
+	-- own bar of sections draws them; the chosen one is lit with a gold line under it.
+	for i, info in ipairs(tabList) do
+		local b = CreateFrame("Button", info[3], editor)
+		b:SetSize(tw, Layout.EDITOR_TAB_H)
+		b:SetPoint("TOP", editor, "TOP", (i - (#tabList + 1) / 2) * tw, -Layout.EDITOR_TAB_Y)
+		local bg = b:CreateTexture(nil, "BACKGROUND")
+		bg:SetAllPoints()
+		lookAtlas(bg, "glues-characterselect-tophud-middle-bg", false, 0.1, 0.1, 0.12, 0.9)
+		if i < #tabList then
+			local bar = b:CreateTexture(nil, "ARTWORK")
+			bar:SetSize(2, Layout.EDITOR_TAB_H - 8)
+			bar:SetPoint("RIGHT", b, "RIGHT", 1, 0)
+			lookAtlas(bar, "glues-characterselect-tophud-bg-divider", false, 0.4, 0.4, 0.45, 0.8)
+		end
+		local text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalMed2")
+		text:SetPoint("CENTER", b, "CENTER", 0, 0)
+		b:SetFontString(text)
+		b.label = text
+		b:SetText(info[2])
+		b:SetPushedTextOffset(1, -1)
+		b:SetScript("OnClick", function() if not InCombatLockdown() then selectTab(info[1]) end end)
+		editor.tabs[info[1]] = b
+	end
+	local lit = editor:CreateTexture(nil, "ARTWORK")
+	lookAtlas(lit, "glues-characterselect-tophud-selected-middle", false, 1, 0.82, 0, 0.12)
+	editor.tabLit = lit
+	local mark = editor:CreateTexture(nil, "OVERLAY")
+	mark:SetHeight(3)
+	if not lookAtlas(mark, "glues-characterselect-tophud-selected-line-middle") then
+		mark:SetColorTexture(LOOK.checked[1], LOOK.checked[2], LOOK.checked[3], 1)
+	end
+	editor.tabMark = mark
+	-- ConsolePort's header line under the tabs.
+	local line = editor:CreateTexture(nil, "ARTWORK")
+	line:SetHeight(3)
+	line:SetPoint("TOPLEFT", editor, "TOPLEFT", 16, -(Layout.EDITOR_TAB_Y + Layout.EDITOR_TAB_H + 4))
+	line:SetPoint("TOPRIGHT", editor, "TOPRIGHT", -16, -(Layout.EDITOR_TAB_Y + Layout.EDITOR_TAB_H + 4))
+	lookAtlas(line, "perks-divider", false, 0.6, 0.6, 0.65, 0.5)
 	local step = Layout.EDITOR_BUTTON_W + 8
-	editor.undo = editorButton("ForeverTouchEditorUndo", "Deshacer", -step, function()
+	editor.undo = editorButton("ForeverTouchEditorUndo", L.BUTTON_UNDO, -step, function()
 		if InCombatLockdown() then return end
 		local fn = table.remove(undo)
-		if not fn then say("no hay nada que deshacer.") return end
+		if not fn then say(L.NOTHING_TO_UNDO) return end
 		fn()
 	end)
-	editor.reset = editorButton("ForeverTouchEditorReset", "Restablecer", 0, function()
+	editor.reset = editorButton("ForeverTouchEditorReset", L.BUTTON_RESET, 0, function()
 		if not InCombatLockdown() then resetPositions() end
 	end)
 	-- Like Bartender4: a move is saved in the settings table at once (db), and the game writes
 	-- that table to disk on logout, exit through the game menu or /reload. No reload here.
-	editor.done = editorButton("ForeverTouchEditorDone", "Listo", step, function() closeEditor() end)
+	editor.done = editorButton("ForeverTouchEditorDone", L.BUTTON_DONE, step, function() closeEditor() end)
+	buildOptionRows()
 	editor:Hide()
 	for _, entry in ipairs(ringButtons) do makeHandle(entry) end
 	for _, entry in ipairs(utilityButtons) do makeHandle(entry) end
 end
 
-local function openEditor()
-	if InCombatLockdown() then say("no se puede mover en combate.") return end
-	if not db.enabled then say("el addon está desactivado; usa /ft on para mover los botones.") return end
-	if unlocked then return end
+-- Unlocking the spells ---------------------------------------------------------------
+-- The touch version of holding Shift: while the spells are unlocked they can be dragged to another
+-- button or off the ring. It lasts until the player locks them again, the editor opens or combat
+-- starts, and it is not saved. Meanwhile every ring button has a light blue edge.
+do
+	local LOOSE_COLOR = { 0.25, 0.85, 1 }
+	local LOOSE_SIZE = 1.06 -- of the ring; the ring's buttons are only 4 units apart
+	local looseMarks
+
+	-- Round buttons: ConsolePort's lit ring in light blue over the gold one, and once more on top as
+	-- light so it stands out. Square ones: a line on each side.
+	local function looseMark(button)
+		local size, marks = button:GetWidth(), {}
+		if button.ftArt then
+			for i, blend in ipairs({ "BLEND", "ADD" }) do
+				local t = button:CreateTexture(nil, "OVERLAY", nil, 2 + i)
+				ringTexture(t, CP_ART.ringLit, size * LOOSE_SIZE)
+				t:SetDesaturated(true)
+				t:SetBlendMode(blend)
+				t:SetVertexColor(unpack(LOOSE_COLOR))
+				marks[i] = t
+			end
+		else
+			for i, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+				local t = button:CreateTexture(nil, "OVERLAY", nil, 3)
+				t:SetColorTexture(unpack(LOOSE_COLOR))
+				t:SetPoint(side, button, side, 0, 0)
+				if i <= 2 then t:SetSize(size, 3) else t:SetSize(3, size) end
+				marks[i] = t
+			end
+		end
+		return marks
+	end
+
+	function Spells.SetLoose(loose)
+		Spells.loose = loose
+		Spells.Apply()
+		if loose and not looseMarks then
+			looseMarks = {}
+			for _, b in ipairs(actions.buttons) do
+				for _, t in ipairs(looseMark(b)) do looseMarks[#looseMarks + 1] = t end
+			end
+		end
+		for _, t in ipairs(looseMarks or {}) do t:SetShown(loose) end
+	end
+
+	-- Ends the unlock, if there is one, and says so.
+	function Spells.Lock(message)
+		if not Spells.loose then return end
+		Spells.SetLoose(false)
+		say(message)
+	end
+
+	function Spells.Toggle()
+		if not built then say(L.LOADING) return end
+		if Spells.loose then return Spells.Lock(L.SPELLS_LOCKED) end
+		if InCombatLockdown() then say(L.SPELLS_NO_COMBAT) return end
+		if not db.enabled then say(L.SPELLS_OFF) return end
+		if unlocked then say(L.SPELLS_EDITOR) return end
+		if not db.lockSpells then say(L.SPELLS_ALWAYS) return end
+		Spells.SetLoose(true)
+		say(L.SPELLS_LOOSE)
+	end
+end
+
+local function openEditor(tab)
+	if InCombatLockdown() then say(L.NO_EDIT_IN_COMBAT) return end
+	if not db.enabled then say(L.EDITOR_OFF) return end
+	if unlocked then
+		if tab then selectTab(tab) end
+		return
+	end
+	Spells.Lock(L.SPELLS_LOCKED)
 	unlocked = true
+	hideTip()
 	undo = {}
 	sizeHandles()
-	for _, m in ipairs(movers) do
-		if m.placeTab then m.placeTab() end
-		m:Show()
-	end
-	for _, h in ipairs(handles) do h:Show() end
 	editor:Show()
-	say("arrastra los botones o los recuadros verdes; toca Listo al terminar.")
+	selectTab(tab or "mover")
+	if editorTab == "mover" then say(L.EDITOR_HINT) end
 end
 
 -- cancel: combat started. The move in progress goes back; finished moves stay.
@@ -1476,14 +2091,14 @@ function closeEditor(cancel)
 	editor:Hide()
 	undo = {}
 	if cancel then
-		say("editor cerrado por el combate; lo que ya moviste se queda.")
+		say(L.EDITOR_COMBAT)
 	else
-		say("listo. El juego guarda las posiciones al salir desde su menú, al cerrar sesión o con /reload; si lo cierras desde el launcher, se pierden.")
+		say(L.EDITOR_DONE)
 	end
 end
 
 local function toggleEditor()
-	if not built then say("todavía cargando, prueba en unos segundos.") return end
+	if not built then say(L.LOADING) return end
 	if unlocked then closeEditor() else openEditor() end
 end
 
@@ -1495,7 +2110,8 @@ end
 -- Minimap button -----------------------------------------------------------------
 -- Own code (no LibDBIcon): a round button on the minimap's edge, like the ones Bartender4 and
 -- other addons put there. A tap opens the editor; a drag slides it around the edge and the angle
--- is saved. /ft minimapa hides or shows it.
+-- is saved; holding it for Layout.HOLD_TIME unlocks or locks the ring's spells. /ft minimapa hides
+-- or shows it.
 local minimapButton
 
 local function placeMinimapButton()
@@ -1506,13 +2122,71 @@ local function placeMinimapButton()
 	minimapButton:SetShown(not db.minimap.hide)
 end
 
-local function onMinimapDrag(self)
-	local cx, cy = GetCursorPosition()
-	local s = Minimap:GetEffectiveScale()
-	local mx, my = Minimap:GetCenter()
-	if not mx then return end
-	db.minimap.angle = Layout.AngleFrom(cx / s - mx, cy / s - my)
-	placeMinimapButton()
+-- One touch does one thing: whatever comes first (the hold, a drag or a click) takes it, and the rest
+-- of the same touch does nothing. A right click counts as a hold, because MaliBridge can send a
+-- still finger as one: right button down and up after 0.3 s, and no left button at all
+-- (DirectTouchHold.kt and TouchGestureConfig.kt in the user's DroidDeck fork).
+local function minimapTouch(b)
+	local touch -- the left button's press: { start, taken, lifted }
+	local sliding = false
+
+	local function takeTouch()
+		-- The click comes right after the finger lifts; later than that it is another touch.
+		if touch and touch.lifted and GetTime() - touch.lifted > Layout.TOUCH_END then touch = nil end
+		if touch and touch.taken then return false end
+		if touch then touch.taken = true end
+		return true
+	end
+
+	-- Measured with the game's clock and not by adding up frames: after a long frame the first one
+	-- would count time from before the finger came down.
+	local function onHold(self)
+		if GetTime() - touch.start < Layout.HOLD_TIME then return end
+		self:SetScript("OnUpdate", nil)
+		if takeTouch() then Spells.Toggle() end
+	end
+
+	local function onDrag()
+		local cx, cy = GetCursorPosition()
+		local s = Minimap:GetEffectiveScale()
+		local mx, my = Minimap:GetCenter()
+		if not mx then return end
+		db.minimap.angle = Layout.AngleFrom(cx / s - mx, cy / s - my)
+		placeMinimapButton()
+	end
+
+	b:SetScript("OnMouseDown", function(self, button)
+		if button ~= "LeftButton" then return end
+		touch = { start = GetTime() }
+		self:SetScript("OnUpdate", onHold)
+	end)
+	b:SetScript("OnMouseUp", function(self, button)
+		if button ~= "LeftButton" or not touch then return end
+		touch.lifted = GetTime()
+		if not sliding then self:SetScript("OnUpdate", nil) end
+	end)
+	b:SetScript("OnClick", function(_, button)
+		if not takeTouch() then return end
+		if button == "RightButton" then Spells.Toggle() else toggleEditor() end
+	end)
+	b:SetScript("OnDragStart", function(self)
+		if not takeTouch() then return end -- the finger moved after a hold: the button stays
+		sliding = true
+		self:SetScript("OnUpdate", onDrag)
+	end)
+	b:SetScript("OnDragStop", function(self)
+		if not sliding then return end
+		sliding = false
+		if touch then touch.lifted = GetTime() end
+		self:SetScript("OnUpdate", nil)
+		onDrag()
+		db.minimap.angle = math.floor(db.minimap.angle + 0.5) % 360
+		placeMinimapButton()
+	end)
+	b:SetScript("OnHide", function(self)
+		touch, sliding = nil, false
+		self:SetScript("OnUpdate", nil)
+	end)
 end
 
 local function buildMinimapButton()
@@ -1544,19 +2218,53 @@ local function buildMinimapButton()
 	border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
 	b:SetHighlightTexture(CIRCLE)
 	b:GetHighlightTexture():SetVertexColor(1, 0.85, 0.4, 0.3)
-	b:SetScript("OnClick", function() toggleEditor() end)
-	b:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", onMinimapDrag) end)
-	b:SetScript("OnDragStop", function(self)
-		self:SetScript("OnUpdate", nil)
-		onMinimapDrag(self)
-		db.minimap.angle = math.floor(db.minimap.angle + 0.5) % 360
-		placeMinimapButton()
-	end)
+	minimapTouch(b)
 	minimapButton = b
 	placeMinimapButton()
 end
 
 -- Setup ------------------------------------------------------------------------
+
+-- The 12 ring buttons show their spell or item (LibActionButton's SetTooltip, nothing for an empty
+-- slot); target, bags and map show their name. The game menu button keeps Blizzard's own tooltip,
+-- which hides after the same time.
+local function buildTooltips()
+	tipOwner = CreateFrame("Frame", "ForeverTouchTipOwner", UIParent)
+	tipOwner:SetSize(1, 1)
+	tipOwner:SetPoint("BOTTOMLEFT")
+	for _, entry in ipairs(ringButtons) do
+		local b = entry.button
+		local fill
+		if entry.key == "target" then
+			fill = function() GameTooltip:SetText(L.TIP_TARGET); return true end
+		else
+			fill = function()
+				if not (b.HasAction and b:HasAction()) then return false end
+				b:SetTooltip()
+				return true
+			end
+		end
+		b:HookScript("OnEnter", function() showTip(actions, fill) end)
+		b:HookScript("OnLeave", hideTip)
+	end
+	local names = { bags = L.TIP_BAGS, map = L.TIP_MAP }
+	for _, entry in ipairs(utilityButtons) do
+		local text = names[entry.key]
+		if text then
+			entry.button:HookScript("OnEnter", function()
+				showTip(utility, function() GameTooltip:SetText(text); return true end)
+			end)
+			entry.button:HookScript("OnLeave", hideTip)
+		end
+	end
+	local mmb = _G.MainMenuMicroButton
+	if mmb and menuSlot and mmb:GetParent() == menuSlot then
+		mmb:HookScript("OnEnter", function(self)
+			if not tooltipFree() or GameTooltip:GetOwner() ~= self then return end
+			if tipAllowed() then watchTip(self) else GameTooltip:Hide() end
+		end)
+	end
+end
 
 local function build()
 	if built then return end
@@ -1564,29 +2272,22 @@ local function build()
 	buildActions()
 	buildUtility()
 	buildToolbar()
-	makeMover(actions, "actions", "Botones")
-	makeMover(utility, "utility", "Menú", true)
-	makeMover(toolbar, "toolbar", "Menú y bolsas")
+	makeMover(actions, "actions", L.MOVER_RING)
+	makeMover(utility, "utility", L.MOVER_ROW, true)
+	makeMover(toolbar, "toolbar", L.MOVER_TOOLBAR)
 	buildEditor()
 	buildMinimapButton()
+	buildTooltips()
 	applyHud()
 	applyLayout()
 	applyVisibility()
 	applyBindings()
+	ns.Bags.Start(db) -- every bag in one window (Bags.lua)
+	ns.Chat.Start(db) -- the chat's look (Chat.lua)
 end
 
-local HELP = {
-	"|cffffff00/ft on|r o |cffffff00/ft off|r: mostrar u ocultar los botones táctiles (off recarga la interfaz y devuelve las barras de Blizzard).",
-	"Abajo: toca la barra de experiencia (la barrita dorada al nivel máximo) para ver el menú y las bolsas; se esconden un segundo después de tocar fuera.",
-	"|cffffff00/ft mover|r (o el botón redondo de ForeverTouch en el minimapa, o su entrada en el botón de AddOns): abre el editor para arrastrar cada botón; |cffffff00/ft fijar|r lo cierra.",
-	"|cffffff00/ft minimapa|r: oculta o muestra el botón del minimapa (se arrastra por el borde para cambiarlo de sitio).",
-	"|cffffff00/ft escala 1.2|r: tamaño (%.1f a %.1f).",
-	"|cffffff00/ft camara girar|r, |cffffff00orbitar|r u |cffffff00off|r: qué hace el stick de cámara.",
-	"|cffffff00/ft velocidad 1.5|r: velocidad de la cámara.",
-	"|cffffff00/ft redondo on|r u |cffffff00off|r: botones redondos o cuadrados (con /reload).",
-	"|cffffff00/ft efectos|r: muestra u oculta el brillo de proc en todos los botones, para verlo sin esperar un proc.",
-	"|cffffff00/ft reset|r: volver a la posición y el tamaño de fábrica.",
-}
+local HELP = {}
+for i, key in ipairs(ns.Locale.HELP) do HELP[i] = L[key] end
 
 -- After combat: run the deferred changes in a fixed order. Each step runs on its own, so an
 -- error in one is reported and the others still run.
@@ -1595,7 +2296,7 @@ local PENDING_ORDER = { "build", "hud", "layout", "visibility", "bindings", "but
 local function runStep(key, fn)
 	local ok, err = pcall(fn)
 	if not ok then
-		say("error al aplicar " .. key .. ": " .. tostring(err))
+		say(L.STEP_ERROR:format(key, tostring(err)))
 		local handler = geterrorhandler and geterrorhandler()
 		if handler then handler(err) end
 	end
@@ -1610,82 +2311,148 @@ local function runPending()
 	for key, fn in pairs(todo) do runStep(key, fn) end
 end
 
--- CVAR_UPDATE fires for every setting; only "Lock Action Bars" matters here. Older clients send
--- the option's text key instead of the CVar name.
-local LOCK_CVARS = { lockActionBars = true, LOCK_ACTIONBAR_TEXT = true }
-
-local effectsShown = false -- /ft efectos
-
 local CAMERA_WORDS = { girar = "turn", turn = "turn", orbitar = "orbit", orbit = "orbit", off = "off", no = "off" }
-local CAMERA_NAMES = { turn = "girar", orbit = "orbitar", off = "off" }
+local CAMERA_NAMES = { turn = L.CAMERA_TURN, orbit = L.CAMERA_ORBIT, off = "off" } -- off is also the command word
+
+-- Setters shared by /ft and the editor's Opciones and Avanzado tabs. Each one saves the setting,
+-- applies it and refreshes the window's rows; /ft adds its chat message.
+function Options.setScale(v)
+	db.scale = Layout.Clamp(v, Layout.SCALE_MIN, Layout.SCALE_MAX)
+	applyLayout()
+	if unlocked then sizeHandles() end
+	refreshOptions()
+end
+
+function Options.setCamera(mode)
+	db.camera = mode
+	applyBindings()
+	refreshOptions()
+end
+
+function Options.setTooltips(mode)
+	db.tooltips = mode
+	refreshOptions()
+end
+
+function Options.setLockSpells(on)
+	db.lockSpells = on and true or false
+	Spells.Apply()
+	refreshOptions()
+end
+
+function Options.setSpeed(v)
+	db.cameraSpeed = Layout.Clamp(v, Layout.SPEED_MIN, Layout.SPEED_MAX)
+	refreshOptions()
+end
+
+function Options.setRound(on)
+	db.round = on and true or false
+	refreshOptions()
+	say(L.RELOAD_TO_APPLY)
+end
+
+function Options.setMinimapHidden(hide)
+	db.minimap.hide = hide and true or false
+	placeMinimapButton()
+	refreshOptions()
+end
+
+-- A way to see the round proc glow and the press in game without waiting for a proc. Returns the
+-- number of round buttons it changed (0: the buttons are square).
+function Options.setEffects(on)
+	local n = 0
+	for _, b in ipairs(actions.buttons) do
+		local art = b.ftArt
+		if art and art.glow then
+			n = n + 1
+			if on then showGlow(art); art.press:Play() else hideGlow(art) end
+		end
+	end
+	effectsShown = n > 0 and on or false
+	refreshOptions()
+	if n == 0 then say(L.NOT_ROUND) end
+	return n
+end
+
+function Options.resetAll()
+	local enabled = db.enabled
+	for k in pairs(db) do db[k] = nil end
+	for k, v in pairs(Layout.Normalize(nil)) do db[k] = v end
+	db.enabled = enabled
+	undo = {}
+	outOfCombat("ring", placeRing, true)
+	-- The row holds secure buttons (bags, map), so it is protected in combat like the ring.
+	outOfCombat("utility", placeUtility, true)
+	placeMinimapButton()
+	applyLayout(); applyBindings()
+	Spells.SetLoose(false)
+	ns.Bags.Sync(); ns.Bags.Refresh()
+	ns.Chat.Refresh()
+	if unlocked then sizeHandles() end
+	refreshOptions()
+	say(L.RESET_DONE)
+end
+
+function Options.setEnabled(on)
+	db.enabled = on and true or false
+	if not db.enabled then Spells.Lock(L.SPELLS_LOCKED) end
+	if not db.enabled and hudApplied then
+		-- Blizzard's bars, experience bar, micro menu and bags only go back to normal with a reload.
+		say(L.OFF_RELOAD)
+		ReloadUI()
+		return
+	end
+	if db.enabled then outOfCombat("hud", applyHud) else closeEditor() end
+	applyVisibility(); applyBindings()
+	ns.Bags.Sync()
+	ns.Chat.Refresh()
+	say(db.enabled and L.ON or L.OFF)
+end
 
 local function slash(msg)
 	local cmd, arg = Layout.ParseSlash(msg)
-	if not built then say("todavía cargando, prueba en unos segundos."); return end
+	if not built then say(L.LOADING); return end
 	if cmd == "on" or cmd == "off" then
-		db.enabled = (cmd == "on")
-		if not db.enabled and hudApplied then
-			-- Blizzard's bars, experience bar, micro menu and bags only go back to normal with a reload.
-			say("desactivado; recargando la interfaz para devolver las barras de Blizzard.")
-			ReloadUI()
-			return
-		end
-		if db.enabled then outOfCombat("hud", applyHud) else closeEditor() end
-		applyVisibility(); applyBindings()
-		say(db.enabled and "activado." or "desactivado.")
+		Options.setEnabled(cmd == "on")
 	elseif cmd == "unlock" then
 		openEditor()
 	elseif cmd == "lock" then
 		closeEditor()
+	elseif cmd == "options" then
+		openEditor("options")
 	elseif cmd == "scale" then
 		local v = Layout.ParseNumber(arg)
-		if not v then say(("escala actual %.2f."):format(db.scale)); return end
-		db.scale = Layout.Clamp(v, Layout.SCALE_MIN, Layout.SCALE_MAX)
-		applyLayout()
-		if unlocked then sizeHandles() end
-		say(("escala %.2f."):format(db.scale))
+		if not v then say(L.SCALE_NOW:format(db.scale)); return end
+		Options.setScale(v)
+		say(L.SCALE_SET:format(db.scale))
 	elseif cmd == "camera" then
 		local mode = CAMERA_WORDS[arg]
-		if not mode then say("modo de cámara: " .. CAMERA_NAMES[db.camera] .. " (usa girar, orbitar u off)."); return end
-		db.camera = mode
-		applyBindings()
-		say("cámara: " .. arg .. ".")
+		if not mode then say(L.CAMERA_MODE:format(CAMERA_NAMES[db.camera])); return end
+		Options.setCamera(mode)
+		say(L.CAMERA_SET:format(arg))
 	elseif cmd == "speed" then
 		local v = Layout.ParseNumber(arg)
-		if not v then say(("velocidad actual %.1f."):format(db.cameraSpeed)); return end
-		db.cameraSpeed = Layout.Clamp(v, Layout.SPEED_MIN, Layout.SPEED_MAX)
-		say(("velocidad de cámara %.1f."):format(db.cameraSpeed))
+		if not v then say(L.SPEED_NOW:format(db.cameraSpeed)); return end
+		Options.setSpeed(v)
+		say(L.SPEED_SET:format(db.cameraSpeed))
 	elseif cmd == "round" then
-		db.round = not (arg == "off" or arg == "no")
-		say("escribe /reload para aplicarlo.")
+		Options.setRound(not (arg == "off" or arg == "no"))
 	elseif cmd == "effects" then
-		-- A way to see the round proc glow and the press in game without waiting for a proc.
-		effectsShown = not effectsShown
-		local n = 0
-		for _, b in ipairs(actions.buttons) do
-			local art = b.ftArt
-			if art and art.glow then
-				n = n + 1
-				if effectsShown then showGlow(art); art.press:Play() else hideGlow(art) end
-			end
-		end
-		if n == 0 then say("los botones no son redondos (/ft redondo on y /reload).") return end
-		say(effectsShown and "brillo de proc encendido en los botones; /ft efectos otra vez lo apaga."
-			or "brillo de prueba apagado.")
+		if Options.setEffects(not effectsShown) == 0 then return end
+		say(effectsShown and L.EFFECTS_ON or L.EFFECTS_OFF)
+	elseif cmd == "report" then
+		ns.Report.Print(say)
 	elseif cmd == "minimap" then
-		db.minimap.hide = not db.minimap.hide
-		placeMinimapButton()
-		say(db.minimap.hide and "botón del minimapa oculto; /ft minimapa lo vuelve a mostrar." or "botón del minimapa visible.")
+		Options.setMinimapHidden(not db.minimap.hide)
+		say(db.minimap.hide and L.MINIMAP_HIDDEN or L.MINIMAP_SHOWN)
+	elseif cmd == "spells" then
+		Spells.Toggle()
+	elseif cmd == "bags" then
+		ns.Bags.Slash(arg)
+	elseif cmd == "chat" then
+		ns.Chat.Slash(arg)
 	elseif cmd == "reset" then
-		local enabled = db.enabled
-		for k in pairs(db) do db[k] = nil end
-		for k, v in pairs(Layout.Normalize(nil)) do db[k] = v end
-		db.enabled = enabled
-		outOfCombat("ring", placeRing, true)
-		placeUtility()
-		placeMinimapButton()
-		applyLayout(); applyBindings()
-		say("valores de fábrica restaurados.")
+		Options.resetAll()
 	else
 		for i, line in ipairs(HELP) do
 			say(line:find("%.1f", 1, true) and line:format(Layout.SCALE_MIN, Layout.SCALE_MAX) or line)
@@ -1701,22 +2468,23 @@ FT:RegisterEvent("ADDON_LOADED")
 FT:RegisterEvent("PLAYER_LOGIN")
 FT:RegisterEvent("PLAYER_REGEN_ENABLED")
 FT:RegisterEvent("PLAYER_REGEN_DISABLED")
-FT:RegisterEvent("CVAR_UPDATE")
 FT:SetScript("OnEvent", function(_, event, arg1)
 	if event == "ADDON_LOADED" and arg1 == ADDON then
 		ForeverTouchDB = Layout.Normalize(ForeverTouchDB)
 		db = ForeverTouchDB
+		ns.Report.Start()
 	elseif event == "PLAYER_LOGIN" then
 		outOfCombat("build", build)
 		local loaded = C_AddOns and C_AddOns.IsAddOnLoaded
 		if loaded and (loaded("WoWImito") or loaded("ImitoTouchUI")) then
-			say("los addons de WoW Imito también están activos y dibujan sus propios botones; desactívalos en la lista de AddOns para usar ForeverTouch.")
+			say(L.IMITO)
 		end
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		if unlocked then closeEditor(true) end
+		-- The game blocks changes to secure buttons right after this event, not during it.
+		Spells.Lock(L.SPELLS_COMBAT)
+		if db.tooltips ~= "always" then hideTip() end
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		runPending()
-	elseif event == "CVAR_UPDATE" and built and LOCK_CVARS[arg1] then
-		updateButtonLock()
 	end
 end)
