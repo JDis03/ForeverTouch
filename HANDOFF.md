@@ -4,12 +4,19 @@ The project's memory (decisions, learnings, todos) lives in a local memory serve
 in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
 `feature_list.json` and `progress.md`.
 
-## State (2026-12-24)
+## State (2026-12-29)
+
+- **Start new work from `claude/tecla-interactuar`**, not from `main`: `main` lacks everything since PR #12. That
+  branch holds the whole stack, in this order: #13, #14, #16-#21, `claude/project-thread-8jvfp4` (spell lock),
+  `claude/project-thread-1316nz` (map in combat), `claude/llavero-y-otros-pjs` (keyring, other characters), and the
+  hand button's key. Only #15 stands apart.
+- Nothing after PR #12 is confirmed in game. The user's test decides what is merged, and only he says when.
 
 - PRs #1–#12 are merged. #13, #14, #16, #17, #18, #19, #20 and #21 are open and stacked in that
   order; #15 (releases) stands apart. All were reviewed with no blockers left and wait for the
   user's in-game test. Merge #15 last and only when the user says so: it publishes v0.2.0.
-- The phone runs a test copy with all of them (`0.2.0-dev.202612250119`), not `main`.
+- The phone runs a test copy, not `main`: `0.2.0-dev.202612260443` (that whole stack plus #15), with `Core.lua` and
+  `Layout.lua` of `claude/tecla-interactuar` copied over it on 2026-12-28.
 - The user's game client is English (`textLocale "enUS"` in Config.wtf), though they write Spanish.
   They want the addon in English too (2026-12-23), so #14 needs no language setting.
 - Once there is a release, the Forever Plus launcher installs the addon where it is missing and
@@ -25,31 +32,89 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   controller) needs a full-screen screenshot with the controls visible. F3 (DroidDeck .icp) is
   pending.
 
-### Next: lock the spells on the ring, with a touch shortcut (new branch on top of #21)
+### The hand button of Nexus's controls (branch claude/tecla-interactuar)
+
+Nexus's "WoW touch" on-screen controls (JDis03/DroidDeck, branch `agy/controles-wow`) have a hand button that sends `F`.
+It did nothing in game, and the user wants it to work with no setup, for him and for the people he shares it with.
+
+- While ForeverTouch is on, `applyBindings` (Core.lua) overrides `F` with `INTERACTTARGET` and `enableInteract` sets the
+  game's `SoftTargetInteract` to 3, the value of Blizzard's "Enable Interact Key" option, so no target is needed.
+- `F` stays the player's when it holds an ability, macro, item or addon button (`Layout.InteractTakes`).
+- It is the only game setting ForeverTouch writes; a test checks that.
+- Phone test: stand by an NPC and then by a corpse with loot, select nothing, tap the hand. Not seen in game yet.
+
+### Keyring, reagent bag and other characters' items (branch claude/llavero-y-otros-pjs, no PR)
+
+On top of claude/project-thread-1316nz (5390dba), so installing it tests everything except #15. Not seen
+in game. New file and new saved file: the game has to be closed and started again, /reload is not enough.
+
+- Phone test: open the bags with the row of bags on. The keyring is the last button; its slots come after
+  the bags once it holds a key. Tap it to hide and show them. Take a key out and put it back, use a
+  reagent, also in combat. Then open a merchant: no small reagent window should show beside ours.
+- Enter with another character and leave from the game's menu; go back to the first one, open the bags,
+  tap the portrait and then the character. Its bank shows after opening it once with it.
+- Worth looking at: `/ft report` with "blocked" at 0 afterwards, and whether the item buttons of the last
+  bags look the same as the others.
+
+### The map does not open in combat (fixed in branch claude/project-thread-1316nz, no PR)
+
+User report, 2026-12-25: opening the map in combat shows "Interface action failed because of an AddOn"
+and the map does not open. Line numbers are from Blizzard's 1.60.1.71619 source.
+
+- Where it is: claude/project-thread-1316nz holds the whole stack (#13, #14, #16-#21), the spell lock
+  and main, plus the fix, so installing it tests everything except #15. The fix was made on #16's head
+  (f9e8393) and merged up one PR at a time: 0f7281d (#17), 4ddad84 (#18), 887c880 (#19), 3ac5587 (#20),
+  d08f13f (#21), 9d3e146 (spell lock). The PR branches themselves do not have it yet: each can move
+  forward to its commit once the user says so, and must before #16 is merged.
+- Certain, from the source: `ShowUIPanel` and `HideUIPanel` ask `CheckProtectedFunctionsAllowed`
+  (UIParentPanelManager.lua:853-861, called at 886 and 920). In combat it turns away a call from addon
+  code, prints that message and returns. The map button before #16 called `ToggleWorldMap()` from our
+  code, so it failed like that every time.
+- #16's secure click passes that check, on Blizzard's own files too. Not seen in game.
+- Not known: which build the report comes from. The copy with #16 was on the phone before the session
+  of the report, but the message is printed once per session and names no button.
+- A real fault in #16, fixed: MaliBridge sends a finger that stays still for 0.3 s as a right click
+  only. Blizzard's zone text button registers no clicks of its own (left only by default), so a slow
+  tap may have done nothing. `secureClick` now passes a right click on as a left one ("*helpbutton2";
+  "unit" is there because the game reads that attribute only with a unit).
+- That refusal fires no event and is not in taint.log, so a clean taint.log proves nothing here.
+  `Report.lua` notices it, together with ADDON_ACTION_BLOCKED and ADDON_ACTION_FORBIDDEN for this
+  addon, and counts what each press of the map button in combat did. `/ft report` (`informe`) prints
+  it; `ForeverTouchReport` in the character's SavedVariables file has the stacks once the game is closed
+  from its menu.
+- Phone test: start the game again, tap the map in combat with a quick tap and with a slow one, and close
+  it the same way. Fixed means that it opens and closes each time and `/ft report` shows "did nothing 0"
+  with this build's version. If not, read `ForeverTouchReport`.
+- ConsolePort opens the map with the game's own key binding (TOGGLEWORLDMAP), so it never meets this.
+  Its override of the map pins' `SetPassThroughButtons` is for its own cursor, which runs the pins'
+  scripts from addon code. ForeverTouch does not do that, so it was not copied.
+
+### Lock the spells on the ring, with a touch shortcut (branch claude/project-thread-8jvfp4, on top of #21, no PR yet)
 
 User request, 2026-12-24: "falta el bloqueo de los anillos y el atajo para poder mover como
 bartender", then "hablo de los poderes": the spells, not the places of the buttons (those only move
-with the editor open). Bartender4 calls it Button Lock: locked spells stay on their buttons, and
-holding Shift lets you drag them.
+with the editor open). Written and tested offline, not seen in game. It waits for the phone test of
+the open PRs before it gets its own PR.
 
-- Today: `updateButtonLock` (Core.lua) only copies the game's `lockActionBars` option into
-  LibActionButton's `buttonlock` attribute. There is no setting of our own, and Shift (the
-  PICKUPACTION modifier) is not practical on a phone.
-- Setting: a "Lock spells" row in Options, saved and checked in `Layout.Normalize`, on by default,
-  with texts in both languages. It decides `buttonlock` in place of the game's option; do not write
-  that option. Shift must keep working while locked, as in Bartender4.
-- Touch shortcut: holding ForeverTouch's minimap button for about 1 second unlocks the spells, and
-  holding it again locks them. A right click does the same, in case the launcher turns a long
-  touch into one; a long touch must toggle only once. A short tap still opens the editor, a hold
-  must not open it too, and a drag along the edge must not toggle. Also add `/ft spells`.
-- The unlock is temporary and not saved. While it lasts, show it clearly on the ring (for example a
-  coloured edge on each button) and say it in chat. It ends when combat starts: set the attribute in
-  PLAYER_REGEN_DISABLED, before the lockdown. No unlocking in combat, and none with the editor open.
-- Locking only stops taking spells off. Dropping a spell from the spellbook on a button still works
-  (LibActionButton's OnReceiveDrag does not check `buttonlock`). Do not change the library.
-- While unlocked a tap still casts, on release (LibActionButton's `unlockedpreventdrag`).
-- Tests: default and saved value; the game's option no longer changes it; hold, right click, short
-  tap and edge drag; auto-lock when combat starts; no protected call in combat; `/ft reset`.
+- Setting: "Lock spells" in Options (`db.lockSpells`, on by default). It decides LibActionButton's
+  `buttonlock` in place of the game's "Lock Action Bars", which ForeverTouch no longer reads
+  (`Spells.Apply`, Core.lua). Shift still takes a locked spell off.
+- Shortcut: hold ForeverTouch's minimap button for 1 second (`Layout.HOLD_TIME`), right-click it or
+  type `/ft spells`. The same locks them again, and so do the editor, `/ft reset`, `/ft off` and
+  combat (PLAYER_REGEN_DISABLED, before the lockdown). Never saved. The 12 buttons show a light blue
+  edge meanwhile.
+- One touch does one thing (`minimapTouch`): the hold, a drag or a click takes it, and the rest of
+  that touch does nothing, up to 0.3 s after the finger lifts.
+- MaliBridge's long touch: with its settings as they come, a finger that stays still for 0.3 s
+  reaches the game as a right click only, with no left button (`DirectTouchHold.kt`,
+  `TouchGestureConfig.kt`, `GesturePrefs.kt`). So on the phone the shortcut may take 0.3 s and not 1,
+  and a slow tap on the minimap button unlocks the spells instead of opening the editor. On the ring,
+  a finger that rests before it moves sends that right click and starts no drag.
+- `unlockedpreventdrag` was not set anywhere: without it, Blizzard's 1.60.1 click code and the
+  library's cast on press while unlocked when the game's key-down option is on. ForeverTouch now sets it on each
+  ring button, as Bartender4 does (ActionBar.lua:133), so an unlocked tap casts on release.
+- Core.lua is close to Lua's limit of 200 local variables in one file (2 free at its end). Put new
+  code in a table or a file of its own, as Bags.lua and Chat.lua do.
 
 ### Earlier
 
@@ -88,13 +153,48 @@ holding Shift lets you drag them.
 - Placing buttons is done in ForeverTouch's own editor window, like ConsolePort's layout editor
   (user, 2026-12-22: "hay que crear interfaz como console port"). It opens from Blizzard's AddOn
   button by the minimap through the .toc (AddonCompartmentFunc), not LibDBIcon and not
-  AddonCompartmentFrame:RegisterAddon, which writes into Blizzard's table. Bag windows are left to
-  Bagnon (user's choice); the addon does not move them.
+  AddonCompartmentFrame:RegisterAddon, which writes into Blizzard's table.
+- The addon has its own bag window (user, 2026-12-24: "los bags deven ser como bagnon"; read as part
+  of ForeverTouch, not yet confirmed by the user). It replaces the 2026-12-22 choice of leaving the
+  bags to Bagnon. `ForeverTouch/Bags.lua` lays out Blizzard's combined window
+  (ContainerFrameCombinedBags) again instead of building a window with new buttons as Bagnon does:
+  Blizzard's item buttons keep using, equipping, selling and mailing items from Blizzard's code, and
+  every way of opening the bags works without replacing it. Bagnon needs its own item buttons,
+  cooldowns and hooks that read the call stack for that. ConsolePort also keeps Blizzard's window.
+  - Rules in that file (a test checks them): write no field on a Blizzard frame, call no Blizzard
+    Lua function that writes, never show or hide the window from addon code. Hooks run after
+    Blizzard's own layout.
+  - It turns the game's `combinedBags` setting on once and gives the old value back with `/ft bags`
+    or `/ft off`. That change runs Blizzard's code from ours, so the first session after installing
+    needs one `/reload`; not seen in game, only a precaution.
+  - `ForeverTouchBags` needs nothing from it: its secure click on MainMenuBarBackpackButton calls
+    ToggleBag(0), which with combined bags is the whole window.
+  - The reagent bag (5) and the keyring (`KEYRING_CONTAINER`, -1 on Forever; saved as "keys" because
+    the number changes) are not in Blizzard's combined window with touch. Their slots are our own
+    `ItemButton`s from ContainerFrameItemButtonTemplate, inside a frame with the bag's number, as
+    Bagnon does for every bag: the template's click reads bag and slot from there and runs Blizzard's
+    code, so no field is written on them (`Bags.PaintSlot` only calls their textures).
+  - Blizzard still opens its small windows for those two bags (at a merchant, with the key that opens
+    every bag). They are moved out of sight, not hidden, while ours shows the bags: hiding one runs
+    Blizzard's list of open bags from addon code. They come back when our window closes, except with a
+    merchant, bank or mail open, whose closing closes them; one left open and unseen would keep the
+    bags from opening at the next merchant (`OpenAllBags` stops if any bag is open).
+  - Left out of what Bagnon has: bank and guild bank windows, item counts in tooltips, filter tabs and
+    rules, skins and colours, its own sorting and locked slots.
+- Other characters' items (user, 2026-12-25: "para el addon falta agregar y lo que tienen los otros
+  pjs", with a picture of Bagnon's keyring button). `ForeverTouch/Characters.lua`, a panel of ours over
+  the bag window; none of its buttons is Blizzard's. `ForeverTouchCharacters` is account-wide, keyed by
+  the character's GUID, with name (and surname), class, level, money and three parts (bags, bank, worn),
+  each with the time it was seen.
+  - Left out: how many of an item each character has in every tooltip (it would run our code on every
+    tooltip of the game, chosen for stability), the account's shared bank and the guild bank (not one
+    character's), mail, currencies, and a search inside the copy.
+  - "Reset everything" and the bags' reset do not touch the saved characters.
 - ForeverTouch also has its own round button on the minimap's edge, like Bartender4 (user,
   2026-12-22: "ps obvio debe tener su propio boton"). It is our own code (ForeverTouchMinimapButton,
   Core.lua), not LibDBIcon/LibDataBroker: their licence could not be confirmed. A tap opens or
-  closes the editor, a drag slides it around the edge, db.minimap.angle keeps the place, and
-  /ft minimapa hides or shows it. The AddOn compartment entry and /ft mover stay.
+  closes the editor, holding it unlocks or locks the ring's spells, a drag slides it around the edge,
+  db.minimap.angle keeps the place, and /ft minimapa hides or shows it. The AddOn compartment entry and /ft mover stay.
 - No reload button in the editor (user, 2026-12-23: "Sí, quítalo"). Like Bartender4 (Bar.lua:95-107,
   310-312, AceDB/LibWindow), moves go into ForeverTouchDB at once; the game writes it on logout,
   exit through its menu or /reload, and closing from the launcher loses it for any addon. Forever
@@ -102,6 +202,55 @@ holding Shift lets you drag them.
 - Bags, map and game menu move one by one in the editor (user: "podrían ser individual"), saved
   in db.utilityButtons as offsets from their place in the row; the row's tab (outside the grab
   circles, above the row or below it at the top of the screen) still moves all three. The menu handle moves the slot; Blizzard's MainMenuMicroButton follows by SetAllPoints.
+
+- The editor has three tabs (user, 2026-12-23: "vamos con la interfaz y las mejoras"): Mover
+  (drag buttons, as before), Opciones (size, camera stick, camera speed, minimap button) and
+  Avanzado (round buttons, proc glow test, factory settings and turning the addon off, both with a
+  second tap to confirm). Rows follow ConsolePort's settings rows (name left, control right; its
+  Number/Select step with the d-pad, here with 48-wide buttons). The /ft commands and the rows
+  share the Options setters, so they stay in step. Per-button size is left for its own PR.
+
+- Texts follow the client's language (user, 2026-12-23: "que use el idioma del cliente",
+  "tambien los idiomas"): ForeverTouch/Locale.lua holds enUS (base) and esES (also used for esMX),
+  picked by GetLocale(); a missing text falls back to English, then to its key. Core.lua writes no
+  chat line or label itself (a test checks it). New texts go in both tables.
+- Every setting can be changed by touch in the editor window, not only with /ft (user, 2026-12-24:
+  "ve agregando los ajustes a la interface"). Each new feature brings its rows. The bag window's
+  settings are on the editor's Bags tab; it calls the same Bags.Set*/Reset functions as /ft bags and
+  the bag window's gear, and Bags.OnChange refreshes the tab when the window's own buttons change
+  something. Per-bag hiding and the window's place stay in the bag window (tap a bag, drag the title).
+- The editor window looks like ConsolePort's settings windows (user, 2026-12-24: "la interfaz mas
+  bonita como consoleport de referencia"), drawn by our own code with atlases Forever's own
+  interface uses (tabs from the character select bar, ConsolePort's row band, grey square buttons,
+  the gold on/off box); no ConsolePort file was added. A missing atlas falls back to a plain colour.
+  New rows use optionRow/stepperRow/toggleRow/actionRow and get the look for free.
+- The chat looks like Glass Forever (user, 2026-12-24: "Como Glass Forever", then "ps haz q no falle":
+  not failing comes before the look). `ForeverTouch/Chat.lua` dresses Blizzard's chat window instead of
+  replacing it as Glass does. Read in Glass Forever 1.3.3 (4b2271a): its errors on Forever came from
+  replacing or wrapping the game's chat code, not from the look. What it does, and what is done here:
+  - It draws every message again and measures its text; in dungeons the text and its height are hidden
+    from addons (overlapping messages, a queue stuck on one message; its 1.0.11). Here the game draws
+    the text, our bands are anchored to its lines, and a hidden height is replaced by a line's height.
+  - It replaces or wraps the message handlers and adds message filters (its 1.0.11, 1.1.1, 1.1.8). Here:
+    no hook, no filter, no replaced function. New messages are noticed with
+    AddOnDisplayRefreshedCallback, one of the functions Blizzard opens to addons as secure
+    (Blizzard_SharedXML/ScrollingMessageFrame.lua:797-962).
+  - It opens, fills or sends from the writing box (its 1.0.8, 1.1.4, 1.1.7, 1.2.2). Here the box only gets
+    other art and a scale.
+  - It anchors the game's chat to its own frame, and Edit Mode saves that (its 1.1.5). Here our frames
+    are anchored to the chat, never the other way round, and nothing in the game's settings is written.
+  - It opens menus and tooltips from its own code with the controller interface on (its 1.3.1). Here
+    links and menus are Blizzard's, and our frames are not children of the chat window, which that
+    interface walks and measures (Blizzard_GamepadSmartNavigation/Utility.lua).
+  - Any error of ours is caught, passed on to the error handler, and gives the game's look back until
+    the next /reload; the chat goes on. Turning the look off leaves the game's chat as it was.
+  - Left out of Glass's look, because it needs the parts that failed: whisper windows and tabs of its
+    own, emote picker, history kept between sessions, colours and icons inside the text, copy window,
+    hiding the game's side buttons and scroll bar, and the fade at the top edge.
+  - Not confirmed in game: everything about it. Look first at links under the finger's frame, tabs after
+    their size changes, and the writing box at the bottom edge (it grows only as far as the screen lets it).
+  - `WOW_SRC=<exported interface source>/Interface/AddOns lua5.1 tests/test_chat.lua ForeverTouch` runs
+    the chat tests on Blizzard's own message window code. That code is not in this repo; do not add it.
 
 ## Learnings
 
@@ -171,8 +320,8 @@ Medium (`ForeverTouch/Core.lua`, `Layout.lua`):
    on `PLAYER_ENTERING_WORLD`.
 5. Fixed in PR #3: `Layout.ParseNumber` rejects NaN for `/ft escala`
    and `/ft velocidad`.
-6. Fixed in PR #3: only `lockActionBars` (or `LOCK_ACTIONBAR_TEXT` on
-   older clients) refreshes the button lock. Not yet checked which name Forever sends.
+6. Fixed in PR #3, and gone since the "Lock spells" setting: ForeverTouch no longer listens to the
+   game's settings.
 7. Entering combat during a drag hides the movers without `StopMovingOrSizing`.
 8. `StartMoving` can make WoW save its own position (user-placed) besides the addon's saved one.
 9. Fixed in PR #3: the after-combat queue runs in a fixed order and

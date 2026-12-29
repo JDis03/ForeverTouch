@@ -82,3 +82,13 @@
 **Summary**: Reviewed PR #10 (stacked on #9): hides Blizzard bars the ConsolePort-on-Forever way to stop the taint errors. No blockers; noted residual OnHide taint to watch and that purge/hide code closely follows ConsolePort (suggest crediting foxlit/Bartender4). Deployed #10 head (includes #9) to the phone unmerged.
 **Verified**: ./init.sh OK on pull/10/head 850edf0 in a temp worktree (Lua 238/238, files 93/93, deploy 10/10); read diff vs #9 head; compared with ConsolePort aafe828 Mainline.lua and CPAPI.Purge; Forever 1.60.1 source: SetAttributeNoHandler documented, MainStatusTrackingBarContainer is child of StatusTrackingBarManager (StatusTrackingBar.xml:35-41), RangeCheck UnregisterFrame writes; GetFrameMetatable/issecurevariable not in generated docs (guarded). Review posted (issuecomment-7866348575). deploy.sh pushed 24 files; phone Core.lua sha256 matches PR head. Not tested in game.
 **Completed**: none
+---
+## 2026-12-19 10:50 — ForeverTouch
+**Summary**: PR #9 review fix: the shadow is sized in the parent's units (button width × its scale), so the scaled ring buttons (88 and 58 px drawn from a 45 px template) get ConsolePort's full shadow instead of one hidden under them. Comments corrected: the micro button hooks are a safety net (not globals in 1.60.1), and take() leaves any disabled bag slot hidden.
+**Verified**: ./init.sh OK (Lua 230/230, files 93/93, deploy 10/10); the test now compares with width × scale and fails on the old code (ForeverTouchButton1 and 7); buildActions sets the scale before trySkin (Core.lua:518-525). Not tested in game.
+**Completed**: none
+---
+## 2026-12-19 11:45 — ForeverTouch
+**Summary**: New branch claude/barras-como-consoleport (stacked on PR #9): Blizzard's bars hidden as ConsolePort 3.3.20 does on Forever, to stop the taint the phone's taint.log and General.log blamed on ForeverTouch (SetCooldown secret values, Edit Mode errors, blocked ClearTarget). Frame type methods instead of Edit Mode's Hide override, isShownExternal purged, statehidden without handler, buttons out of Blizzard's dispatchers, only StatusTrackingBarManager hidden, gamepad bar hidden in place, Show hooks removed except the gamepad bar's.
+**Verified**: ./init.sh OK (Lua 238/238, files 93/93, deploy 10/10); read ConsolePort_Bar/Controller/Blizzard/Mainline.lua (all 164 lines), Model/Utils.lua:1-45, ConsolePort/Utils/Utils.lua:255-266; Blizzard ActionButton.lua:211-375 and 534-560, ActionBar.lua:280 and 326-336, StatusTrackingManager.lua:222-228, StatusTrackingBar.xml:35-49, GamepadActionBars MainActionBarFrame.lua:187-193. Each new test fails when its fix is taken out. Not tested in game; the cooldown errors' exact line still needs /console taintLog 2.
+**Completed**: none

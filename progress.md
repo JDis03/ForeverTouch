@@ -1,3 +1,13 @@
+## 2026-12-29 06:55 — ForeverTouch
+**Summary**: Updated HANDOFF.md for agents without the memory server (same file on main and claude/tecla-interactuar): new work starts from claude/tecla-interactuar, which holds the whole unmerged stack; added the hand button section and feature F8.
+**Verified**: ./init.sh run on claude/tecla-interactuar and on main after the documentation change. Nothing new tested in game.
+**Completed**: none
+---
+## 2026-12-28 22:44 — ForeverTouch
+**Summary**: Added the interact key for Nexus's hand button on branch claude/tecla-interactuar (pushed, no PR) and copied its two changed Lua files to the main phone. Waiting for the user's in-game test.
+**Verified**: init.sh OK (502+206+119+152+100+10 checks, including new cases for F and SoftTargetInteract); SHA-256 of both files on the phone matches the branch. Not tested in game.
+**Completed**: none
+---
 ## 2026-12-26 01:43 — ForeverTouch
 **Summary**: Reviewed two new branches without PRs: 5390dba (map fix f9e8393 for long touches, /ft report) and ed2daf1 on top of it (keyring, reagent bag, other characters' items). No blockers. ed2daf1 conflicts with #15 only in ForeverTouch.toc. Deployed ed2daf1 + #15 to the phone, unmerged, as 0.2.0-dev.202612260443. Waiting for the user's in-game test. #16 must get f9e8393 before it is merged.
 **Verified**: init.sh OK on 5390dba (also with WOW_SRC = Blizzard 1.60.1 source), on ed2daf1, and on ed2daf1 + main + #15 with the .toc conflict resolved locally (499+206+119+152+100+13+11 checks, with WOW_SRC). User settings through Layout.Normalize: nothing lost; backup ForeverTouch-Xjdx-20261226.lua. Phone: 29 files, SHA-256 equal except the .toc version line. Phone logs: General.log 12/25 19:54-23:15 has 0 [E]; taint.log not written since 12/25 00:36, so nothing is known about blocked actions. Not tested in game.
@@ -134,14 +144,4 @@
 ## 2026-12-22 14:27 — ForeverTouch
 **Summary**: Phone test of PR #10 (includes #9) passed: the SetCooldown/Edit Mode taint errors are gone and nothing was blocked with taintLog on. One unrelated MicroMenuContainer.lua:137 error after /reload, cause posted on PR #10 for a follow-up. #9 and #10 wait for the user's 'fusiona'; #9 conflicts with main only in progress.md.
 **Verified**: adb pull (read-only) of Logs after game exit 12/22 14:26: General.log 1 [E] line, taint.log 128 lines with 8 entries, all BINDING_NAME reads, 0 blocked; earlier 14:05-14:12 session 0 errors; phone Core.lua sha256 6d4ae59027ff = PR #10 head; read Forever 1.60.1 MicroMenuContainer.lua and MainMenuBarMicroButtons.lua; merge-tree of #9 vs main: only progress.md conflicts; ./init.sh OK on main. User reported it works; gear tooltip and looks not confirmed in detail. No code changed.
-**Completed**: none
----
-## 2026-12-19 11:45 — ForeverTouch
-**Summary**: New branch claude/barras-como-consoleport (stacked on PR #9): Blizzard's bars hidden as ConsolePort 3.3.20 does on Forever, to stop the taint the phone's taint.log and General.log blamed on ForeverTouch (SetCooldown secret values, Edit Mode errors, blocked ClearTarget). Frame type methods instead of Edit Mode's Hide override, isShownExternal purged, statehidden without handler, buttons out of Blizzard's dispatchers, only StatusTrackingBarManager hidden, gamepad bar hidden in place, Show hooks removed except the gamepad bar's.
-**Verified**: ./init.sh OK (Lua 238/238, files 93/93, deploy 10/10); read ConsolePort_Bar/Controller/Blizzard/Mainline.lua (all 164 lines), Model/Utils.lua:1-45, ConsolePort/Utils/Utils.lua:255-266; Blizzard ActionButton.lua:211-375 and 534-560, ActionBar.lua:280 and 326-336, StatusTrackingManager.lua:222-228, StatusTrackingBar.xml:35-49, GamepadActionBars MainActionBarFrame.lua:187-193. Each new test fails when its fix is taken out. Not tested in game; the cooldown errors' exact line still needs /console taintLog 2.
-**Completed**: none
----
-## 2026-12-19 10:50 — ForeverTouch
-**Summary**: PR #9 review fix: the shadow is sized in the parent's units (button width × its scale), so the scaled ring buttons (88 and 58 px drawn from a 45 px template) get ConsolePort's full shadow instead of one hidden under them. Comments corrected: the micro button hooks are a safety net (not globals in 1.60.1), and take() leaves any disabled bag slot hidden.
-**Verified**: ./init.sh OK (Lua 230/230, files 93/93, deploy 10/10); the test now compares with width × scale and fails on the old code (ForeverTouchButton1 and 7); buildActions sets the scale before trySkin (Core.lua:518-525). Not tested in game.
 **Completed**: none
