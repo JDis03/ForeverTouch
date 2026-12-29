@@ -464,6 +464,17 @@ calls.clock = 100 -- GetTime: the same value during a frame, as in game
 env.GetTime = function() return calls.clock end
 env.SlashCmdList = {}
 env.ClearOverrideBindings = function() calls.bindings = {} end
+-- The player's own binding of a key, and the game's settings ForeverTouch may change.
+calls.own = { F = "ASSISTTARGET" }
+calls.cvars = { SoftTargetInteract = "1" }
+env.GetBindingAction = function(key) return calls.own[key] or "" end
+env.C_CVar = {
+	GetCVar = function(k) return calls.cvars[k] end,
+	SetCVar = function(k, v)
+		assert(calls.cvars[k] ~= nil, "unexpected setting " .. tostring(k))
+		calls.cvars[k] = v
+	end,
+}
 env.SetOverrideBinding = function(_, _, key, cmd)
 	if inCombat then calls.protectedInCombat = calls.protectedInCombat + 1 end
 	calls.bindings[key] = cmd
@@ -749,6 +760,7 @@ check(calls.drivers["ForeverTouchActions:page"] ~= nil, "page driver registered"
 check(calls.drivers["ForeverTouchActions:visibility"] and calls.drivers["ForeverTouchUtility:visibility"], "visibility drivers")
 check(env.ForeverTouchActions._attrs["_onstate-page"]:find("ChildUpdate"), "page snippet updates children")
 check(calls.bindings.LEFT == "TURNLEFT" and calls.bindings.UP == "FOREVERTOUCH_CAMERA_UP", "camera bindings applied")
+check(calls.bindings.F == "INTERACTTARGET" and calls.cvars.SoftTargetInteract == "3", "the hand's key interacts, with the game's interact key option on")
 check(labButtons[1]._scale > labButtons[2]._scale, "main button is bigger")
 check(labButtons[1].MasqueSkinned == true, "round skin applied")
 
@@ -1127,7 +1139,14 @@ check(near(env.ForeverTouchDB.scale, 1.2) and near(env.ForeverTouchActions._scal
 slash("camara orbitar")
 check(calls.bindings.LEFT == "FOREVERTOUCH_CAMERA_LEFT", "orbit command rebinds")
 slash("camara off")
-check(next(calls.bindings) == nil, "camera off clears bindings")
+check(calls.bindings.F == "INTERACTTARGET" and next(calls.bindings, next(calls.bindings)) == nil, "camera off leaves only the hand's key")
+calls.own.F = "MULTIACTIONBAR1BUTTON4"
+slash("camera off")
+check(calls.bindings.F == nil, "a key the player gave to an ability stays the player's")
+calls.own.F = nil
+slash("camera off")
+check(calls.bindings.F == "INTERACTTARGET", "an unbound key interacts")
+calls.own.F = "ASSISTTARGET"
 slash("camara")
 check(calls.chat[#calls.chat]:find("modo de cámara: off", 1, true) ~= nil, "camera mode shown in Spanish")
 slash("camara orbitar"); slash("camara")
@@ -1365,7 +1384,7 @@ check(env.ForeverTouchDB.camera == "turn" and cam.value._text == "girar" and cal
 tap(cam.more)
 check(env.ForeverTouchDB.camera == "orbit" and cam.value._text == "orbitar" and calls.bindings.LEFT == "FOREVERTOUCH_CAMERA_LEFT", "> again picks orbitar")
 tap(cam.less); tap(cam.less)
-check(env.ForeverTouchDB.camera == "off" and next(calls.bindings) == nil, "< goes back to no, which clears the bindings")
+check(env.ForeverTouchDB.camera == "off" and calls.bindings.LEFT == nil and calls.bindings.F == "INTERACTTARGET", "< goes back to no, which clears the camera's bindings")
 slash("camara girar")
 check(cam.value._text == "girar", "/ft camara shows on the row")
 slash("camara off")
@@ -2014,7 +2033,8 @@ do
 	local f = assert(io.open(ROOT .. "/Core.lua"))
 	local src = f:read("*a"):gsub("%-%-[^\n]*", "")
 	f:close()
-	check(not src:find("lockActionBars", 1, true) and not src:find("SetCVar", 1, true), "and ForeverTouch never sets it")
+	check(not src:find("lockActionBars", 1, true) and select(2, src:gsub("SetCVar%(", "")) == 1
+		and src:find('SetCVar("SoftTargetInteract", "3")', 1, true), "and ForeverTouch never sets it")
 end
 
 -- What the two attributes do in the bundled library, run from its own secure code: a drag starts only

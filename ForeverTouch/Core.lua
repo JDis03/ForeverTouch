@@ -190,12 +190,25 @@ function ForeverTouch_Camera(direction, keystate)
 	end
 end
 
+-- WoW's option "Enable Interact Key": without it the key only works on something already targeted.
+-- Same value as Blizzard's checkbox (Enum.SoftTargetEnableFlags.Any, Settings Controls.lua).
+local function enableInteract()
+	if not (C_CVar and C_CVar.GetCVar and C_CVar.SetCVar) then return end
+	local now = C_CVar.GetCVar("SoftTargetInteract")
+	if now ~= nil and now ~= "3" then C_CVar.SetCVar("SoftTargetInteract", "3") end
+end
+
 local function applyBindings()
 	outOfCombat("bindings", function()
 		ClearOverrideBindings(FT)
 		if db.enabled then
 			for key, command in pairs(Layout.CameraBindings(db.camera)) do
 				SetOverrideBinding(FT, false, key, command)
+			end
+			-- After ClearOverrideBindings, so this is the player's own binding.
+			if Layout.InteractTakes(GetBindingAction(Layout.INTERACT_KEY)) then
+				SetOverrideBinding(FT, false, Layout.INTERACT_KEY, "INTERACTTARGET")
+				enableInteract()
 			end
 		end
 	end)

@@ -360,6 +360,19 @@ function Layout.CameraBindings(mode)
 	return {}
 end
 
+-- The key of the hand button in Nexus's "WoW touch" controls: it talks, loots and uses what is near.
+Layout.INTERACT_KEY = "F"
+
+-- Whether the hand may take the key, given the command the player's own bindings give it: yes unless
+-- the player put an ability, macro or addon button there (the game's own use of F, assisting the target, gives way).
+function Layout.InteractTakes(command)
+	if type(command) ~= "string" then return true end
+	for _, kind in ipairs({ "ACTIONBUTTON", "MULTIACTIONBAR", "SPELL ", "MACRO ", "ITEM ", "CLICK " }) do
+		if command:sub(1, #kind) == kind then return false end
+	end
+	return true
+end
+
 -- "/ft scale 1.2" -> "scale", "1.2". Unknown commands become "help".
 local COMMANDS = {
 	[""] = "help", help = "help", ayuda = "help",
