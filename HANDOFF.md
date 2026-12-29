@@ -6,17 +6,18 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
 
 ## State (2026-12-29)
 
-- **Start new work from `claude/tecla-interactuar`**, not from `main`: `main` lacks everything since PR #12. That
+- **Start new work from `claude/fila-centrada`**, not from `main`: `main` lacks everything since PR #12. That
   branch holds the whole stack, in this order: #13, #14, #16-#21, `claude/project-thread-8jvfp4` (spell lock),
   `claude/project-thread-1316nz` (map in combat), `claude/llavero-y-otros-pjs` (keyring, other characters), and the
-  hand button's key. Only #15 stands apart.
-- Nothing after PR #12 is confirmed in game. The user's test decides what is merged, and only he says when.
+  hand button's key (#22), and the centred menu row. Only #15 stands apart.
+- 2026-12-29: the user tested the hand button and Nexus's controls in game: they work. The rest after PR #12 is not
+  confirmed one by one. Only he says when to merge.
 
 - PRs #1–#12 are merged. #13, #14, #16, #17, #18, #19, #20 and #21 are open and stacked in that
   order; #15 (releases) stands apart. All were reviewed with no blockers left and wait for the
   user's in-game test. Merge #15 last and only when the user says so: it publishes v0.2.0.
 - The phone runs a test copy, not `main`: `0.2.0-dev.202612260443` (that whole stack plus #15), with `Core.lua` and
-  `Layout.lua` of `claude/tecla-interactuar` copied over it on 2026-12-28.
+  `Layout.lua` of `claude/fila-centrada` copied over it on 2026-12-29.
 - The user's game client is English (`textLocale "enUS"` in Config.wtf), though they write Spanish.
   They want the addon in English too (2026-12-23), so #14 needs no language setting.
 - Once there is a release, the Forever Plus launcher installs the addon where it is missing and
@@ -41,7 +42,16 @@ It did nothing in game, and the user wants it to work with no setup, for him and
   game's `SoftTargetInteract` to 3, the value of Blizzard's "Enable Interact Key" option, so no target is needed.
 - `F` stays the player's when it holds an ability, macro, item or addon button (`Layout.InteractTakes`).
 - It is the only game setting ForeverTouch writes; a test checks that.
-- Phone test: stand by an NPC and then by a corpse with loot, select nothing, tap the hand. Not seen in game yet.
+- Phone test: stand by an NPC and then by a corpse with loot, select nothing, tap the hand. The user tried it on 2026-12-29: it works.
+
+### The menu row stays centred over the experience bar (branch claude/fila-centrada)
+
+User, 2026-12-29: with a bigger scale the experience bar and the row that hides no longer line up. His UI scale is 1.15,
+so the screen is about 1447 units wide instead of 1664, and the row slid 50 to 200 units left to clear the ring.
+
+- `Layout.RowFit` now makes the row smaller first (down to 0.75) and keeps it centred. It slides only when that is not
+  enough. It checks each ring button, not the ring's whole rectangle: mostly the row only touched the lowest ones.
+- Phone test: open the row at the scale he uses. Not seen in game yet; the row's real height is assumed to be about 48.
 
 ### Keyring, reagent bag and other characters' items (branch claude/llavero-y-otros-pjs, no PR)
 

@@ -1,3 +1,8 @@
+## 2026-12-29 16:35 — ForeverTouch
+**Summary**: The user tested the hand button: works. Fixed the menu row sliding off the experience bar at bigger scales (Layout.RowFit), draft PR stacked on #22, copied to the main phone. Waiting for his look in game.
+**Verified**: init.sh OK (516+206+119+152+100+10 checks) with the bar places and scales saved on his phone; SHA-256 of both files on the phone matches the branch. Not seen in game.
+**Completed**: none
+---
 ## 2026-12-29 10:29 — ForeverTouch
 **Summary**: No addon work in this session: checked that the open ForeverTouch PRs have no new commits since their last review.
 **Verified**: gh pr list and git fetch on 2026-12-29: only #22, our own, is newer than the 2026-12-26 reviews.
@@ -139,9 +144,4 @@
 ## 2026-12-22 14:33 — ForeverTouch
 **Summary**: Updated HANDOFF.md for the next agent: current state after merging PR #9 and #10, the 12/22 phone test, how to read the phone logs, and the next task (MicroMenuContainer.lua:137 error, cause and suggested fix).
 **Verified**: ./init.sh OK on main; git fetch showed main equal to origin/main before this change and no open PRs; local branch pr4 is already in main. Documentation only, no addon code changed.
-**Completed**: none
----
-## 2026-12-22 14:30 — ForeverTouch
-**Summary**: Merged PR #9 (f6234a3) and PR #10 (02304d3) into main at the user's request, resolving progress.md conflicts by keeping both sides' entries. The phone already runs the same files as main. Next: follow-up PR for the MicroMenuContainer.lua:137 error, then F2.
-**Verified**: ./init.sh OK on main after both merges (Lua 238/238, files 93/93, deploy 10/10); main differs from the phone-tested head 850edf0 only in progress.md; sha256 of all 24 addon files on the phone identical to main (no deploy needed). User reported the build works; look items and gear tooltip not confirmed one by one.
 **Completed**: none
