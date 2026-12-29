@@ -1,3 +1,28 @@
+## 2026-12-29 16:35 — ForeverTouch
+**Summary**: The user tested the hand button: works. Fixed the menu row sliding off the experience bar at bigger scales (Layout.RowFit), draft PR stacked on #22, copied to the main phone. Waiting for his look in game.
+**Verified**: init.sh OK (516+206+119+152+100+10 checks) with the bar places and scales saved on his phone; SHA-256 of both files on the phone matches the branch. Not seen in game.
+**Completed**: none
+---
+## 2026-12-29 10:29 — ForeverTouch
+**Summary**: No addon work in this session: checked that the open ForeverTouch PRs have no new commits since their last review.
+**Verified**: gh pr list and git fetch on 2026-12-29: only #22, our own, is newer than the 2026-12-26 reviews.
+**Completed**: none
+---
+## 2026-12-29 06:55 — ForeverTouch
+**Summary**: Updated HANDOFF.md for agents without the memory server (same file on main and claude/tecla-interactuar): new work starts from claude/tecla-interactuar, which holds the whole unmerged stack; added the hand button section and feature F8.
+**Verified**: ./init.sh run on claude/tecla-interactuar and on main after the documentation change. Nothing new tested in game.
+**Completed**: none
+---
+## 2026-12-28 22:44 — ForeverTouch
+**Summary**: Added the interact key for Nexus's hand button on branch claude/tecla-interactuar (pushed, no PR) and copied its two changed Lua files to the main phone. Waiting for the user's in-game test.
+**Verified**: init.sh OK (502+206+119+152+100+10 checks, including new cases for F and SoftTargetInteract); SHA-256 of both files on the phone matches the branch. Not tested in game.
+**Completed**: none
+---
+## 2026-12-26 01:43 — ForeverTouch
+**Summary**: Reviewed two new branches without PRs: 5390dba (map fix f9e8393 for long touches, /ft report) and ed2daf1 on top of it (keyring, reagent bag, other characters' items). No blockers. ed2daf1 conflicts with #15 only in ForeverTouch.toc. Deployed ed2daf1 + #15 to the phone, unmerged, as 0.2.0-dev.202612260443. Waiting for the user's in-game test. #16 must get f9e8393 before it is merged.
+**Verified**: init.sh OK on 5390dba (also with WOW_SRC = Blizzard 1.60.1 source), on ed2daf1, and on ed2daf1 + main + #15 with the .toc conflict resolved locally (499+206+119+152+100+13+11 checks, with WOW_SRC). User settings through Layout.Normalize: nothing lost; backup ForeverTouch-Xjdx-20261226.lua. Phone: 29 files, SHA-256 equal except the .toc version line. Phone logs: General.log 12/25 19:54-23:15 has 0 [E]; taint.log not written since 12/25 00:36, so nothing is known about blocked actions. Not tested in game.
+**Completed**: none
+---
 ## 2026-12-25 17:30 — ForeverTouch
 **Summary**: New branch claude/llavero-y-otros-pjs on top of claude/project-thread-1316nz (5390dba), no PR (user: "para el addon falta agregar y lo que tienen los otros pjs", with a picture of Bagnon's bag row). The bag window now holds the reagent bag and the keyring, each with its button in the row that hides and shows it; their slots are our own buttons from Blizzard's item button template, and Blizzard's small windows for them are kept out of sight. New ForeverTouch/Characters.lua: a portrait in the bag window's header lists the account's other characters; each shows its bags, keys, bank, worn gear and money as last seen, with the date. Two new rows in the editor's Bags tab. The bags' mock game moved to tests/game_bags.lua, shared by both tests.
 **Verified**: ./init.sh OK (Lua 499/499, bags 206/206, characters 119/119, chat 152/152, files 100/100, deploy 10/10). 16 rules broken on purpose in a copy, all caught by the tests. Read Bagnon and BagBrother 12.1.20's keyring, owner and caching code and Blizzard's Forever 1.60.1 ContainerFrame, ItemButton, BankFrame and BagIndex code. Not tested in game.
@@ -6,6 +31,11 @@
 ## 2026-12-25 05:15 — ForeverTouch
 **Summary**: The user's map does not open in combat and the game shows its addon error (user: "rrvisa y arregla", "No se abre"). In the game's source that is what the map button from before #16 does every time; #16's secure click goes through. Not known which build the report comes from. Fixed in new branch claude/project-thread-1316nz (no PR), made on #16's head and merged up through #17-#21, the spell lock and main, one commit each (list in HANDOFF.md); the PR branches do not have it yet, that waits for the user's word. The fix: a finger still for 0.3 s reaches the button as a right click only (MaliBridge), which the zone text button may drop, so the map and bags buttons now pass it on as a left click. New Report.lua and /ft report (informe): counts what each press of the map button in combat did, and keeps the last five things the game blocked with the stack, in ForeverTouchReport, because the game's refusal of a panel fires no event, is not in taint.log and prints once per session. The comment on secureClick names CheckProtectedFunctionsAllowed as the cause, with SetPassThroughButtons second.
 **Verified**: ./init.sh OK on each of those commits; on this branch: Lua 497/497, bags 155/155, chat 152/152, files 99/99, deploy 10/10. The map checks also pass on Blizzard's own SecureTemplates, Minimap, WorldMap, QuestLogOwnerMixin and UIParentPanelManager files (WOW_SRC, forever 1.60.1.71619, not in the repo): the old button is refused both ways in combat, the new one opens and closes, small and maximized. 6 faults put in on purpose, each caught. Read ConsolePort 3.3.20's map handling (game binding TOGGLEWORLDMAP; its override of the pins' SetPassThroughButtons is for its own cursor, not copied). Not tested in game.
+**Completed**: none
+---
+## 2026-12-25 02:40 — ForeverTouch
+**Summary**: New branch claude/project-thread-8jvfp4 on top of claude/chat-como-glass-forever (#21), with main merged in (user: "falta el bloqueo de los anillos y el atajo para poder mover como bartender", "hablo de los poderes"; spec in HANDOFF.md). "Lock spells" row in Options, on by default, decides LibActionButton's buttonlock in place of the game's lockActionBars. Holding the minimap button for a second, a right click on it or /ft spells unlocks the spells for a while: light blue edge on the 12 buttons, a chat line, and locked again by the same, the editor, /ft reset, /ft off or combat. One touch on the minimap button does one thing only, so a hold never opens the editor and a drag never unlocks. unlockedpreventdrag, which nothing set, is now set on each ring button. No PR opened: the review on #21 asks for the phone test first.
+**Verified**: ./init.sh OK (Lua 467/467, bags 155/155, chat 152/152, files 98/98, deploy 10/10). 16 faults put in on purpose in a copy, one by one, all caught by the tests. Blizzard's SecureActionButton_OnClick (1.60.1) run outside the repo with the library's click code: locked taps cast as the game is set, unlocked ones on release, and on press without unlockedpreventdrag. Read Bartender4 c47c45d (ActionBar.lua:131-133, Options/Options.lua:44-56, Bartender4.lua:218-221; all rights reserved, nothing copied), SecureHandlers.lua Wrapped_Click/Wrapped_Drag, and MaliBridge's DirectTouchHold.kt, TouchGestureConfig.kt and GesturePrefs.kt. Not tested in game.
 **Completed**: none
 ---
 ## 2026-12-25 01:48 — ForeverTouch
@@ -21,11 +51,6 @@
 ## 2026-12-25 00:26 — ForeverTouch
 **Summary**: Checked for the 'Lock spells' PR: not opened yet. The user has been playing the #13-#21 build; its log up to 23:14 has no Lua errors and the bag window and chat settings were changed and saved. The game is still open, so taint.log is empty.
 **Verified**: gh pr list: no PR above #21, all heads unchanged; phone General.log 12/24 22:30-23:14: 0 [E] lines, two UI closes logged (22:53, 23:14); SavedVariables 23:14 has bags (scale 1.1, moved) and chat (text 18, hold 10) changed; taint.log 0 bytes (opened 23:15, game running). Blocked actions in combat not checked yet.
-**Completed**: none
----
-## 2026-12-25 02:40 — ForeverTouch
-**Summary**: New branch claude/project-thread-8jvfp4 on top of claude/chat-como-glass-forever (#21), with main merged in (user: "falta el bloqueo de los anillos y el atajo para poder mover como bartender", "hablo de los poderes"; spec in HANDOFF.md). "Lock spells" row in Options, on by default, decides LibActionButton's buttonlock in place of the game's lockActionBars. Holding the minimap button for a second, a right click on it or /ft spells unlocks the spells for a while: light blue edge on the 12 buttons, a chat line, and locked again by the same, the editor, /ft reset, /ft off or combat. One touch on the minimap button does one thing only, so a hold never opens the editor and a drag never unlocks. unlockedpreventdrag, which nothing set, is now set on each ring button. No PR opened: the review on #21 asks for the phone test first.
-**Verified**: ./init.sh OK (Lua 467/467, bags 155/155, chat 152/152, files 98/98, deploy 10/10). 16 faults put in on purpose in a copy, one by one, all caught by the tests. Blizzard's SecureActionButton_OnClick (1.60.1) run outside the repo with the library's click code: locked taps cast as the game is set, unlocked ones on release, and on press without unlockedpreventdrag. Read Bartender4 c47c45d (ActionBar.lua:131-133, Options/Options.lua:44-56, Bartender4.lua:218-221; all rights reserved, nothing copied), SecureHandlers.lua Wrapped_Click/Wrapped_Drag, and MaliBridge's DirectTouchHold.kt, TouchGestureConfig.kt and GesturePrefs.kt. Not tested in game.
 **Completed**: none
 ---
 ## 2026-12-24 23:21 — ForeverTouch
@@ -53,19 +78,14 @@
 **Verified**: ./init.sh OK (Lua 407/407, bags 155/155, files 97/97, deploy 10/10). Read ConsolePort_Config Widget/Settings/Settings.xml and Settings.lua (Bool, Number, Select), Widget/Button/Button.xml and Button.lua (CPSquareButtonTemplate, CPNavBarButton), Widget/Templates/Templates.xml, Compat.xml, Elements.lua, Scroll.xml, View/Config/Config.xml; ConsolePort/Widget/Popup/Popup.xml, XML/Templates/Templates.xml and .lua, Utils/Assets.lua; ConsolePort_Bar/View/Config/Config.xml and Config.lua. Every atlas drawn is used by Forever 1.60.1's own interface (wow-ui-source forever 1.60.1). Popup_Atlas.png (ConsolePort's copy of perks-list art) not taken: Blizzard art. Not seen in game.
 **Completed**: none
 ---
-## 2026-12-24 12:50 — ForeverTouch
-**Summary**: New branch claude/ajustes-ventana on top of claude/bolsas-como-bagnon-t0m48f (#18) (user: "ve agregando los ajustes a la interface"). Went through every /ft command and saved setting: only the bag window's had no row in the editor. New fourth tab Bags/Bolsas (tabs 104 wide so four fit in 460): all bags in one window (Sí/No), window size (- +, 0.1, 0.8-2.0), columns (- +, 8-20), row of equipped bags (Sí/No), first size and place (two taps). Bags.lua: Slash split into Bags.SetOn and Bags.Reset; new Bags.SetScale, SetColumns, SetRow and Bags.Settings (what is on screen, else the saved values); the window's gear and bag-row buttons call Bags.OnChange, which Core sets to refresh the tab. Left out: hiding one bag (tap it in the bag window) and the window's place (drag the title).
-**Verified**: ./init.sh OK (Lua 389/389, bags 155/155, files 97/97, deploy 10/10). Not tested in game.
-**Completed**: none
----
-## 2026-12-24 12:35 — ForeverTouch
-**Summary**: New branch claude/bolsas-como-bagnon-t0m48f on top of claude/tooltips (#17): every bag in one window like Bagnon's (user: "los bags deven ser como bagnon"). New ForeverTouch/Bags.lua lays out Blizzard's combined bag window again after Blizzard does: dark panel, ten columns from the backpack on, header (bag menu, bag row with free slots, sort, search, sizes, close), title to drag, tinted special bags, money and followed currencies below, beside the ring until moved, never larger than the screen. Item buttons stay Blizzard's. /ft bags (bolsas) turns it off and on, /ft bags reset restores place and size. Core.lua only starts it and passes on the command, the reset and /ft on. The bags button from #16 needs no change.
-**Verified**: ./init.sh OK (Lua 377/377, bags 141/141, files 97/97, deploy 10/10). test_bags.lua runs the window against a strict mock in the order of ContainerFrame_GenerateFrame and fails if addon code writes on a Blizzard frame, calls a Blizzard function that writes or hides the window; breaking those rules on purpose made it fail. Read Bagnon and BagBrother 12.1.20, Blizzard's Forever 1.60.1 ContainerFrame.lua/.xml and ConsolePort's bag handling. Not tested in game: look, touch, item use in combat, blocked actions, and whether turning the setting on from the addon leaves taint until the first /reload.
-**Completed**: none
----
 ## 2026-12-24 13:20 — ForeverTouch
 **Summary**: New branch claude/tooltips on top of claude/mapa-bolsas-seguro (#16), for HANDOFF's "Next, second" (user: "le falta el tooltip a cada boton"). Touching a ring button shows its spell or item through LibActionButton's SetTooltip (nothing for an empty slot); target, bags and map show their name. The tooltip is owned by ForeverTouchTipOwner (LAB's own tooltip stays disabled), placed beside the ring or menu row on the side away from the screen edge, and hides after 3 s (a new touch restarts it), on OnLeave, when combat starts (unless "always") and while the editor is open. Blizzard's game menu tooltip hides after the same time. New Opciones row "Textos de ayuda": off / out of combat (default) / always, saved as db.tooltips. Only tooltips ForeverTouch owns are ever hidden.
 **Verified**: ./init.sh OK (Lua 375/375, files 96/96, deploy 10/10). Read the bundled LibActionButton-1.0 (OnEnter 1227-1245, OnLeave 1247-1256, UpdateTooltip 2365-2376, events 1527-1530 and 1603-1623) to keep it from taking the tooltip back. Tests: show/hide after time, restart, empty slot, leave, other owner left alone, target/bags/map, combat in each mode, editor, game menu tooltip, the row, Normalize. Not tested in game.
+**Completed**: none
+---
+## 2026-12-24 12:50 — ForeverTouch
+**Summary**: New branch claude/ajustes-ventana on top of claude/bolsas-como-bagnon-t0m48f (#18) (user: "ve agregando los ajustes a la interface"). Went through every /ft command and saved setting: only the bag window's had no row in the editor. New fourth tab Bags/Bolsas (tabs 104 wide so four fit in 460): all bags in one window (Sí/No), window size (- +, 0.1, 0.8-2.0), columns (- +, 8-20), row of equipped bags (Sí/No), first size and place (two taps). Bags.lua: Slash split into Bags.SetOn and Bags.Reset; new Bags.SetScale, SetColumns, SetRow and Bags.Settings (what is on screen, else the saved values); the window's gear and bag-row buttons call Bags.OnChange, which Core sets to refresh the tab. Left out: hiding one bag (tap it in the bag window) and the window's place (drag the title).
+**Verified**: ./init.sh OK (Lua 389/389, bags 155/155, files 97/97, deploy 10/10). Not tested in game.
 **Completed**: none
 ---
 ## 2026-12-24 12:40 — ForeverTouch
@@ -73,14 +93,9 @@
 **Verified**: ./init.sh OK (Lua 348/348, files 96/96, deploy 10/10). Read Gethe/wow-ui-source forever 1.60.1 (71619): Blizzard_MapCanvas.lua AcquirePin, MapCanvas_DataProviderBase.lua:288-300, SimpleScriptRegionAPIDocumentation.lua:665-667, Mainline/Minimap.xml:24 (ZoneTextButton on MinimapCluster), Minimap.lua:110-112, SecureTemplates.lua:557-564 and 802-826, MainMenuBarBagButtons.lua:69-83 and the backpack template. ConsolePort Bindings.lua:135-138. Not reproduced in game; combined bags default on Forever not checked.
 **Completed**: none
 ---
-## 2026-12-23 10:30 — ForeverTouch
-**Summary**: New branch claude/idiomas on top of claude/editor-opciones (PR #13): ForeverTouch's texts follow the client's language. Locale.lua (loaded before Core.lua) has English (base) and Spanish (esES, also esMX); Locale.For(GetLocale()) falls back to English and then to the key. Every chat line, help line, key binding name, editor label and option row in Core.lua now comes from it. README lists the English command names.
-**Verified**: ./init.sh OK (Lua 342/342, files 96/96, deploy 10/10). Tests: both languages hold every text with the same format slots, help lines in both, esMX gets Spanish, other clients English, fallback to English then key, Core.lua uses only known keys and has no literal say()/SetText() text, binding names follow the client. Read ConsolePort/Utils/Locale.lua and Locale/esES.lua, enUS.lua (TOC line 28 uses Locale\[TextLocale].lua); GetLocale is a global in Forever (Blizzard_CharacterCreate Camelot:1029). The mock runs Core in esES; an English client was not run through Core. Not tested in game.
-**Completed**: none
----
-## 2026-12-23 09:55 — ForeverTouch
-**Summary**: New branch claude/editor-opciones (PR 2 of the editor, user: "vamos con la interfaz y las mejoras"): the editor window gets Mover, Opciones and Avanzado tabs. Opciones: size (- +, 0.1 steps), camera stick (< > girar/orbitar/no), camera speed (- +), minimap button (Sí/No). Avanzado: round buttons (Sí/No, needs /reload), proc glow test (Sí/No), factory settings and turning the addon off (second tap confirms). /ft and the rows share setters (Options.*) and stay in step; /ft opciones opens the Opciones tab. Movers and handles only show on Mover; switching tab mid-drag puts that move back. Leftovers from PR #12 review: the menu row's tab picks its side again after Deshacer/Restablecer/escala (applyLayout), and its "Menú" label is drawn on the tab. Per-button size not included (separate PR).
-**Verified**: ./init.sh OK (Lua 331/331, files 95/95, deploy 10/10). Read ConsolePort_Config Widget/Settings/Settings.lua (Bool 253-307, Number 311-449, Select 844+) and View/Settings/Panel.lua for the row model; combat handling there only in Mover.lua:225-229 and ActionPlacer.lua:486. Not tested in game.
+## 2026-12-24 12:35 — ForeverTouch
+**Summary**: New branch claude/bolsas-como-bagnon-t0m48f on top of claude/tooltips (#17): every bag in one window like Bagnon's (user: "los bags deven ser como bagnon"). New ForeverTouch/Bags.lua lays out Blizzard's combined bag window again after Blizzard does: dark panel, ten columns from the backpack on, header (bag menu, bag row with free slots, sort, search, sizes, close), title to drag, tinted special bags, money and followed currencies below, beside the ring until moved, never larger than the screen. Item buttons stay Blizzard's. /ft bags (bolsas) turns it off and on, /ft bags reset restores place and size. Core.lua only starts it and passes on the command, the reset and /ft on. The bags button from #16 needs no change.
+**Verified**: ./init.sh OK (Lua 377/377, bags 141/141, files 97/97, deploy 10/10). test_bags.lua runs the window against a strict mock in the order of ContainerFrame_GenerateFrame and fails if addon code writes on a Blizzard frame, calls a Blizzard function that writes or hides the window; breaking those rules on purpose made it fail. Read Bagnon and BagBrother 12.1.20, Blizzard's Forever 1.60.1 ContainerFrame.lua/.xml and ConsolePort's bag handling. Not tested in game: look, touch, item use in combat, blocked actions, and whether turning the setting on from the addon leaves taint until the first /reload.
 **Completed**: none
 ---
 ## 2026-12-24 09:02 — ForeverTouch
@@ -93,6 +108,11 @@
 **Verified**: Read Core.lua at 9559ae1 (LAB_CONFIG.tooltip = disabled; no tooltip code for target, bags, map) and LibActionButton OnEnter/UpdateTooltip. Phone still has 0.2.0-dev.202612231031; its General.log is empty (0 bytes, 21:20), so this session's errors could not be checked.
 **Completed**: none
 ---
+## 2026-12-23 10:30 — ForeverTouch
+**Summary**: New branch claude/idiomas on top of claude/editor-opciones (PR #13): ForeverTouch's texts follow the client's language. Locale.lua (loaded before Core.lua) has English (base) and Spanish (esES, also esMX); Locale.For(GetLocale()) falls back to English and then to the key. Every chat line, help line, key binding name, editor label and option row in Core.lua now comes from it. README lists the English command names.
+**Verified**: ./init.sh OK (Lua 342/342, files 96/96, deploy 10/10). Tests: both languages hold every text with the same format slots, help lines in both, esMX gets Spanish, other clients English, fallback to English then key, Core.lua uses only known keys and has no literal say()/SetText() text, binding names follow the client. Read ConsolePort/Utils/Locale.lua and Locale/esES.lua, enUS.lua (TOC line 28 uses Locale\[TextLocale].lua); GetLocale is a global in Forever (Blizzard_CharacterCreate Camelot:1029). The mock runs Core in esES; an English client was not run through Core. Not tested in game.
+**Completed**: none
+---
 ## 2026-12-23 10:20 — ForeverTouch
 **Summary**: The user plays in English and wants the addon in English, so PR #14 needs no language setting. Noted on the PR and in HANDOFF.md. Still waiting for the phone test of #13, #14 and #15.
 **Verified**: User statement; Config.wtf textLocale enUS read earlier today. No code changed, nothing merged, no new in-game test.
@@ -103,19 +123,24 @@
 **Verified**: Read the three diffs; ./init.sh OK with the three merged locally (342/342, 96/96, 13/13, 11/11); phone files match that merge by sha256 except the .toc's dev version; Config.wtf textLocale enUS; phone log 09:24-09:28: 0 [E] lines, clean exit, SavedVariables unchanged in content; PR #15 check job passed on GitHub. User settings copied to ~/ForeverTouch-backup. What the user tested in game is unknown.
 **Completed**: none
 ---
+## 2026-12-23 09:55 — ForeverTouch
+**Summary**: New branch claude/editor-opciones (PR 2 of the editor, user: "vamos con la interfaz y las mejoras"): the editor window gets Mover, Opciones and Avanzado tabs. Opciones: size (- +, 0.1 steps), camera stick (< > girar/orbitar/no), camera speed (- +), minimap button (Sí/No). Avanzado: round buttons (Sí/No, needs /reload), proc glow test (Sí/No), factory settings and turning the addon off (second tap confirms). /ft and the rows share setters (Options.*) and stay in step; /ft opciones opens the Opciones tab. Movers and handles only show on Mover; switching tab mid-drag puts that move back. Leftovers from PR #12 review: the menu row's tab picks its side again after Deshacer/Restablecer/escala (applyLayout), and its "Menú" label is drawn on the tab. Per-button size not included (separate PR).
+**Verified**: ./init.sh OK (Lua 331/331, files 95/95, deploy 10/10). Read ConsolePort_Config Widget/Settings/Settings.lua (Bool 253-307, Number 311-449, Select 844+) and View/Settings/Panel.lua for the row model; combat handling there only in Mover.lua:225-229 and ActionPlacer.lua:486. Not tested in game.
+**Completed**: none
+---
 ## 2026-12-23 08:44 — ForeverTouch
 **Summary**: Reviewed PRs #13, #14 and #15 and recorded the state: all open, test copy with the three on the main phone, waiting for the user's in-game test. No addon code changed.
 **Verified**: init.sh OK with the three merged in a scratch worktree (Lua 342/342, files 96/96, deploy 13/13, package 11/11); the phone's Core.lua and Locale.lua match PR #14 by md5; the zip built by package.py passes Nexus's updater test and the launcher's installer under Wine. Not tested in game; the publishing step has never run.
 **Completed**: none
 ---
-## 2026-12-23 00:41 — ForeverTouch
-**Summary**: Merged PR #11 and PR #12 into main at the user's request (3091525, d87fcce), keeping both sides of progress.md. Updated HANDOFF.md and feature_list.json; no open PRs left.
-**Verified**: ./init.sh OK after each merge (239/239, then 294/294, files 95/95, deploy 10/10); ForeverTouch/ on main is identical by sha256 to the build the user tested, and the 24 phone files match main; GitHub shows #11 and #12 as MERGED. Not confirmed: the #11 menu error over several /reloads.
-**Completed**: none
----
 ## 2026-12-23 02:55 — ForeverTouch
 **Summary**: Third PR #12 review (e07c704): the three utility handles covered the whole menu row, so the row's mover could not be grabbed. The row's mover now has a labelled tab just outside the grab circles (above the row, or below it when the row is near the top of the screen), level 60, which moves all three buttons together with undo.
 **Verified**: ./init.sh OK (Lua 293/293, files 95/95, deploy 10/10). New tests: tab shown, above the handles, clear of their overhang; dragging it moves the row and saves its anchor while the buttons keep their places; undo; tab below at the top of the screen. Mock gained SetHeight/GetTop. Not tested in game.
+**Completed**: none
+---
+## 2026-12-23 00:41 — ForeverTouch
+**Summary**: Merged PR #11 and PR #12 into main at the user's request (3091525, d87fcce), keeping both sides of progress.md. Updated HANDOFF.md and feature_list.json; no open PRs left.
+**Verified**: ./init.sh OK after each merge (239/239, then 294/294, files 95/95, deploy 10/10); ForeverTouch/ on main is identical by sha256 to the build the user tested, and the 24 phone files match main; GitHub shows #11 and #12 as MERGED. Not confirmed: the #11 menu error over several /reloads.
 **Completed**: none
 ---
 ## 2026-12-23 00:31 — ForeverTouch
@@ -176,27 +201,3 @@
 **Verified**: ./init.sh OK on main; git fetch showed main equal to origin/main before this change and no open PRs; local branch pr4 is already in main. Documentation only, no addon code changed.
 **Completed**: none
 ---
-## 2026-12-22 14:30 — ForeverTouch
-**Summary**: Merged PR #9 (f6234a3) and PR #10 (02304d3) into main at the user's request, resolving progress.md conflicts by keeping both sides' entries. The phone already runs the same files as main. Next: follow-up PR for the MicroMenuContainer.lua:137 error, then F2.
-**Verified**: ./init.sh OK on main after both merges (Lua 238/238, files 93/93, deploy 10/10); main differs from the phone-tested head 850edf0 only in progress.md; sha256 of all 24 addon files on the phone identical to main (no deploy needed). User reported the build works; look items and gear tooltip not confirmed one by one.
-**Completed**: none
----
-## 2026-12-22 14:27 — ForeverTouch
-**Summary**: Phone test of PR #10 (includes #9) passed: the SetCooldown/Edit Mode taint errors are gone and nothing was blocked with taintLog on. One unrelated MicroMenuContainer.lua:137 error after /reload, cause posted on PR #10 for a follow-up. #9 and #10 wait for the user's 'fusiona'; #9 conflicts with main only in progress.md.
-**Verified**: adb pull (read-only) of Logs after game exit 12/22 14:26: General.log 1 [E] line, taint.log 128 lines with 8 entries, all BINDING_NAME reads, 0 blocked; earlier 14:05-14:12 session 0 errors; phone Core.lua sha256 6d4ae59027ff = PR #10 head; read Forever 1.60.1 MicroMenuContainer.lua and MainMenuBarMicroButtons.lua; merge-tree of #9 vs main: only progress.md conflicts; ./init.sh OK on main. User reported it works; gear tooltip and looks not confirmed in detail. No code changed.
-**Completed**: none
----
-## 2026-12-19 11:45 — ForeverTouch
-**Summary**: New branch claude/barras-como-consoleport (stacked on PR #9): Blizzard's bars hidden as ConsolePort 3.3.20 does on Forever, to stop the taint the phone's taint.log and General.log blamed on ForeverTouch (SetCooldown secret values, Edit Mode errors, blocked ClearTarget). Frame type methods instead of Edit Mode's Hide override, isShownExternal purged, statehidden without handler, buttons out of Blizzard's dispatchers, only StatusTrackingBarManager hidden, gamepad bar hidden in place, Show hooks removed except the gamepad bar's.
-**Verified**: ./init.sh OK (Lua 238/238, files 93/93, deploy 10/10); read ConsolePort_Bar/Controller/Blizzard/Mainline.lua (all 164 lines), Model/Utils.lua:1-45, ConsolePort/Utils/Utils.lua:255-266; Blizzard ActionButton.lua:211-375 and 534-560, ActionBar.lua:280 and 326-336, StatusTrackingManager.lua:222-228, StatusTrackingBar.xml:35-49, GamepadActionBars MainActionBarFrame.lua:187-193. Each new test fails when its fix is taken out. Not tested in game; the cooldown errors' exact line still needs /console taintLog 2.
-**Completed**: none
----
-## 2026-12-19 10:50 — ForeverTouch
-**Summary**: PR #9 review fix: the shadow is sized in the parent's units (button width × its scale), so the scaled ring buttons (88 and 58 px drawn from a 45 px template) get ConsolePort's full shadow instead of one hidden under them. Comments corrected: the micro button hooks are a safety net (not globals in 1.60.1), and take() leaves any disabled bag slot hidden.
-**Verified**: ./init.sh OK (Lua 230/230, files 93/93, deploy 10/10); the test now compares with width × scale and fails on the old code (ForeverTouchButton1 and 7); buildActions sets the scale before trySkin (Core.lua:518-525). Not tested in game.
-**Completed**: none
----
-## 2026-12-19 08:41 — ForeverTouch
-**Summary**: Reviewed PR #10 (stacked on #9): hides Blizzard bars the ConsolePort-on-Forever way to stop the taint errors. No blockers; noted residual OnHide taint to watch and that purge/hide code closely follows ConsolePort (suggest crediting foxlit/Bartender4). Deployed #10 head (includes #9) to the phone unmerged.
-**Verified**: ./init.sh OK on pull/10/head 850edf0 in a temp worktree (Lua 238/238, files 93/93, deploy 10/10); read diff vs #9 head; compared with ConsolePort aafe828 Mainline.lua and CPAPI.Purge; Forever 1.60.1 source: SetAttributeNoHandler documented, MainStatusTrackingBarContainer is child of StatusTrackingBarManager (StatusTrackingBar.xml:35-41), RangeCheck UnregisterFrame writes; GetFrameMetatable/issecurevariable not in generated docs (guarded). Review posted (issuecomment-7866348575). deploy.sh pushed 24 files; phone Core.lua sha256 matches PR head. Not tested in game.
-**Completed**: none
