@@ -4,13 +4,19 @@ The project's memory (decisions, learnings, todos) lives in a local memory serve
 in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
 `feature_list.json` and `progress.md`.
 
-## State (2026-12-25)
+## State (2026-12-29)
+
+- **Start new work from `claude/tecla-interactuar`**, not from `main`: `main` lacks everything since PR #12. That
+  branch holds the whole stack, in this order: #13, #14, #16-#21, `claude/project-thread-8jvfp4` (spell lock),
+  `claude/project-thread-1316nz` (map in combat), `claude/llavero-y-otros-pjs` (keyring, other characters), and the
+  hand button's key. Only #15 stands apart.
+- Nothing after PR #12 is confirmed in game. The user's test decides what is merged, and only he says when.
 
 - PRs #1–#12 are merged. #13, #14, #16, #17, #18, #19, #20 and #21 are open and stacked in that
   order; #15 (releases) stands apart. All were reviewed with no blockers left and wait for the
   user's in-game test. Merge #15 last and only when the user says so: it publishes v0.2.0.
-- The phone runs a test copy, not `main`: `0.2.0-dev.202612250327` (2026-12-25 00:27 local), with
-  #13-#21, #15 and the spell lock. It does not have the map fix below.
+- The phone runs a test copy, not `main`: `0.2.0-dev.202612260443` (that whole stack plus #15), with `Core.lua` and
+  `Layout.lua` of `claude/tecla-interactuar` copied over it on 2026-12-28.
 - The user's game client is English (`textLocale "enUS"` in Config.wtf), though they write Spanish.
   They want the addon in English too (2026-12-23), so #14 needs no language setting.
 - Once there is a release, the Forever Plus launcher installs the addon where it is missing and
@@ -25,6 +31,17 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
 - F1 stays `in_progress` until its items are confirmed in game. F2 (fit to the MaliBridge
   controller) needs a full-screen screenshot with the controls visible. F3 (DroidDeck .icp) is
   pending.
+
+### The hand button of Nexus's controls (branch claude/tecla-interactuar)
+
+Nexus's "WoW touch" on-screen controls (JDis03/DroidDeck, branch `agy/controles-wow`) have a hand button that sends `F`.
+It did nothing in game, and the user wants it to work with no setup, for him and for the people he shares it with.
+
+- While ForeverTouch is on, `applyBindings` (Core.lua) overrides `F` with `INTERACTTARGET` and `enableInteract` sets the
+  game's `SoftTargetInteract` to 3, the value of Blizzard's "Enable Interact Key" option, so no target is needed.
+- `F` stays the player's when it holds an ability, macro, item or addon button (`Layout.InteractTakes`).
+- It is the only game setting ForeverTouch writes; a test checks that.
+- Phone test: stand by an NPC and then by a corpse with loot, select nothing, tap the hand. Not seen in game yet.
 
 ### Keyring, reagent bag and other characters' items (branch claude/llavero-y-otros-pjs, no PR)
 
