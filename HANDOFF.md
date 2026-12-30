@@ -11,7 +11,8 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   session had no Lua errors, and no blocked actions in `/ft report`. Not every item was confirmed one by one.
 - #23 (the menu row centred at any scale) is merged too: the user saw it in game and it is right. Open: #15 publishes v0.2.0
   for everyone as soon as it is merged: only when the user says "publica".
-- The phone runs a test copy: this `main` plus #15. It calls itself `0.2.0-dev.202612260443`.
+- The phone runs a test copy: this `main` plus #15 and #24 (more buttons, Shift and Alt; reviewed 2026-12-30, waits for the
+  user's in-game test). It calls itself `0.2.0-dev.202612301013`.
 - The user's game client is English (`textLocale "enUS"` in Config.wtf), though they write Spanish.
   They want the addon in English too (2026-12-23), so #14 needs no language setting.
 - Once there is a release, the Forever Plus launcher installs the addon where it is missing and

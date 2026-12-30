@@ -1,3 +1,8 @@
+## 2026-12-30 07:13 — ForeverTouch
+**Summary**: Reviewed PR #24 (a5eaa9b: more buttons around the ring from bars 2 and 3, a ring that opens, Shift/Alt pages): no blockers. Deployed it to the phone with main and #15, unmerged, as 0.2.0-dev.202612301013. Waiting for the user's in-game test. Updated HANDOFF.md.
+**Verified**: init.sh OK on a5eaa9b (517+206+119+152+137+101+10 checks), with WOW_SRC, and merged with #15. Settings of Xjdx, Jayxd and Xjayx through Layout.Normalize: nothing lost; default places computed at 1447x668 and 1664x768: no overlap, none off screen. Phone: 30 files, SHA-256 equal except the .toc version line; settings backed up (-20261230). Previous build's ForeverTouchReport: map in combat opened 3, closed 1, refused 0, nothing blocked; General.log 12/30 04:08-04:20 has 0 [E]. #24 not tested in game.
+**Completed**: none
+---
 ## 2026-12-29 21:25 — ForeverTouch
 **Summary**: The user saw the centred menu row in game and it is right: merged PR #23 and updated HANDOFF.md.
 **Verified**: init.sh OK on main after the merge; user's report for the in-game look.
@@ -141,9 +146,4 @@
 ## 2026-12-23 08:44 — ForeverTouch
 **Summary**: Reviewed PRs #13, #14 and #15 and recorded the state: all open, test copy with the three on the main phone, waiting for the user's in-game test. No addon code changed.
 **Verified**: init.sh OK with the three merged in a scratch worktree (Lua 342/342, files 96/96, deploy 13/13, package 11/11); the phone's Core.lua and Locale.lua match PR #14 by md5; the zip built by package.py passes Nexus's updater test and the launcher's installer under Wine. Not tested in game; the publishing step has never run.
-**Completed**: none
----
-## 2026-12-23 02:55 — ForeverTouch
-**Summary**: Third PR #12 review (e07c704): the three utility handles covered the whole menu row, so the row's mover could not be grabbed. The row's mover now has a labelled tab just outside the grab circles (above the row, or below it when the row is near the top of the screen), level 60, which moves all three buttons together with undo.
-**Verified**: ./init.sh OK (Lua 293/293, files 95/95, deploy 10/10). New tests: tab shown, above the handles, clear of their overhang; dragging it moves the row and saves its anchor while the buttons keep their places; undo; tab below at the top of the screen. Mock gained SetHeight/GetTop. Not tested in game.
 **Completed**: none
