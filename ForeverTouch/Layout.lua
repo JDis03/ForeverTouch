@@ -85,6 +85,18 @@ local function sameAnchor(a, b)
 	return type(a) == "table" and a.point == b.point and a.x == b.x and a.y == b.y
 end
 
+-- The places of buttons the player moved, without unknown buttons or broken values.
+local function offsets(saved, known)
+	local out = {}
+	for key, v in pairs(type(saved) == "table" and saved or {}) do
+		if known(key) and type(v) == "table" and type(v.x) == "number" and type(v.y) == "number"
+			and v.x == v.x and v.y == v.y then
+			out[key] = { x = clamp(v.x, -2000, 2000), y = clamp(v.y, -2000, 2000) }
+		end
+	end
+	return out
+end
+
 -- Returns a clean settings table; unknown or broken values fall back to the defaults.
 function Layout.Normalize(db)
 	local d = Layout.DEFAULTS
@@ -108,28 +120,19 @@ function Layout.Normalize(db)
 	out.toolbar = validAnchor(db.toolbar, d.toolbar)
 	if ns.Bags then out.bags = ns.Bags.Normalize(db.bags) end -- Bags.lua adds its own defaults
 	if ns.Chat then out.chat = ns.Chat.Normalize(db.chat) end -- and so does Chat.lua
+	if ns.Extra then -- and Extra.lua too
+		out.extra = ns.Extra.Normalize(db.extra)
+		out.extraButtons = offsets(db.extraButtons, ns.Extra.KnownKey)
+	end
 	if type(db.minimap) == "table" then
 		local a = db.minimap.angle
 		if type(a) == "number" and a == a and a > -1e6 and a < 1e6 then out.minimap.angle = a % 360 end
 		if type(db.minimap.hide) == "boolean" then out.minimap.hide = db.minimap.hide end
 	end
-	if type(db.buttons) == "table" then
-		for key, v in pairs(db.buttons) do
-			local known = key == "target" or (type(key) == "number" and key >= 1 and key <= 12 and key % 1 == 0)
-			if known and type(v) == "table" and type(v.x) == "number" and type(v.y) == "number"
-				and v.x == v.x and v.y == v.y then
-				out.buttons[key] = { x = clamp(v.x, -2000, 2000), y = clamp(v.y, -2000, 2000) }
-			end
-		end
-	end
-	if type(db.utilityButtons) == "table" then
-		for key, v in pairs(db.utilityButtons) do
-			if Layout.UTILITY_KEYS[key] and type(v) == "table" and type(v.x) == "number" and type(v.y) == "number"
-				and v.x == v.x and v.y == v.y then
-				out.utilityButtons[key] = { x = clamp(v.x, -2000, 2000), y = clamp(v.y, -2000, 2000) }
-			end
-		end
-	end
+	out.buttons = offsets(db.buttons, function(key)
+		return key == "target" or (type(key) == "number" and key >= 1 and key <= 12 and key % 1 == 0)
+	end)
+	out.utilityButtons = offsets(db.utilityButtons, function(key) return Layout.UTILITY_KEYS[key] end)
 	return out
 end
 
@@ -182,11 +185,11 @@ end
 -- larger than the button it moves (ConsolePort snaps its moved frames to a grid too).
 Layout.EDIT_SNAP = 8
 Layout.EDIT_GRAB = 1.4
--- Editor window: a title, the Mover/Opciones/Avanzado tabs, the tab's rows and the bottom buttons.
+-- Editor window: a title, the tabs, the tab's rows and the bottom buttons.
 -- Every control is at least 36 units tall and 44 wide, for a finger.
 Layout.EDITOR_W = 460
 Layout.EDITOR_BUTTON_W = 108
-Layout.EDITOR_TAB_W = 88
+Layout.EDITOR_TAB_W = 74   -- six tabs side by side
 Layout.EDITOR_ROW_H = 48
 Layout.EDITOR_TOP = 108    -- title, tabs and the line under them
 Layout.EDITOR_TAB_Y = 52   -- tabs: from the top of the window
@@ -350,20 +353,39 @@ end
 
 -- Paging like the default main bar: possess/vehicle/override bars, druid forms, rogue
 -- stealth and the bar 2-6 page switches. Indexes come from the client when it has them.
-function Layout.PageDriver(api)
-	api = api or {}
+-- held: the page to show while Shift, Alt or both are down ({ shift, alt, both }, 0 for no change), as
+-- ConsolePort swaps its buttons' content with its modifiers. A held key comes before forms, stealth and
+-- page switches, and after a vehicle's or a special bar, whose buttons are the only ones that work there.
+-- The game looks at the keys again each time one changes, in combat too, and nothing is remembered: with
+-- the key up, whatever page the rest of the list gives is back.
+function Layout.PageDriver(api, held)
+	api, held = api or {}, held or {}
 	local vehicle = api.GetVehicleBarIndex and api.GetVehicleBarIndex() or 16
 	local override = api.GetOverrideBarIndex and api.GetOverrideBarIndex() or 18
 	local shapeshift = api.GetTempShapeshiftBarIndex and api.GetTempShapeshiftBarIndex() or 17
-	return table.concat({
+	local parts = {
 		("[overridebar] %d"):format(override),
 		("[vehicleui][possessbar] %d"):format(vehicle),
 		("[shapeshift] %d"):format(shapeshift),
 		"[bonusbar:5] 11",
-		"[bar:2] 2", "[bar:3] 3", "[bar:4] 4", "[bar:5] 5", "[bar:6] 6",
-		"[bonusbar:1] 7", "[bonusbar:2] 8", "[bonusbar:3] 9", "[bonusbar:4] 10",
-		"1",
-	}, "; "), math.max(vehicle, override, shapeshift, 11)
+	}
+	local function add(condition, page) parts[#parts + 1] = ("[%s] %d"):format(condition, page) end
+	local rest = { { "bar:2", 2 }, { "bar:3", 3 }, { "bar:4", 4 }, { "bar:5", 5 }, { "bar:6", 6 },
+		{ "bonusbar:1", 7 }, { "bonusbar:2", 8 }, { "bonusbar:3", 9 }, { "bonusbar:4", 10 } }
+	local shift, alt, both = held.shift or 0, held.alt or 0, held.both or 0
+	local two = "mod:shift,mod:alt"
+	if both > 0 then
+		add(two, both)
+	elseif shift > 0 or alt > 0 then
+		-- Both together change nothing, so they must not count as one of them.
+		for _, r in ipairs(rest) do add(two .. "," .. r[1], r[2]) end
+		add(two, 1)
+	end
+	if shift > 0 then add("mod:shift", shift) end
+	if alt > 0 then add("mod:alt", alt) end
+	for _, r in ipairs(rest) do add(r[1], r[2]) end
+	parts[#parts + 1] = "1"
+	return table.concat(parts, "; "), math.max(vehicle, override, shapeshift, 11)
 end
 
 function Layout.ActionFor(page, slot)
@@ -396,6 +418,34 @@ function Layout.InteractTakes(command)
 	return true
 end
 
+-- A key ForeverTouch uses has to do the same while Shift or Alt is down, since a button on the screen can
+-- keep one down for long. The game does that by itself, except where the key together with Shift or Alt
+-- has a binding of its own: WoW's usual one for Shift with the up or down arrow or the wheel switches the
+-- action bar's page, which would leave the ring on another page after the key is up. Returns the bindings
+-- that put it right: plain is what ForeverTouch binds now (key -> command) and own(key) the player's
+-- binding of a key. An ability, macro or addon button the player put on one stays.
+function Layout.HeldBindings(held, plain, own)
+	local out = {}
+	held = held or {}
+	local function add(prefix)
+		for key, command in pairs(plain) do
+			local mine = own(prefix .. key) or ""
+			if mine ~= "" and Layout.InteractTakes(mine) then out[prefix .. key] = command end
+		end
+		for _, key in ipairs({ "UP", "DOWN", "MOUSEWHEELUP", "MOUSEWHEELDOWN" }) do
+			local command = own(key) or ""
+			if not plain[key] and command ~= "" and (own(prefix .. key) or ""):find("ACTIONPAGE", 1, true) then
+				out[prefix .. key] = command
+			end
+		end
+	end
+	local shift, alt, both = (held.shift or 0) > 0, (held.alt or 0) > 0, (held.both or 0) > 0
+	if shift or both then add("SHIFT-") end
+	if alt or both then add("ALT-") end
+	if shift or alt or both then add("ALT-SHIFT-") end
+	return out
+end
+
 -- "/ft scale 1.2" -> "scale", "1.2". Unknown commands become "help".
 local COMMANDS = {
 	[""] = "help", help = "help", ayuda = "help",
@@ -411,6 +461,7 @@ local COMMANDS = {
 	spells = "spells", hechizos = "spells", poderes = "spells",
 	bags = "bags", bolsas = "bags",
 	chat = "chat",
+	extra = "extra", botones = "extra", mas = "extra", ["más"] = "extra",
 	report = "report", informe = "report",
 	reset = "reset",
 }

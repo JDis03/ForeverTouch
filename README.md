@@ -32,7 +32,7 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
   ConsolePort's textures are in `ForeverTouch/Media/ConsolePort/`, unchanged, under the Artistic
   License 2.0 (see `NOTICE.txt` and `LICENSE.md` there).
 - Blizzard's action bars 1, 2 and 3 and its experience bar are hidden, like with ConsolePort.
-  Spells and items on bars 2 and 3 are not on any ring page: move them to the ring first.
+  Their spells and items are in the extra buttons (next point).
   At the bottom edge, a thin experience bar in your class colour (rested part in blue) takes
   their place. The micro menu (character, talents, etc.) and the bag slots move into a toolbar:
   touch the experience bar (a small gold bar at the level cap) and the toolbar opens right above
@@ -41,6 +41,20 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
   else, or after you use one of its buttons. Only that bar takes touches while the toolbar is
   hidden. `/ft off` reloads the UI to give Blizzard's bars back. Bars 4 and up are left as set
   in WoW's options.
+- More buttons (`Extra.lua`), for the rest of the spells, items and macros: action bars 2 and 3, 24 slots, whatever
+  is on them already. At first six of bar 2 stay in view around the ring, and the book button next to the big one
+  opens the rest in a ring around itself. A tap on a spell there uses it and closes the ring; the cross in the
+  middle closes it without using anything. It all works in combat. The editor window's Extra tab sets how many stay in view:
+  with 12 all of bar 2 does and bar 3 is in the ring that opens; with 0 only the opener buttons show, and with
+  five or fewer each bar has its own. It also sets their size and turns them off, and each one can be dragged
+  to another place in the Move tab. A ring that opens shows its empty slots only while the spells are unlocked
+  or one is on the cursor. `/ft extra` turns them off and on, `/ft extra 8` leaves eight in view, and `/ft extra reset`
+  goes back to the start. With Bartender4 or the game's own bars, the same slots are bars 2 and 3.
+- Shift and Alt change what the ring's twelve buttons hold while they are down, as ConsolePort's modifiers do: Shift
+  shows bar 2, Alt bar 3 and both together 12 more slots (page 2 of the main bar). With the key up the ring
+  is back. The Extra tab picks the bar for each, or none. It needs a Shift or Alt key: a keyboard's, or a
+  button for that key in the on-screen controls, which may also be one that stays down until the next tap. In a vehicle or
+  with a boss's special bar the ring keeps that bar. Shift and Alt still do everything else they do in WoW.
 - Bags: all of them in one window that works like Bagnon's, with our own code (`Bags.lua`). It is
   Blizzard's combined bag window laid out again, so every way of opening the bags opens it and its
   slots do what Blizzard's do: tap an item to pick it up or put it down, hold it to use, equip or
@@ -79,7 +93,7 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
   `/ft camara girar`: left/right turn the character and up/down tilt the camera;
   `orbitar`: the camera turns without the character; `off`: arrows work as normal.
 - Commands (`/ft` or `/forevertouch`): `/ft` (help), `/ft on`, `/ft off`, `/ft mover`, `/ft fijar`,
-  `/ft escala 1.2`, `/ft camara girar|orbitar|off`, `/ft velocidad 1.5`, `/ft redondo off`, `/ft efectos`, `/ft bolsas`, `/ft chat`, `/ft reset`.
+  `/ft escala 1.2`, `/ft camara girar|orbitar|off`, `/ft velocidad 1.5`, `/ft redondo off`, `/ft efectos`, `/ft extra`, `/ft bolsas`, `/ft chat`, `/ft reset`.
   `/ft mover` also moves the toolbar ("Menú y bolsas").
   Every command also has an English name: `/ft edit`, `/ft lock`, `/ft options`, `/ft scale`,
   `/ft camera turn|orbit|off`, `/ft speed`, `/ft round`, `/ft effects`, `/ft minimap`, `/ft bags`, `/ft spells` (`/ft hechizos`).
@@ -92,5 +106,5 @@ Imito Touch UI features with our own code; no WoW Imito code, art or names are i
   Action Bars" does not count here). To move one, hold ForeverTouch's minimap button for a second, or
   right-click it, or type `/ft spells`: every button gets a light blue edge and the spells can be
   dragged to another button or off the ring. The same again locks them, and so does combat. While they
-  are unlocked a tap casts when the finger lifts. With a keyboard, Shift (WoW's pick-up modifier) drags
-  a locked spell too. Dropping a spell from the spellbook on a button always works.
+  are unlocked a tap casts when the finger lifts. Shift (WoW's pick-up modifier) does not take a locked
+  spell off, since it changes the ring. Dropping a spell from the spellbook on a button always works.
