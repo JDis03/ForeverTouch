@@ -9,9 +9,9 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
 - **Start new work from `main`.** On 2026-12-29 the user said it all works so far and asked to leave it ready, so the whole
   stack was merged: PRs #13, #14, #16-#22, the spell lock, the map fix and the keyring with other characters' items. His last
   session had no Lua errors, and no blocked actions in `/ft report`. Not every item was confirmed one by one.
-- Open: #23 (the menu row centred at any scale) waits for the user to see it in game, then merge it. #15 publishes v0.2.0
+- #23 (the menu row centred at any scale) is merged too: the user saw it in game and it is right. Open: #15 publishes v0.2.0
   for everyone as soon as it is merged: only when the user says "publica".
-- The phone runs a test copy: this `main` plus #15 and #23. It calls itself `0.2.0-dev.202612260443`.
+- The phone runs a test copy: this `main` plus #15. It calls itself `0.2.0-dev.202612260443`.
 - The user's game client is English (`textLocale "enUS"` in Config.wtf), though they write Spanish.
   They want the addon in English too (2026-12-23), so #14 needs no language setting.
 - Once there is a release, the Forever Plus launcher installs the addon where it is missing and
@@ -29,7 +29,7 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
 
 ### Next
 
-Needs the user: seeing #23 in game; the word to publish #15; which licence his own code gets (there is none).
+Needs the user: the word to publish #15; which licence his own code gets (there is none).
 
 Can be done without the phone, one per branch from `main`, with a draft PR. Check first that each still holds:
 
@@ -50,14 +50,14 @@ It did nothing in game, and the user wants it to work with no setup, for him and
 - It is the only game setting ForeverTouch writes; a test checks that.
 - Phone test: stand by an NPC and then by a corpse with loot, select nothing, tap the hand. The user tried it on 2026-12-29: it works.
 
-### The menu row stays centred over the experience bar (#23, open)
+### The menu row stays centred over the experience bar (#23, merged 2026-12-29)
 
 User, 2026-12-29: with a bigger scale the experience bar and the row that hides no longer line up. His UI scale is 1.15,
 so the screen is about 1447 units wide instead of 1664, and the row slid 50 to 200 units left to clear the ring.
 
 - `Layout.RowFit` now makes the row smaller first (down to 0.75) and keeps it centred. It slides only when that is not
   enough. It checks each ring button, not the ring's whole rectangle: mostly the row only touched the lowest ones.
-- Phone test: open the row at the scale he uses. Not seen in game yet; the row's real height is assumed to be about 48.
+- The user checked it in game on 2026-12-29: it looks right.
 
 ### Keyring, reagent bag and other characters' items (merged 2026-12-29)
 

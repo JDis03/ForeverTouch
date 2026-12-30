@@ -1,3 +1,8 @@
+## 2026-12-29 21:25 — ForeverTouch
+**Summary**: The user saw the centred menu row in game and it is right: merged PR #23 and updated HANDOFF.md.
+**Verified**: init.sh OK on main after the merge; user's report for the in-game look.
+**Completed**: none
+---
 ## 2026-12-29 16:43 — ForeverTouch
 **Summary**: Merged the addon stack into main (PRs #13, #14, #16-#22 and three branches without PR), rewrote HANDOFF.md with where to start and a list of work that needs no phone, and left #23 and #15 open without conflicts.
 **Verified**: init.sh OK on main, on claude/fila-centrada and on claude/publicar-versiones after merging main; code on main equals claude/tecla-interactuar; no release was published; phone logs of 2026-12-29 08:20 have 0 [E] lines.
@@ -141,9 +146,4 @@
 ## 2026-12-23 02:55 — ForeverTouch
 **Summary**: Third PR #12 review (e07c704): the three utility handles covered the whole menu row, so the row's mover could not be grabbed. The row's mover now has a labelled tab just outside the grab circles (above the row, or below it when the row is near the top of the screen), level 60, which moves all three buttons together with undo.
 **Verified**: ./init.sh OK (Lua 293/293, files 95/95, deploy 10/10). New tests: tab shown, above the handles, clear of their overhang; dragging it moves the row and saves its anchor while the buttons keep their places; undo; tab below at the top of the screen. Mock gained SetHeight/GetTop. Not tested in game.
-**Completed**: none
----
-## 2026-12-23 00:41 — ForeverTouch
-**Summary**: Merged PR #11 and PR #12 into main at the user's request (3091525, d87fcce), keeping both sides of progress.md. Updated HANDOFF.md and feature_list.json; no open PRs left.
-**Verified**: ./init.sh OK after each merge (239/239, then 294/294, files 95/95, deploy 10/10); ForeverTouch/ on main is identical by sha256 to the build the user tested, and the 24 phone files match main; GitHub shows #11 and #12 as MERGED. Not confirmed: the #11 menu error over several /reloads.
 **Completed**: none

@@ -160,3 +160,8 @@
 **Summary**: Updated HANDOFF.md for the next agent: current state after merging PR #9 and #10, the 12/22 phone test, how to read the phone logs, and the next task (MicroMenuContainer.lua:137 error, cause and suggested fix).
 **Verified**: ./init.sh OK on main; git fetch showed main equal to origin/main before this change and no open PRs; local branch pr4 is already in main. Documentation only, no addon code changed.
 **Completed**: none
+---
+## 2026-12-23 00:41 — ForeverTouch
+**Summary**: Merged PR #11 and PR #12 into main at the user's request (3091525, d87fcce), keeping both sides of progress.md. Updated HANDOFF.md and feature_list.json; no open PRs left.
+**Verified**: ./init.sh OK after each merge (239/239, then 294/294, files 95/95, deploy 10/10); ForeverTouch/ on main is identical by sha256 to the build the user tested, and the 24 phone files match main; GitHub shows #11 and #12 as MERGED. Not confirmed: the #11 menu error over several /reloads.
+**Completed**: none
