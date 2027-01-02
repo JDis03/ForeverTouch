@@ -18,9 +18,9 @@ Bundled libraries (Libs/), unchanged copies taken from ConsolePort 3.3.20:
 
 ConsolePort (Artistic License 2.0, Copyright (c) 2022 Sebastian Lindfors) was used as a reference
 for which APIs work on WoW Forever 1.60.1 and for how its round action buttons are layered; none
-of its code is included. Seven of its textures (the round gold ring, its lit version, the round
-mask, the empty slot, the round cooldown swipe and the proc glow flipbooks) ship unchanged in
-Media/ConsolePort/, under the Artistic License 2.0: its full text is Media/ConsolePort/LICENSE.md
+of its code is included. Eleven of its files (the round gold ring, its lit version, the round
+mask, the empty slot, the round cooldown swipe, the two proc glow flipbooks, the soft shadow and
+the bag, map and menu icons) ship unchanged in Media/ConsolePort/, under the Artistic License 2.0: its full text is Media/ConsolePort/LICENSE.md
 and Media/ConsolePort/NOTICE.txt lists each file, where it comes from and how this copy differs.
 
 Ace3 license (CallbackHandler-1.0)

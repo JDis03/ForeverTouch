@@ -33,6 +33,9 @@ Touch addon for WoW Forever 1.60.1 (Interface 16001) played on Android through M
   So do the extra buttons' tests (`tests/secure_game.lua`, Blizzard_RestrictedAddOnEnvironment), with `tests/test_extra.lua`.
 - Deploy to the phone: `./deploy.sh` (ADB through the user's tunnel, `adb connect 127.0.0.1:15555`).
   Phone AddOns folder: `/sdcard/wow/World of Warcraft/_forever_/Interface/AddOns`.
+- Merging a new `## Version:` into `main` publishes a public release that Nexus installs on its own
+  (`.github/workflows/release.yml`, `package.py`). Raise it only in a pull request the user has
+  tested on the phone; without a new version a merge publishes nothing.
 - Work one feature from `feature_list.json` at a time; mark it done only after it is verified
   in game on the phone.
 - Only name MaliBridge menus that the user can see: check the UI code of the branch
