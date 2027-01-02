@@ -19,12 +19,14 @@ local hudApplied = false -- Blizzard bars hidden and micro menu/bags taken this 
 local pending = {}
 local actions, utility, toolbar
 local movers = {}
--- The ring's buttons for the editor: { button, key (slot or "target"), size } in ring units.
+-- The ring's buttons for the editor: { button, key (slot or "target"), size } in ring units. Extra.lua adds
+-- its own, with functions for what differs: place, offset, inView (some are out of sight) and tip.
 local ringButtons = {}
 local ringCX, ringCY = 0, 0 -- the main button's centre inside the ring frame
 
 -- Puts a ring button where the player placed it in the editor, or on the arc.
 local function placeRingButton(entry)
+	if entry.place then return entry.place() end
 	local x, y = Layout.ButtonOffset(db.buttons, entry.key)
 	local s = entry.button:GetScale()
 	entry.button:ClearAllPoints()
@@ -50,9 +52,10 @@ local function placeUtility()
 	for _, entry in ipairs(utilityButtons) do placeUtilityButton(entry) end
 end
 
--- Editor entries are either ring buttons (db.buttons, in the ring frame) or utility row buttons
--- (db.utilityButtons, in the utility frame).
+-- Editor entries are ring buttons (db.buttons, in the ring frame), the extra buttons around it
+-- (db.extraButtons, Extra.lua) or utility row buttons (db.utilityButtons, in the utility frame).
 local function entryOffset(entry)
+	if entry.offset then return entry.offset() end
 	if entry.store == "buttons" then return Layout.ButtonOffset(db.buttons, entry.key) end
 	local v = db.utilityButtons[entry.key]
 	if v then return v.x, v.y end
@@ -60,7 +63,7 @@ local function entryOffset(entry)
 end
 
 local function placeEntry(entry)
-	if entry.store == "buttons" then placeRingButton(entry) else placeUtilityButton(entry) end
+	if entry.store == "utilityButtons" then placeUtilityButton(entry) else placeRingButton(entry) end
 end
 
 -- Tooltips -----------------------------------------------------------------------
@@ -202,13 +205,14 @@ local function applyBindings()
 	outOfCombat("bindings", function()
 		ClearOverrideBindings(FT)
 		if db.enabled then
-			for key, command in pairs(Layout.CameraBindings(db.camera)) do
-				SetOverrideBinding(FT, false, key, command)
-			end
+			local plain = Layout.CameraBindings(db.camera)
 			-- After ClearOverrideBindings, so this is the player's own binding.
 			if Layout.InteractTakes(GetBindingAction(Layout.INTERACT_KEY)) then
-				SetOverrideBinding(FT, false, Layout.INTERACT_KEY, "INTERACTTARGET")
+				plain[Layout.INTERACT_KEY] = "INTERACTTARGET"
 				enableInteract()
+			end
+			for _, list in ipairs({ plain, Layout.HeldBindings(db.extra, plain, GetBindingAction) }) do
+				for key, command in pairs(list) do SetOverrideBinding(FT, false, key, command) end
 			end
 		end
 	end)
@@ -630,13 +634,52 @@ local LAB_CONFIG = {
 
 -- Locked spells stay on their buttons, like Bartender4's Button Lock (own code; read in its
 -- ActionBar.lua:131-133 and Options/Options.lua:44-56): LibActionButton does not start a drag from a
--- button with "buttonlock" unless the game's pick-up key (Shift) is held. ForeverTouch's own setting
--- decides it, not the game's "Lock Action Bars". Dropping a spell on a button always works.
+-- button with "buttonlock". ForeverTouch's own setting decides it, not the game's "Lock Action Bars".
+-- The library lets the game's pick-up key (Shift) through; Spells.NewButton stops that too, because Shift
+-- now changes the ring and may stay down for long. Dropping a spell on a button always works.
 function Spells.Apply()
 	outOfCombat("buttonlock", function()
 		local locked = db.lockSpells and not Spells.loose
 		for _, b in ipairs(actions.buttons) do b:SetAttribute("buttonlock", locked or nil) end
 	end, true)
+end
+
+-- What the ring shows on each page of the game's bars, and while Shift or Alt is held (db.extra).
+function Spells.Pages()
+	outOfCombat("pages", function()
+		RegisterStateDriver(actions, "page", (Layout.PageDriver(_G, db.extra)))
+	end)
+end
+
+-- A button for a spell, item or macro, of the given size in its header's units: the ring's twelve and
+-- Extra.lua's.
+function Spells.NewButton(id, name, header, size)
+	local button = LAB:CreateButton(id, name, header, LAB_CONFIG)
+	button:SetScale(size / button:GetWidth())
+	-- While the spells are unlocked a tap casts when the finger lifts, so starting a drag does not
+	-- cast (LibActionButton-1.0.lua:541-549, read only without "buttonlock"; Bartender4 sets it too).
+	button:SetAttribute("unlockedpreventdrag", true)
+	-- The library's own drag code runs from this attribute (LibActionButton-1.0.lua:411, 481): the lock
+	-- goes before it, whatever key is held.
+	button:SetAttribute("OnDragStart", 'if self:GetAttribute("buttonlock") then return false end\n'
+		.. button:GetAttribute("OnDragStart"))
+	trySkin(button)
+	actions.buttons[#actions.buttons + 1] = button
+	return button
+end
+
+-- A plain round button with an icon (the target button and Extra.lua's openers).
+function Spells.Round(button, texture)
+	local icon = button:CreateTexture(nil, "ARTWORK")
+	icon:SetAllPoints()
+	icon:SetTexture(texture)
+	button.icon = icon
+	button:SetHighlightTexture(CIRCLE)
+	button:SetPushedTexture(CIRCLE)
+	if db.round then
+		local ok, err = pcall(roundPlain, button, icon)
+		if not ok then say(L.ROUND_UNAVAILABLE:format(tostring(err))) end
+	end
 end
 
 local function buildActions()
@@ -650,11 +693,9 @@ local function buildActions()
 	local cx, cy = -l, -b -- main button centre inside the frame
 	ringCX, ringCY = cx, cy
 
-	local driver, maxPage = Layout.PageDriver(_G)
+	local _, maxPage = Layout.PageDriver(_G)
 	for _, p in ipairs(Layout.Arc()) do
-		local button = LAB:CreateButton(p.slot, "ForeverTouchButton" .. p.slot, actions, LAB_CONFIG)
-		local s = p.size / button:GetWidth()
-		button:SetScale(s)
+		local button = Spells.NewButton(p.slot, "ForeverTouchButton" .. p.slot, actions, p.size)
 		local entry = { button = button, key = p.slot, size = p.size, store = "buttons" }
 		ringButtons[#ringButtons + 1] = entry
 		placeRingButton(entry)
@@ -662,40 +703,25 @@ local function buildActions()
 		for page = 1, maxPage do
 			button:SetState(page, "action", Layout.ActionFor(page, p.slot))
 		end
-		-- While the spells are unlocked a tap casts when the finger lifts, so starting a drag does not
-		-- cast (LibActionButton-1.0.lua:541-549, read only without "buttonlock"; Bartender4 sets it too).
-		button:SetAttribute("unlockedpreventdrag", true)
-		trySkin(button)
-		actions.buttons[#actions.buttons + 1] = button
 	end
 
 	-- Target button: secure macro, so it works with a real tap even in combat.
 	local target = CreateFrame("Button", "ForeverTouchTarget", actions, "SecureActionButtonTemplate")
 	target:SetSize(Layout.SMALL_SIZE, Layout.SMALL_SIZE)
-	local targetEntry = { button = target, key = "target", size = Layout.SMALL_SIZE, store = "buttons" }
+	local targetEntry = { button = target, key = "target", size = Layout.SMALL_SIZE, store = "buttons", tip = L.TIP_TARGET }
 	ringButtons[#ringButtons + 1] = targetEntry
 	placeRingButton(targetEntry)
 	target:RegisterForClicks("AnyUp", "AnyDown")
 	target:SetAttribute("type", "macro")
 	target:SetAttribute("macrotext", "/targetenemy")
-	local icon = target:CreateTexture(nil, "ARTWORK")
-	icon:SetAllPoints()
-	icon:SetTexture("Interface\\Icons\\Ability_Hunter_SniperShot")
-	target.icon = icon
-	target:SetHighlightTexture(CIRCLE)
-	target:SetPushedTexture(CIRCLE)
-	if db.round then
-		local ok, err = pcall(roundPlain, target, icon)
-		if not ok then say(L.ROUND_UNAVAILABLE:format(tostring(err))) end
-	end
+	Spells.Round(target, "Interface\\Icons\\Ability_Hunter_SniperShot")
 	actions.target = target
 
 	actions:SetAttribute("_onstate-page", [[
 		self:SetAttribute("state", newstate)
 		control:ChildUpdate("state", newstate)
 	]])
-	RegisterStateDriver(actions, "page", driver)
-	Spells.Apply()
+	Spells.Pages()
 end
 
 local function utilityButton(key, name, texture, setup)
@@ -705,16 +731,7 @@ local function utilityButton(key, name, texture, setup)
 	local entry = { button = button, key = key, size = size, index = Layout.UTILITY_KEYS[key], store = "utilityButtons" }
 	utilityButtons[#utilityButtons + 1] = entry
 	placeUtilityButton(entry)
-	local icon = button:CreateTexture(nil, "ARTWORK")
-	icon:SetAllPoints()
-	icon:SetTexture(texture)
-	button.icon = icon
-	button:SetHighlightTexture(CIRCLE)
-	button:SetPushedTexture(CIRCLE)
-	if db.round then
-		local ok, err = pcall(roundPlain, button, icon)
-		if not ok then say(L.ROUND_UNAVAILABLE:format(tostring(err))) end
-	end
+	Spells.Round(button, texture)
 	return button
 end
 
@@ -1007,7 +1024,7 @@ local function placeStrip()
 		local boxes = {}
 		for _, entry in ipairs(ringButtons) do
 			local l, b, w, h = entry.button:GetRect()
-			if l then
+			if l and (not entry.inView or entry.inView()) then
 				local k = entry.button:GetEffectiveScale() / toolbar:GetEffectiveScale()
 				boxes[#boxes + 1] = { l * k, b * k, (l + w) * k, (b + h) * k }
 			end
@@ -1457,7 +1474,7 @@ local function nearestHandle(fallback)
 	for _, h in ipairs(handles) do
 		local b = h.entry.button
 		local x, y = b:GetCenter()
-		if x then
+		if x and (not h.entry.inView or h.entry.inView()) then
 			local s = b:GetEffectiveScale()
 			local d = (x * s - cx) ^ 2 + (y * s - cy) ^ 2
 			if d < bestD then best, bestD = h, d end
@@ -1668,7 +1685,7 @@ end
 
 local function resetPositions()
 	local prev = {
-		buttons = Layout.Copy(db.buttons), utilityButtons = Layout.Copy(db.utilityButtons),
+		buttons = Layout.Copy(db.buttons), extraButtons = Layout.Copy(db.extraButtons), utilityButtons = Layout.Copy(db.utilityButtons),
 		actions = Layout.Copy(db.actions), utility = Layout.Copy(db.utility), toolbar = Layout.Copy(db.toolbar),
 	}
 	pushUndo(function()
@@ -1678,7 +1695,7 @@ local function resetPositions()
 		applyLayout()
 	end)
 	local d = Layout.DEFAULTS
-	db.buttons, db.utilityButtons = {}, {}
+	db.buttons, db.extraButtons, db.utilityButtons = {}, {}, {}
 	db.actions, db.utility, db.toolbar = Layout.Copy(d.actions), Layout.Copy(d.utility), Layout.Copy(d.toolbar)
 	placeRing()
 	placeUtility()
@@ -1696,7 +1713,7 @@ local Options = {}        -- the setters, shared with /ft (defined with the slas
 local optionRows = {}     -- { tab = "options" | "advanced", refresh = function }
 local effectsShown = false -- /ft efectos and "Probar brillo de proc"
 local editorTab = "mover"
-local TAB_ROWS = { mover = 0, options = 6, advanced = 4, bags = 7, chat = 7 }
+local TAB_ROWS = { mover = 0, options = 6, advanced = 4, extra = 7, bags = 7, chat = 7 }
 local CAMERA_MODES = { "turn", "orbit", "off" }
 local CAMERA_LABELS = { turn = L.CAMERA_TURN, orbit = L.CAMERA_ORBIT, off = L.CAMERA_OFF }
 local TIP_LABELS = { off = L.TIP_OFF, nocombat = L.TIP_NOCOMBAT, always = L.TIP_ALWAYS }
@@ -1801,6 +1818,7 @@ local function actionRow(tab, index, label, buttonLabel, run, warning)
 	return row
 end
 
+local selectTab
 local function buildOptionRows()
 	stepperRow("options", 1, L.ROW_SIZE, "-", "+", function(dir)
 		Options.setScale(Layout.StepValue(db.scale, dir, Layout.SCALE_STEP, Layout.SCALE_MIN, Layout.SCALE_MAX))
@@ -1824,6 +1842,26 @@ local function buildOptionRows()
 		function() return effectsShown end, function(on) Options.setEffects(on) end)
 	actionRow("advanced", 3, L.ROW_RESET, L.BUTTON_RESET_ALL, function() Options.resetAll() end, L.RESET_WARNING)
 	actionRow("advanced", 4, L.ROW_OFF, L.BUTTON_OFF, function() Options.setEnabled(false) end)
+	-- The buttons around the ring and what the ring shows with Shift or Alt held (Extra.lua).
+	local Extra = ns.Extra
+	toggleRow("extra", 1, L.ROW_EXTRA_ON, function() return Extra.Settings().on end, Extra.SetOn)
+	stepperRow("extra", 2, L.ROW_EXTRA_VIEW, "-", "+", function(dir) Extra.SetView(Extra.Settings().view + dir) end,
+		function() return tostring(Extra.Settings().view) end)
+	stepperRow("extra", 3, L.ROW_EXTRA_SIZE, "-", "+", function(dir)
+		Extra.SetSize(Layout.StepValue(Extra.Settings().size, dir, Extra.SIZE_STEP, Extra.MIN_SIZE, Extra.MAX_SIZE))
+	end, function() return Layout.ShortNumber(Extra.Settings().size) end)
+	local pages = { [0] = L.HELD_NONE, [Extra.BAR2] = L.HELD_SECOND, [Extra.BAR3] = L.HELD_THIRD, [Extra.FREE] = L.HELD_FREE }
+	for i, label in ipairs({ L.ROW_HELD_SHIFT, L.ROW_HELD_ALT, L.ROW_HELD_BOTH }) do
+		local which = Extra.HELD[i]
+		stepperRow("extra", 3 + i, label, "<", ">", function(dir)
+			Extra.SetHeld(which, Layout.Cycle(Extra.PAGES, Extra.Settings()[which], dir))
+		end, function() return pages[Extra.Settings()[which]] end)
+	end
+	actionRow("extra", 7, L.ROW_EXTRA_RESET, L.BUTTON_RESET, function() Extra.Reset() end)
+	function Extra.OnChange()
+		refreshOptions()
+		if unlocked and editorTab == "mover" then selectTab("mover") end -- /ft extra: other buttons are in view
+	end
 	-- The bag window's settings (Bags.lua): the same values as its own gear and /ft bags.
 	local Bags = ns.Bags
 	toggleRow("bags", 1, L.ROW_BAGS_ON, function() return (Bags.Settings()) end, function(on) Bags.SetOn(on) end)
@@ -1862,7 +1900,7 @@ local function buildOptionRows()
 	Chat.OnChange = refreshOptions
 end
 
-local function selectTab(name)
+function selectTab(name)
 	if not TAB_ROWS[name] then return end
 	editorTab = name
 	local moving = name == "mover"
@@ -1876,7 +1914,8 @@ local function selectTab(name)
 		if moving and m.placeTab then m.placeTab() end
 		m:SetShown(moving)
 	end
-	for _, h in ipairs(handles) do h:SetShown(moving) end
+	if moving then sizeHandles() end -- the extra buttons' size may have changed on their tab
+	for _, h in ipairs(handles) do h:SetShown(moving and (not h.entry.inView or h.entry.inView())) end
 	editor.undo:SetShown(moving)
 	editor.reset:SetShown(moving)
 	editor.hint:SetShown(moving)
@@ -1943,6 +1982,7 @@ local function buildEditor()
 	local tabList = { { "mover", L.TAB_MOVER, "ForeverTouchEditorTabMover" },
 		{ "options", L.TAB_OPTIONS, "ForeverTouchEditorTabOptions" },
 		{ "advanced", L.TAB_ADVANCED, "ForeverTouchEditorTabAdvanced" },
+		{ "extra", L.TAB_EXTRA, "ForeverTouchEditorTabExtra" },
 		{ "bags", L.TAB_BAGS, "ForeverTouchEditorTabBags" },
 		{ "chat", L.TAB_CHAT, "ForeverTouchEditorTabChat" } }
 	-- The tabs are the character select screen's top bar pieces, side by side, as ConsolePort's
@@ -2040,6 +2080,7 @@ do
 	function Spells.SetLoose(loose)
 		Spells.loose = loose
 		Spells.Apply()
+		ns.Extra.SetLoose(loose)
 		if loose and not looseMarks then
 			looseMarks = {}
 			for _, b in ipairs(actions.buttons) do
@@ -2079,7 +2120,7 @@ local function openEditor(tab)
 	unlocked = true
 	hideTip()
 	undo = {}
-	sizeHandles()
+	ns.Extra.CloseRing()
 	editor:Show()
 	selectTab(tab or "mover")
 	if editorTab == "mover" then say(L.EDITOR_HINT) end
@@ -2233,28 +2274,29 @@ end
 
 -- Setup ------------------------------------------------------------------------
 
--- The 12 ring buttons show their spell or item (LibActionButton's SetTooltip, nothing for an empty
--- slot); target, bags and map show their name. The game menu button keeps Blizzard's own tooltip,
+-- The buttons with a spell or item show it (LibActionButton's SetTooltip, nothing for an empty slot);
+-- target, the extra rings' openers, bags and map show their name. The game menu button keeps Blizzard's own tooltip,
 -- which hides after the same time.
 local function buildTooltips()
 	tipOwner = CreateFrame("Frame", "ForeverTouchTipOwner", UIParent)
 	tipOwner:SetSize(1, 1)
 	tipOwner:SetPoint("BOTTOMLEFT")
-	for _, entry in ipairs(ringButtons) do
-		local b = entry.button
-		local fill
-		if entry.key == "target" then
-			fill = function() GameTooltip:SetText(L.TIP_TARGET); return true end
-		else
-			fill = function()
-				if not (b.HasAction and b:HasAction()) then return false end
+	local function ringTip(b, text)
+		local function fill()
+			if text then
+				GameTooltip:SetText(text)
+			elseif b.HasAction and b:HasAction() then
 				b:SetTooltip()
-				return true
+			else
+				return false
 			end
+			return true
 		end
-		b:HookScript("OnEnter", function() showTip(actions, fill) end)
+		b:HookScript("OnEnter", function() showTip(ns.Extra.Group() or actions, fill) end)
 		b:HookScript("OnLeave", hideTip)
 	end
+	for _, entry in ipairs(ringButtons) do ringTip(entry.button, entry.tip) end
+	for _, b in ipairs(ns.Extra.RingButtons()) do ringTip(b) end
 	local names = { bags = L.TIP_BAGS, map = L.TIP_MAP }
 	for _, entry in ipairs(utilityButtons) do
 		local text = names[entry.key]
@@ -2278,6 +2320,12 @@ local function build()
 	if built then return end
 	built = true
 	buildActions()
+	ns.Extra.Build(db, { -- the buttons around the ring (Extra.lua)
+		actions = actions, ring = ringButtons, centre = function() return ringCX, ringCY end,
+		spell = Spells.NewButton, round = Spells.Round, held = function() Spells.Pages(); applyBindings() end,
+		outOfCombat = outOfCombat, say = say, texts = L,
+	})
+	Spells.Apply()
 	buildUtility()
 	buildToolbar()
 	makeMover(actions, "actions", L.MOVER_RING)
@@ -2299,7 +2347,7 @@ for i, key in ipairs(ns.Locale.HELP) do HELP[i] = L[key] end
 
 -- After combat: run the deferred changes in a fixed order. Each step runs on its own, so an
 -- error in one is reported and the others still run.
-local PENDING_ORDER = { "build", "hud", "layout", "visibility", "bindings", "buttonlock" }
+local PENDING_ORDER = { "build", "hud", "layout", "extra", "visibility", "pages", "bindings", "buttonlock" }
 
 local function runStep(key, fn)
 	local ok, err = pcall(fn)
@@ -2393,10 +2441,12 @@ function Options.resetAll()
 	outOfCombat("utility", placeUtility, true)
 	placeMinimapButton()
 	applyLayout(); applyBindings()
+	ns.Extra.Apply()
+	Spells.Pages()
 	Spells.SetLoose(false)
 	ns.Bags.Sync(); ns.Bags.Refresh()
 	ns.Chat.Refresh()
-	if unlocked then sizeHandles() end
+	if unlocked then selectTab(editorTab) end
 	refreshOptions()
 	say(L.RESET_DONE)
 end
@@ -2459,6 +2509,8 @@ local function slash(msg)
 		ns.Bags.Slash(arg)
 	elseif cmd == "chat" then
 		ns.Chat.Slash(arg)
+	elseif cmd == "extra" then
+		ns.Extra.Slash(arg)
 	elseif cmd == "reset" then
 		Options.resetAll()
 	else
@@ -2491,6 +2543,7 @@ FT:SetScript("OnEvent", function(_, event, arg1)
 		if unlocked then closeEditor(true) end
 		-- The game blocks changes to secure buttons right after this event, not during it.
 		Spells.Lock(L.SPELLS_COMBAT)
+		if built then ns.Extra.Combat() end
 		if db.tooltips ~= "always" then hideTip() end
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		runPending()

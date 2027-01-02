@@ -42,7 +42,7 @@ check(#missingEn == 0, "every Spanish text has an English one (missing: " .. tab
 check(#badSpec == 0, "both languages use the same %s/%d/%f slots (" .. table.concat(badSpec, " ") .. ")")
 local helpOk = true
 for _, key in ipairs(Loc.HELP) do helpOk = helpOk and Loc.enUS[key] ~= nil and Loc.esES[key] ~= nil end
-check(helpOk and #Loc.HELP == 15, "help lines exist in both languages")
+check(helpOk and #Loc.HELP == 16, "help lines exist in both languages")
 check(Loc.For("esES").ROW_SIZE == Loc.esES.ROW_SIZE and Loc.For("esMX").ROW_SIZE == Loc.esES.ROW_SIZE,
 	"Spanish clients (esES, esMX) get the Spanish texts")
 check(Loc.For("enUS").ROW_SIZE == Loc.enUS.ROW_SIZE and Loc.For("deDE").ROW_SIZE == Loc.enUS.ROW_SIZE
@@ -258,6 +258,8 @@ check(L.ParseNumber("nan") == nil and L.ParseNumber("-nan") == nil, "NaN is not 
 check(L.ParseNumber("abc") == nil and L.ParseNumber("") == nil and L.ParseNumber(nil) == nil, "text is not a number")
 
 -- Core smoke test with a mock WoW API ---------------------------------------------
+-- tests/test_extra.lua runs the part between the two MOCK marks too, to have the same game.
+-- MOCK BEGIN
 local calls = { bindings = {}, drivers = {}, protectedInCombat = 0, chat = {} }
 local inCombat = false
 local frames = {}
@@ -564,6 +566,7 @@ env.LibStub = function(lib, silent)
 		b._config = config
 		b._protected = true
 		b._states = {}
+		b._attrs.OnDragStart = "return 'drag'" -- the library's own drag code
 		function b:SetState(state, kind, action) self._states[tostring(state)] = { kind, action } end
 		b._hasAction = true
 		function b:HasAction() return self._hasAction end
@@ -693,6 +696,8 @@ env.UpdateMicroButtonsParent = function(parent)
 	for _, name in ipairs(microOrder) do env[name]:SetParent(parent) end
 end
 
+-- MOCK END
+
 -- The bags have their own file and tests (tests/test_bags.lua); here only that Core.lua calls them.
 local coreNs = { Layout = L, Locale = Loc, Bags = { log = {} } }
 load("Chat.lua", coreNs) -- its settings and math; the chat itself is tested in tests/test_chat.lua
@@ -729,6 +734,18 @@ do
 	for _, k in ipairs({ "Start", "Refresh", "Slash" }) do C[k] = function(v) C.log[#C.log + 1] = k; C[k .. "Arg"] = v end end
 	for name, key in pairs({ SetOn = "on", SetText = "text", SetHold = "hold", SetBack = "back", SetSlide = "slide", SetDrag = "drag", SetScale = "scale" }) do
 		C[name] = function(v) C.log[#C.log + 1] = name; C.state[key] = v; if C.OnChange then C.OnChange() end end
+	end
+end
+-- The buttons around the ring (Extra.lua): built and tested in tests/test_extra.lua; here only the calls.
+do
+	load("Extra.lua", coreNs)
+	local X = coreNs.Extra
+	X.log, X.state = {}, L.Copy(X.DEFAULTS)
+	function X.Settings() return X.state end
+	function X.Group() return nil end
+	function X.RingButtons() return {} end
+	for _, k in ipairs({ "Build", "Apply", "SetLoose", "Combat", "CloseRing", "Slash" }) do
+		X[k] = function(...) X.log[#X.log + 1] = k; X[k .. "Args"] = { ... } end
 	end
 end
 env.GetLocale = function() return "esES" end -- a Spanish client, so the checks below read Spanish (the user's own client is enUS)
@@ -1508,11 +1525,11 @@ do
 	local tab = env.ForeverTouchEditorTabBags
 	check(tab and tab._w >= 44 and tab._h >= 36, "a Bags tab, big enough for a finger")
 	local fits = true
-	for _, b in ipairs({ env.ForeverTouchEditorTabMover, env.ForeverTouchEditorTabOptions, env.ForeverTouchEditorTabAdvanced, tab, env.ForeverTouchEditorTabChat }) do
+	for _, b in ipairs({ env.ForeverTouchEditorTabMover, env.ForeverTouchEditorTabOptions, env.ForeverTouchEditorTabAdvanced, env.ForeverTouchEditorTabExtra, tab, env.ForeverTouchEditorTabChat }) do
 		local x = b._points[1][4]
 		if math.abs(x) + b._w / 2 > L.EDITOR_W / 2 then fits = false end
 	end
-	check(fits, "the five tabs fit across the window")
+	check(fits, "the six tabs fit across the window")
 	tab._scripts.OnClick(tab)
 	local rows = {}
 	for _, c in ipairs(E._children) do
@@ -2072,8 +2089,8 @@ do
 end
 
 -- What the two attributes do in the bundled library, run from its own secure code: a drag starts only
--- from an unlocked button or with the pick-up key, a tap on an unlocked button casts on release, and
--- dropping a spell does not look at the lock.
+-- from an unlocked button (ForeverTouch's lock goes before the library's code, whatever key is held), a
+-- tap on an unlocked button casts on release, and dropping a spell does not look at the lock.
 do
 	local f = assert(io.open(ROOT .. "/Libs/LibActionButton-1.0/LibActionButton-1.0.lua"))
 	local lib = f:read("*a")
@@ -2093,6 +2110,11 @@ do
 	local click = lib:match('WrapScript%(button, "OnClick", %[%[(.-)%]%], %[%[')
 	local drop = lib:match('button:SetAttribute%("OnReceiveDrag", %[%[(.-)%]%]%)')
 	check(drag and click and drop and not drop:find("buttonlock", 1, true), "the library's drag, click and drop code found; dropping ignores the lock")
+	-- The button's drag code: ours, then the library's (the mock's one line stands for it).
+	local ours, rest = labButtons[1]._attrs.OnDragStart:match("^(.-end)\n(.*)$")
+	check(ours and rest == "return 'drag'" and lib:find('return self:RunAttribute("OnDragStart")', 1, true) ~= nil,
+		"ForeverTouch's lock goes before the library's own drag code, which the library runs from the attribute")
+	drag = ours .. "\n" .. drag
 	local owner = { GetFrameRef = function() end }
 	local function try()
 		local attrs = L.Copy(labButtons[1]._attrs)
@@ -2105,7 +2127,7 @@ do
 	check(not drags and not onRelease, "locked: a drag takes nothing, and a tap casts as the game is set")
 	shift = true
 	drags = try()
-	check(drags, "locked: the pick-up key (Shift) still takes the spell")
+	check(not drags, "locked: not even with Shift held, which changes the ring and may stay down for long")
 	shift = false
 	slash("spells")
 	drags, onRelease = try()

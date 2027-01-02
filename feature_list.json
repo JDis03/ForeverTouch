@@ -56,6 +56,12 @@
       "name": "The hand button of Nexus's on-screen controls works with no setup: F interacts (override binding) with the game's interact key option on, unless the player gave F to an ability, macro, item or addon button",
       "status": "done",
       "verification": "Offline: init.sh (tests/test_forever_touch.lua). 2026-12-29: the user tested the hand button in game and reported that it works."
+    },
+    {
+      "id": "F9-more-buttons",
+      "name": "More buttons for the rest of the spells: action bars 2 and 3 around the ring (0 to 12 in view, six at first) and in rings that open and close in combat; Shift, Alt or both change what the ring's twelve buttons hold while they are down, as ConsolePort's modifiers do; Extra tab in the editor and /ft extra",
+      "status": "in_progress",
+      "verification": "Offline: init.sh (tests/test_extra.lua with the bundled library's own snippets, and the same tests on Blizzard's restricted code outside the repo). Not tested in game: the look, a finger on the ring that opens, places at the user's scale, Nexus's Shift and Alt buttons, no blocked actions in /ft report."
     }
   ]
 }

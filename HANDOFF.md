@@ -4,7 +4,7 @@ The project's memory (decisions, learnings, todos) lives in a local memory serve
 in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
 `feature_list.json` and `progress.md`.
 
-## State (2026-12-29)
+## State (2026-12-30)
 
 - **Start new work from `main`.** On 2026-12-29 the user said it all works so far and asked to leave it ready, so the whole
   stack was merged: PRs #13, #14, #16-#22, the spell lock, the map fix and the keyring with other characters' items. His last
@@ -39,6 +39,36 @@ Can be done without the phone, one per branch from `main`, with a draft PR. Chec
 2. The text `EDITOR_DONE` (Locale.lua, both languages) still says that closing from the launcher loses the places. Nexus's
    Stop lets WoW save now.
 3. A `.gitattributes` with `* text=auto eol=lf`, so line endings cannot break `tests/libs.sha256`.
+
+### More buttons, and Shift and Alt (branch claude/mas-anillos-botones-gq907a, draft PR, waits for the phone test)
+
+User, 2026-12-30: "faltaria agregar mas anillos o botones para mis demas hechizos o lo que necesite a la mano". They were
+shown three shapes (six in view and a ring that opens, only rings that open, twelve in view) and said "me gustan todos", so it is one
+feature with a number: how many of bar 2 stay in view, 0 to 12, six at first. Then "como hace consoleport al tocar alt o shit
+cambian los botones", and that they add those two keys themselves in Nexus's controls: the addon has no button for them.
+Written and tested offline, not seen in game. New file: the game has to be closed and started again.
+
+- `ForeverTouch/Extra.lua` has all of it but the paging. The slots are action bars 2 and 3 (61-72, 49-60), whose own
+  bars ForeverTouch hides: nothing is copied or moved, and every slot is always in view or in one ring that opens.
+- A ring that opens is opened, filled, placed and closed by snippets in the game's restricted code only, so it works in combat.
+  Everything Extra.lua does itself (number in view, size, places) goes through `outOfCombat("extra")`.
+- It closes when the finger lifts, after the cast: closing on the way down would lose a spell cast on the way up
+  (`ActionButtonUseKeyDown` off). Openers and the cross act on the press, with any button, because of MaliBridge's
+  long touch (right click) and a finger that slips.
+- Shift, Alt and both are conditions in the ring's page driver (`Layout.PageDriver`): Shift bar 2, Alt bar 3, both page 2, the
+  bars ConsolePort's modifiers show by default. After vehicles and special bars, before forms, stealth and page switches.
+  The game reads them again on each key change and keeps nothing, so the ring is back when the key is up, in combat too,
+  also after a key that stays down for long (Nexus's "Botón de alternar").
+- Because Shift may stay down, it no longer takes a locked spell off (`Spells.NewButton`; it did since the lock was
+  added), and WoW's Shift with the arrows or the wheel, which switches the main bar's page, keeps doing what
+  ForeverTouch's camera keys do (`Layout.HeldBindings`): otherwise the ring would stay on another page.
+- Alt is WoW's self-cast key, but that needs the attribute `checkselfcast` (SecureTemplates.lua:190), which the library's
+  buttons do not have: Alt changes the page and casts as usual. A macro with [mod:alt] or [mod:shift] does see the key.
+- With Shift down the library casts when the finger lifts instead of on the press (LibActionButton-1.0.lua:541-549).
+- Tests: `tests/test_extra.lua` runs Core.lua, Extra.lua and the library's own snippets together, in and out of combat,
+  with a stand-in for the restricted code or Blizzard's own (WOW_SRC).
+- Phone test: the steps are in the PR. Look first at `/ft report` with "blocked" at 0, the ring that opens near the edges of
+  the screen with the user's scale (1.4) and whether Nexus's Shift and Alt buttons change the ring.
 
 ### The hand button of Nexus's controls (#22, merged 2026-12-29)
 
@@ -110,7 +140,7 @@ with the editor open). Written and tested offline, not seen in game.
 
 - Setting: "Lock spells" in Options (`db.lockSpells`, on by default). It decides LibActionButton's
   `buttonlock` in place of the game's "Lock Action Bars", which ForeverTouch no longer reads
-  (`Spells.Apply`, Core.lua). Shift still takes a locked spell off.
+  (`Spells.Apply`, Core.lua). Shift took a locked spell off until the extra buttons (2026-12-30).
 - Shortcut: hold ForeverTouch's minimap button for 1 second (`Layout.HOLD_TIME`), right-click it or
   type `/ft spells`. The same locks them again, and so do the editor, `/ft reset`, `/ft off` and
   combat (PLAYER_REGEN_DISABLED, before the lockdown). Never saved. The 12 buttons show a light blue
@@ -125,7 +155,7 @@ with the editor open). Written and tested offline, not seen in game.
 - `unlockedpreventdrag` was not set anywhere: without it, Blizzard's 1.60.1 click code and the
   library's cast on press while unlocked when the game's key-down option is on. ForeverTouch now sets it on each
   ring button, as Bartender4 does (ActionBar.lua:133), so an unlocked tap casts on release.
-- Core.lua is close to Lua's limit of 200 local variables in one file (2 free at its end). Put new
+- Core.lua is close to Lua's limit of 200 local variables in one file (1 or 2 free at its end). Put new
   code in a table or a file of its own, as Bags.lua and Chat.lua do.
 
 ### Earlier
@@ -135,9 +165,8 @@ with the editor open). Written and tested offline, not seen in game.
 - 2026-12-17: first phone test of PR 6: bars 2 and 3 stayed on screen (only bar 1 was hidden).
   The user asked to hide them and to show the experience like ConsolePort's thin yellow bar
   (their screenshot). PR 6 now hides bars 2 and 3 and Blizzard's experience bar and makes the
-  toolbar's handle an experience bar; waits for a second phone test. Before updating, drag the
-  spells and items on bars 2 and 3 onto the ring: their slots are on no ring page and vanish
-  from the screen.
+  toolbar's handle an experience bar; waits for a second phone test. Bars 2 and 3 were out of
+  reach until the extra buttons (2026-12-30).
 - 2026-12-18: the user tested main after PR 8 ("ya se ve mejor y funciona") but the game showed
   Blizzard's "too many AddOn errors" warning, the gear did nothing and the utility icons looked
   like Imito's. A new PR (branch claude/rosca-iconos-sombra) makes the gear Blizzard's own game

@@ -3,6 +3,11 @@
 **Verified**: init.sh OK on a5eaa9b (517+206+119+152+137+101+10 checks), with WOW_SRC, and merged with #15. Settings of Xjdx, Jayxd and Xjayx through Layout.Normalize: nothing lost; default places computed at 1447x668 and 1664x768: no overlap, none off screen. Phone: 30 files, SHA-256 equal except the .toc version line; settings backed up (-20261230). Previous build's ForeverTouchReport: map in combat opened 3, closed 1, refused 0, nothing blocked; General.log 12/30 04:08-04:20 has 0 [E]. #24 not tested in game.
 **Completed**: none
 ---
+## 2026-12-30 04:45 — ForeverTouch
+**Summary**: Added the extra buttons (action bars 2 and 3 around the ring and in rings that open, Extra.lua) and the ring's change with Shift and Alt, with an Extra tab in the editor and /ft extra. Draft PR from claude/mas-anillos-botones-gq907a. Waiting for the user's phone test.
+**Verified**: init.sh OK (517+206+119+152+137+101+10 checks). tests/test_extra.lua, test_forever_touch.lua and test_chat.lua also pass on Blizzard's 1.60.1.71619 files (WOW_SRC, not in the repo). 51 faults put in on purpose: 49 caught; the other two only change the order of the steps after combat, which gives the same result. Not tested in game.
+**Completed**: none
+---
 ## 2026-12-29 21:25 — ForeverTouch
 **Summary**: The user saw the centred menu row in game and it is right: merged PR #23 and updated HANDOFF.md.
 **Verified**: init.sh OK on main after the merge; user's report for the in-game look.

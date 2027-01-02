@@ -15,5 +15,6 @@ Locale.lua
 Bags.lua
 Characters.lua
 Chat.lua
+Extra.lua
 Report.lua
 Core.lua
