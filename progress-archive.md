@@ -170,3 +170,13 @@
 **Summary**: Third PR #12 review (e07c704): the three utility handles covered the whole menu row, so the row's mover could not be grabbed. The row's mover now has a labelled tab just outside the grab circles (above the row, or below it when the row is near the top of the screen), level 60, which moves all three buttons together with undo.
 **Verified**: ./init.sh OK (Lua 293/293, files 95/95, deploy 10/10). New tests: tab shown, above the handles, clear of their overhang; dragging it moves the row and saves its anchor while the buttons keep their places; undo; tab below at the top of the screen. Mock gained SetHeight/GetTop. Not tested in game.
 **Completed**: none
+---
+## 2026-12-23 09:55 — ForeverTouch
+**Summary**: New branch claude/editor-opciones (PR 2 of the editor, user: "vamos con la interfaz y las mejoras"): the editor window gets Mover, Opciones and Avanzado tabs. Opciones: size (- +, 0.1 steps), camera stick (< > girar/orbitar/no), camera speed (- +), minimap button (Sí/No). Avanzado: round buttons (Sí/No, needs /reload), proc glow test (Sí/No), factory settings and turning the addon off (second tap confirms). /ft and the rows share setters (Options.*) and stay in step; /ft opciones opens the Opciones tab. Movers and handles only show on Mover; switching tab mid-drag puts that move back. Leftovers from PR #12 review: the menu row's tab picks its side again after Deshacer/Restablecer/escala (applyLayout), and its "Menú" label is drawn on the tab. Per-button size not included (separate PR).
+**Verified**: ./init.sh OK (Lua 331/331, files 95/95, deploy 10/10). Read ConsolePort_Config Widget/Settings/Settings.lua (Bool 253-307, Number 311-449, Select 844+) and View/Settings/Panel.lua for the row model; combat handling there only in Mover.lua:225-229 and ActionPlacer.lua:486. Not tested in game.
+**Completed**: none
+---
+## 2026-12-23 08:44 — ForeverTouch
+**Summary**: Reviewed PRs #13, #14 and #15 and recorded the state: all open, test copy with the three on the main phone, waiting for the user's in-game test. No addon code changed.
+**Verified**: init.sh OK with the three merged in a scratch worktree (Lua 342/342, files 96/96, deploy 13/13, package 11/11); the phone's Core.lua and Locale.lua match PR #14 by md5; the zip built by package.py passes Nexus's updater test and the launcher's installer under Wine. Not tested in game; the publishing step has never run.
+**Completed**: none

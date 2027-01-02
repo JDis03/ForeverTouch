@@ -1,3 +1,8 @@
+## 2027-01-02 07:56 — ForeverTouch
+**Summary**: ForeverTouch v0.2.0 published (PRs #24 and #15 merged), own code under GPL-3.0, README and CONTRIBUTING for outside contributors, 26 merged branches deleted with a bundle kept.
+**Verified**: init.sh passes with the changes, the release workflow succeeded and the release carries ForeverTouch.zip. The user had tried the addon on his phone before; the published zip was not checked on a phone.
+**Completed**: none
+---
 ## 2026-12-30 07:13 — ForeverTouch
 **Summary**: Reviewed PR #24 (a5eaa9b: more buttons around the ring from bars 2 and 3, a ring that opens, Shift/Alt pages): no blockers. Deployed it to the phone with main and #15, unmerged, as 0.2.0-dev.202612301013. Waiting for the user's in-game test. Updated HANDOFF.md.
 **Verified**: init.sh OK on a5eaa9b (517+206+119+152+137+101+10 checks), with WOW_SRC, and merged with #15. Settings of Xjdx, Jayxd and Xjayx through Layout.Normalize: nothing lost; default places computed at 1447x668 and 1664x768: no overlap, none off screen. Phone: 30 files, SHA-256 equal except the .toc version line; settings backed up (-20261230). Previous build's ForeverTouchReport: map in combat opened 3, closed 1, refused 0, nothing blocked; General.log 12/30 04:08-04:20 has 0 [E]. #24 not tested in game.
@@ -141,14 +146,4 @@
 ## 2026-12-23 10:20 — ForeverTouch
 **Summary**: Reviewed PRs #13, #14 and #15 and posted the reviews. Found that the user's client is English, so PR #14 turns the addon's texts English for them. Nothing merged; waiting for the user's test and language choice.
 **Verified**: Read the three diffs; ./init.sh OK with the three merged locally (342/342, 96/96, 13/13, 11/11); phone files match that merge by sha256 except the .toc's dev version; Config.wtf textLocale enUS; phone log 09:24-09:28: 0 [E] lines, clean exit, SavedVariables unchanged in content; PR #15 check job passed on GitHub. User settings copied to ~/ForeverTouch-backup. What the user tested in game is unknown.
-**Completed**: none
----
-## 2026-12-23 09:55 — ForeverTouch
-**Summary**: New branch claude/editor-opciones (PR 2 of the editor, user: "vamos con la interfaz y las mejoras"): the editor window gets Mover, Opciones and Avanzado tabs. Opciones: size (- +, 0.1 steps), camera stick (< > girar/orbitar/no), camera speed (- +), minimap button (Sí/No). Avanzado: round buttons (Sí/No, needs /reload), proc glow test (Sí/No), factory settings and turning the addon off (second tap confirms). /ft and the rows share setters (Options.*) and stay in step; /ft opciones opens the Opciones tab. Movers and handles only show on Mover; switching tab mid-drag puts that move back. Leftovers from PR #12 review: the menu row's tab picks its side again after Deshacer/Restablecer/escala (applyLayout), and its "Menú" label is drawn on the tab. Per-button size not included (separate PR).
-**Verified**: ./init.sh OK (Lua 331/331, files 95/95, deploy 10/10). Read ConsolePort_Config Widget/Settings/Settings.lua (Bool 253-307, Number 311-449, Select 844+) and View/Settings/Panel.lua for the row model; combat handling there only in Mover.lua:225-229 and ActionPlacer.lua:486. Not tested in game.
-**Completed**: none
----
-## 2026-12-23 08:44 — ForeverTouch
-**Summary**: Reviewed PRs #13, #14 and #15 and recorded the state: all open, test copy with the three on the main phone, waiting for the user's in-game test. No addon code changed.
-**Verified**: init.sh OK with the three merged in a scratch worktree (Lua 342/342, files 96/96, deploy 13/13, package 11/11); the phone's Core.lua and Locale.lua match PR #14 by md5; the zip built by package.py passes Nexus's updater test and the launcher's installer under Wine. Not tested in game; the publishing step has never run.
 **Completed**: none
