@@ -1,29 +1,23 @@
 # ForeverTouch
 
-Touch addon for WoW Forever 1.60.1 on Android (MaliBridge / DroidDeck). It imitates the
-Imito Touch UI features with our own code; no WoW Imito code, art or names are included.
+Touch addon for WoW Forever 1.60.1 on Android: a ring of round action buttons, one window for all bags, a menu row, the map and the
+chat, sized for fingers. It goes with [Nexus](https://github.com/JDis03/DroidDeck), which installs it and keeps it up to date.
 
-## Layout
+It imitates the Imito Touch UI features with our own code; no WoW Imito code, art or names are included.
 
-- `ForeverTouch/`: the addon folder that goes into `World of Warcraft/_forever_/Interface/AddOns/`.
-- `extras/ForeverTouch-DroidDeck.icp`: on-screen controls profile for DroidDeck. MaliBridge 0.5.7
-  can import it from "Diseños guardados…" → "Importar" (not tested yet).
-- `tests/`: offline tests (mock WoW API) run by `./init.sh`.
-- `deploy.sh`: runs `init.sh` and copies the addon to the phone over ADB, marked as a test copy.
-- `package.py`: builds `dist/ForeverTouch.zip`, the file a release carries.
+> **En español:** addon táctil para WoW Forever en Android. Nexus lo instala solo. El addon está en inglés y español. Para avisar de un
+> error o mandar un cambio, mira [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Install by hand
+## Install
 
-1. Copy `ForeverTouch/` to `World of Warcraft/_forever_/Interface/AddOns/`.
-2. In MaliBridge, set the touch mode to direct touch, so a tap clicks where you touch.
-3. On the character screen, under AddOns, enable ForeverTouch and disable the WoW Imito addons.
+Nexus does it. By hand, without Nexus:
 
-## Publish a version
+1. Download `ForeverTouch.zip` from the [latest release](https://github.com/JDis03/ForeverTouch/releases/latest) and unpack it into
+   `World of Warcraft/_forever_/Interface/AddOns/`, so that the folder there is `ForeverTouch`.
+2. Set the touch mode to direct touch in the app that runs the game, so a tap clicks where you touch.
+3. On the character screen, under AddOns, enable ForeverTouch and disable other addons that replace the action bars.
 
-Raise `## Version:` in `ForeverTouch/ForeverTouch.toc` (three numbers) in the pull request. When it
-is merged into `main`, GitHub Actions runs `init.sh` and publishes the release `vX.Y.Z` with
-`ForeverTouch.zip`. A merge that keeps the version publishes nothing. Nexus installs the newest
-release on its own; a copy put there by `deploy.sh` stays until a version is published after it.
+Type `/ft` in the game for the options.
 
 ## In game
 
@@ -116,3 +110,8 @@ release on its own; a copy put there by `deploy.sh` stays until a version is pub
   dragged to another button or off the ring. The same again locks them, and so does combat. While they
   are unlocked a tap casts when the finger lifts. Shift (WoW's pick-up modifier) does not take a locked
   spell off, since it changes the ring. Dropping a spell from the spellbook on a button always works.
+
+## Licence
+
+ForeverTouch's own code is [GPL-3.0](LICENSE). The libraries in `ForeverTouch/Libs/` and ConsolePort's art in
+`ForeverTouch/Media/ConsolePort/` keep their own licences: see [LICENSES.txt](ForeverTouch/LICENSES.txt).

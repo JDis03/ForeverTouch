@@ -9,10 +9,8 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
 - **Start new work from `main`.** On 2026-12-29 the user said it all works so far and asked to leave it ready, so the whole
   stack was merged: PRs #13, #14, #16-#22, the spell lock, the map fix and the keyring with other characters' items. His last
   session had no Lua errors, and no blocked actions in `/ft report`. Not every item was confirmed one by one.
-- #23 (the menu row centred at any scale) is merged too: the user saw it in game and it is right. Open: #15 publishes v0.2.0
-  for everyone as soon as it is merged: only when the user says "publica".
-- The phone runs a test copy: this `main` plus #15 and #24 (more buttons, Shift and Alt; reviewed 2026-12-30, waits for the
-  user's in-game test). It calls itself `0.2.0-dev.202612301013`.
+- **v0.2.0 is published** (2027-01-02, the user's word): #24 (more buttons, Shift and Alt) and #15 (releases) are merged. He tried it on
+  his phone first. No pull request is open. The licence of our own code is GPL-3.0 (his choice, 2027-01-02).
 - The user's game client is English (`textLocale "enUS"` in Config.wtf), though they write Spanish.
   They want the addon in English too (2026-12-23), so #14 needs no language setting.
 - Once there is a release, the Forever Plus launcher installs the addon where it is missing and
@@ -29,8 +27,6 @@ in this repo. This file copies what a reviewer needs. Read it with `AGENTS.md`,
   pending.
 
 ### Next
-
-Needs the user: the word to publish #15; which licence his own code gets (there is none).
 
 Can be done without the phone, one per branch from `main`, with a draft PR. Check first that each still holds:
 

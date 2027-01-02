@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 ADDON = "ForeverTouch"
 # The licences of the bundled libraries and art require these to travel with every copy.
-REQUIRED = (f"{ADDON}/{ADDON}.toc", f"{ADDON}/LICENSES.txt",
+REQUIRED = (f"{ADDON}/{ADDON}.toc", f"{ADDON}/LICENSES.txt", f"{ADDON}/LICENSE.txt",
             f"{ADDON}/Media/ConsolePort/LICENSE.md", f"{ADDON}/Media/ConsolePort/NOTICE.txt")
 
 
